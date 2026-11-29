@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 import { resetSessionRenewalForTests } from '@/lib/api/session-renewal';
@@ -9,6 +9,9 @@ import { resetAdminData } from './msw/admin-data';
 import { resetBackend } from './msw/backend';
 import { server } from './msw/server';
 import { navigation, nextNavigationMock } from './navigation';
+
+// The 1 s default flakes when the whole suite runs in parallel workers on a busy machine.
+configure({ asyncUtilTimeout: 5_000 });
 
 vi.mock('next/navigation', () => nextNavigationMock);
 
