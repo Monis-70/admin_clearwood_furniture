@@ -48,6 +48,15 @@ server {
         add_header Cache-Control "public, max-age=31536000, immutable" always;
     }
 
+    # Route prefetches: the export writes __next.<group>/a/b/__PAGE__.txt, the router asks for
+    # __next.<group>.a.b.__PAGE__.txt (one dot per pass). Before the API block: /media is a page too.
+    location ~ /__next\. {
+        rewrite ^(.*/__next\.[^/.]+(?:/[^/.]+)*)\.([^/]+\.txt)$ $1/$2 last;
+        try_files $uri =404;
+        include /etc/nginx/snippets/clearwood-admin-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
     error_page 404 /404.html;
 
     # Same-origin API: the browser only ever talks to this host.
