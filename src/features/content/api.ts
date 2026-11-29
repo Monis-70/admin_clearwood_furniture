@@ -133,6 +133,7 @@ export interface AnnouncementRow {
   position: number;
   deviceVisibility: string;
   version: number;
+  createdAt: string;
 }
 
 export interface FaqRow {
@@ -269,7 +270,7 @@ export interface MenuItemRow {
   openInNewTab: boolean;
 }
 
-export type SiteSettings = Record<string, string | number | boolean | null>;
+export type SiteSettings = Record<string, string | number | boolean | null | string[]>;
 
 export interface PageListQuery {
   page: number;

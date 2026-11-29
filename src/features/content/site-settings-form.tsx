@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { PageHeader } from '@/components/patterns/page-header';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Alert } from '@/components/ui/alert';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
 import { contentRoutes } from '@/lib/api/routes/content';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -24,6 +23,7 @@ import {
 import { contentApi, contentKeys, type SiteSettings } from './api';
 import { MediaField } from './dialogs/form-fields';
 import { SitemapCard } from './sitemap-card';
+import { UspLinesCard } from './usp-lines-card';
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
 
@@ -55,6 +55,9 @@ const KEYS = Object.keys(schema.shape) as Key[];
 const BOOLEAN_KEYS = new Set<Key>(['site__announcement_enabled', 'site__newsletter_enabled']);
 /** Form field names use "__" because react-hook-form reads dots as nesting. */
 const apiKey = (field: Key) => field.replace(/__/g, '.');
+/** The stored list; a missing or scalar value starts an empty one. */
+const uspLines = (value: SiteSettings[string] | undefined): string[] =>
+  Array.isArray(value) ? value.filter((line) => typeof line === 'string') : [];
 
 function toForm(settings: SiteSettings): Values {
   return Object.fromEntries(
@@ -96,7 +99,7 @@ export function SiteSettingsForm() {
       ) : (
         <div className="flex flex-col gap-6">
           <EditorForm
-            key={JSON.stringify(settings.data)}
+            key={JSON.stringify(toForm(settings.data))}
             schema={schema}
             defaultValues={toForm(settings.data)}
             successMessage="Settings saved"
@@ -191,20 +194,11 @@ export function SiteSettingsForm() {
             </FormSection>
           </EditorForm>
           {settings.data['site.usp_lines'] !== undefined ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Selling-point lines</CardTitle>
-                <CardDescription>
-                  Stored as a list; this API accepts only single values, so the list cannot be
-                  changed here yet.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
-                  {JSON.stringify(settings.data['site.usp_lines'], null, 2)}
-                </pre>
-              </CardContent>
-            </Card>
+            <UspLinesCard
+              key={JSON.stringify(settings.data['site.usp_lines'])}
+              lines={uspLines(settings.data['site.usp_lines'])}
+              canEdit={canEdit}
+            />
           ) : null}
           {canCall(contentRoutes.rebuildSitemap) ? <SitemapCard /> : null}
         </div>

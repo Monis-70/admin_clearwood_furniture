@@ -21,6 +21,7 @@ import {
   optionalText,
   textInput,
 } from '../../form-kit';
+import { BEST_SELLER_HELP } from '../../settings/badges';
 
 import { ReadOnlyNotice, productConflict, saveProduct } from './shared';
 
@@ -98,7 +99,11 @@ export function MerchandisingTab({ product }: { product: AdminProductDetailDto }
             description="Leave empty to stay featured until switched off."
           />
           <CheckField<Values> name="isNewArrival" label="New arrival" />
-          <CheckField<Values> name="isBestSeller" label="Best seller" />
+          <CheckField<Values>
+            name="isBestSeller"
+            label="Best seller"
+            description={BEST_SELLER_HELP}
+          />
           <CheckField<Values> name="isSpecialCollection" label="Special collection" />
         </FieldGrid>
       </FormSection>

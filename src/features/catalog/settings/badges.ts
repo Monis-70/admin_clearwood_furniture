@@ -2,6 +2,10 @@ import type { ProductBadgeCode } from '@shared/enums';
 
 export type BadgeCode = Exclude<ProductBadgeCode, 'CUSTOM'>;
 
+/** What the product flag does on the storefront (listing order: soldCount, then the flag). */
+export const BEST_SELLER_HELP =
+  'Shows a Best seller badge. The Best sellers section is ordered by sales; among products with equal sales, ticked ones come first.';
+
 /** The card badges the storefront can show; the words and colour are catalog settings. */
 export const BADGES: readonly { code: BadgeCode; name: string; when: string }[] = [
   { code: 'NEW_ARRIVAL', name: 'New arrival', when: 'flagged new, or published recently' },

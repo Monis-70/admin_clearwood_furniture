@@ -164,7 +164,8 @@ export function PublishingTab({ product }: { product: AdminProductDetailDto }) {
           {live ? (
             <div className="flex flex-wrap items-center gap-3">
               <p className="flex-1 text-sm text-muted-foreground">
-                Unpublishing hides it from customers immediately. Nothing is deleted.
+                Unpublishing hides it from customers within seconds (at most a few minutes). Nothing
+                is deleted.
               </p>
               <Button
                 variant="outline"

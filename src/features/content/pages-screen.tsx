@@ -241,7 +241,7 @@ function PagesList() {
           open
           onOpenChange={(o) => (o ? undefined : setRemoving(null))}
           title={`Delete "${removing.title}"?`}
-          description={`/${removing.slug} stops working on the storefront${removing.status === 'PUBLISHED' ? ' at once' : ''}. Menu links to it will break.`}
+          description={`/${removing.slug} stops working on the storefront${removing.status === 'PUBLISHED' ? ' within seconds (at most a few minutes)' : ''}. Menu links to it will break.`}
           confirmLabel="Delete page"
           level="destructive"
           onConfirm={async () => {

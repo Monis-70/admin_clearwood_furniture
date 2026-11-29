@@ -18,11 +18,24 @@ function Stored() {
   return <output aria-label="Stored id">{useWatch<Values>({ name: 'bannerMediaId' })}</output>;
 }
 
-function Harness({ initial = '' }: { initial?: string }) {
-  const form = useForm<Values>({ defaultValues: { bannerMediaId: initial } });
+function Harness({
+  initial = '',
+  altText = false,
+  disabled = false,
+}: {
+  initial?: string;
+  altText?: boolean;
+  disabled?: boolean;
+}) {
+  const form = useForm<Values>({ defaultValues: { bannerMediaId: initial }, disabled });
   return (
     <FormProvider {...form}>
-      <ImageField<Values> name="bannerMediaId" label="Banner" description="A wide image." />
+      <ImageField<Values>
+        name="bannerMediaId"
+        label="Banner"
+        description="A wide image."
+        altText={altText}
+      />
       <Stored />
     </FormProvider>
   );
@@ -89,11 +102,15 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const render = (role: 'CATALOG_MANAGER' | 'ORDER_MANAGER', initial?: string) => {
+const render = (
+  role: 'CATALOG_MANAGER' | 'ORDER_MANAGER',
+  initial?: string,
+  options: { altText?: boolean; disabled?: boolean } = {},
+) => {
   signInAs(account({ role }));
   return renderWithProviders(
     <AuthGate>
-      <Harness initial={initial} />
+      <Harness initial={initial} {...options} />
     </AuthGate>,
   );
 };
@@ -143,5 +160,45 @@ describe('ImageField', () => {
     expect(screen.getByText('Image chosen')).toBeInTheDocument();
     expect(callsTo('/api/v1/admin/media/med_old', 'GET')).toHaveLength(0);
     expect(callsTo('/api/v1/admin/media/config', 'GET')).toHaveLength(0);
+  });
+
+  it('warns about a missing description and saves one on the image itself', async () => {
+    server.use(
+      http.patch(
+        `${API}/admin/media/:id`,
+        guarded(
+          async (_account, request) => {
+            const body = (await request.clone().json()) as { altText: string };
+            return ok({ ...asset('med_old', 'old.jpg'), altText: body.altText });
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const { container } = render('CATALOG_MANAGER', 'med_old', { altText: true });
+
+    expect(
+      await screen.findByText(/This image has no description: screen readers cannot tell/),
+    ).toBeInTheDocument();
+    const input = screen.getByLabelText('Image description (alt text)');
+    await expectNoA11yViolations(container);
+    await userEvent.type(input, 'Teak sofa in a sunlit living room{Enter}');
+
+    await waitFor(() =>
+      expect(callsTo('/api/v1/admin/media/med_old', 'PATCH')[0]?.body).toEqual({
+        altText: 'Teak sofa in a sunlit living room',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText(/This image has no description/)).toBeNull());
+    expect(screen.getByLabelText('Image description (alt text)')).toHaveValue(
+      'Teak sofa in a sunlit living room',
+    );
+    expect(screen.getByLabelText('Stored id')).toHaveTextContent('med_old');
+  });
+
+  it('only warns, without an input, while the record is read-only', async () => {
+    render('CATALOG_MANAGER', 'med_old', { altText: true, disabled: true });
+    expect(await screen.findByText(/This image has no description/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Image description (alt text)')).toBeNull();
   });
 });

@@ -19,10 +19,11 @@ import {
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
 import { contentApi, type FaqCategoryRow, type FaqRow } from '../api';
-import { MediaField } from './form-fields';
+import { useCategoryChoices } from '../lookups';
+import { ChecklistField, MediaField, ProductListField } from './form-fields';
 import { FAQ_VISIBILITY_LABELS, options, parseIds } from '../model';
 
-import { idLines, optionalMediaId, slugField } from './fields';
+import { optionalMediaId, slugField } from './fields';
 
 const faqSchema = z.object({
   faqCategoryId: z.string().transform((v) => (v === '' ? null : v)),
@@ -40,8 +41,8 @@ const faqSchema = z.object({
   ]),
   position: requiredInt(0, 999, 'Order'),
   isActive: z.boolean(),
-  targetProductIds: idLines(100),
-  targetCategoryIds: idLines(100),
+  targetProductIds: z.array(z.string()).max(100, 'At most 100 products'),
+  targetCategoryIds: z.array(z.string()).max(100, 'At most 100 categories'),
 });
 type FaqValues = z.input<typeof faqSchema>;
 
@@ -58,6 +59,7 @@ export function FaqDialog({
   onClose(): void;
   onSaved(): void;
 }) {
+  const categoryChoices = useCategoryChoices();
   return (
     <RecordDialog title={row ? 'Edit question' : 'New question'} onClose={onClose} wide>
       <EditorForm
@@ -69,8 +71,8 @@ export function FaqDialog({
           visibility: (row?.visibility as FaqValues['visibility']) ?? 'GLOBAL',
           position: intInput(row?.position ?? 0),
           isActive: row?.isActive ?? true,
-          targetProductIds: parseIds(row?.targetProductIdsJson).join('\n'),
-          targetCategoryIds: parseIds(row?.targetCategoryIdsJson).join('\n'),
+          targetProductIds: parseIds(row?.targetProductIdsJson),
+          targetCategoryIds: parseIds(row?.targetCategoryIdsJson),
         }}
         successMessage={row ? 'Question saved' : 'Question created'}
         submitLabel={row ? 'Save changes' : 'Create question'}
@@ -110,22 +112,15 @@ export function FaqDialog({
         </FieldGrid>
         <FormSection
           title="Only for some products or categories"
-          description="Optional. With IDs here, product and category pages show this question only for them."
+          description="Optional. With products or categories chosen here, product and category pages show this question only for them."
         >
-          <FieldGrid>
-            <TextAreaField<FaqValues>
-              name="targetProductIds"
-              label="Product IDs"
-              rows={3}
-              description="One per line."
-            />
-            <TextAreaField<FaqValues>
-              name="targetCategoryIds"
-              label="Category IDs"
-              rows={3}
-              description="One per line."
-            />
-          </FieldGrid>
+          <ProductListField<FaqValues> name="targetProductIds" label="Products" max={100} />
+          <ChecklistField<FaqValues>
+            name="targetCategoryIds"
+            label="Categories"
+            choices={categoryChoices}
+            emptyText="Categories are not available to your role."
+          />
         </FormSection>
       </EditorForm>
     </RecordDialog>

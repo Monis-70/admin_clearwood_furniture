@@ -8,7 +8,6 @@ import {
   FieldGrid,
   FormSection,
   NumberField,
-  TextAreaField,
   TextField,
   intInput,
   optionalText,
@@ -17,10 +16,11 @@ import {
   textInput,
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
+import { ImageListField } from '../../media/image-list-field';
 import { contentApi, type OpeningHours, type StoreRow } from '../api';
 import { parseIds } from '../model';
 
-import { idLines, optionalLink, slugField } from './fields';
+import { optionalLink, slugField } from './fields';
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 const DAY_LABELS: Record<(typeof DAYS)[number], string> = {
@@ -72,7 +72,7 @@ const schema = z.object({
   hours: z.object(
     Object.fromEntries(DAYS.map((d) => [d, day])) as Record<(typeof DAYS)[number], typeof day>,
   ),
-  mediaIds: idLines(12),
+  mediaIds: z.array(z.string()).max(12, 'At most 12 photos'),
   isActive: z.boolean(),
   isFlagship: z.boolean(),
   position: requiredInt(0, 999, 'Order'),
@@ -125,7 +125,7 @@ export function StoreDialog({
           latitude: row?.latitude == null ? '' : String(row.latitude),
           longitude: row?.longitude == null ? '' : String(row.longitude),
           hours: hoursDefaults(row?.openingHoursJson),
-          mediaIds: parseIds(row?.mediaIdsJson).join('\n'),
+          mediaIds: parseIds(row?.mediaIdsJson),
           isActive: row?.isActive ?? true,
           isFlagship: row?.isFlagship ?? false,
           position: intInput(row?.position ?? 0),
@@ -198,11 +198,11 @@ export function StoreDialog({
             ))}
           </div>
         </FormSection>
-        <TextAreaField<Values>
+        <ImageListField<Values>
           name="mediaIds"
-          label="Photo IDs"
-          rows={2}
-          description="Media library IDs, one per line (up to 12)."
+          label="Photos"
+          description="Shown on the store's page, in this order."
+          max={12}
         />
         <FieldGrid columns={3}>
           <CheckField<Values> name="isActive" label="Visible" />

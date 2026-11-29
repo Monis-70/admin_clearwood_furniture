@@ -60,7 +60,7 @@ const OPTIONS: readonly BulkOption[] = [
     action: 'UNPUBLISH',
     label: 'Unpublish',
     permission: 'catalog.product.publish',
-    explain: 'Hidden from customers immediately.',
+    explain: 'Hidden from customers within seconds (at most a few minutes).',
   },
   {
     action: 'DEACTIVATE',

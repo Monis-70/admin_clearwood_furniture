@@ -1,4 +1,4 @@
-# ClearWood Admin — Current State (master completion, 27 Sep 2026; updated 28 Oct 2026)
+# ClearWood Admin — Current State (master completion, 27 Sep 2026; updated 30 Nov 2026)
 
 Verified against the actual heads, not earlier reports. Generated detail lives in
 [ADMIN_CAPABILITY_MATRIX.md](ADMIN_CAPABILITY_MATRIX.md) (every route by class, permission matrix,
@@ -11,9 +11,9 @@ closure) and §22 (this pass).
 
 | | State |
 | --- | --- |
-| Backend (`clearwood-backend-repo`) | checked out on branch `feat/storefront-media-contract` at `cad49c2` (6 commits on top of `main` `c553f92`, made for the storefront, **not merged**). The admin runs against it: the real-backend specs passed on it on 8 Oct |
-| Admin (this repository) | `main`, pushed to `origin` = `github.com/Monis-70/admin_clearwood_furniture` on 28 Oct |
-| Pinned contracts | `contracts/manifest.json`: backend `c553f92`, 437 routes (318 admin). `contracts:check -- --against-backend` reports drift against `cad49c2` (shared schemas/types and route middleware): run `npm run contracts:sync` once that branch is merged |
+| Backend (`clearwood-backend-repo`) | `main` at `e37609f` (clean, same as `origin/main`): resolved category attributes and the `INVALID_CATEGORY_ATTRIBUTES` refusal, `linkUrlSchema` (tel:/mailto:), list-valued `site.usp_lines`, newest-first ties for banners and announcements, best-seller tie order, storefront cache revalidation. The admin runs against it: the real-backend specs passed on it on 30 Nov |
+| Admin (this repository) | `main` at `a2a4f02` on `origin` = `github.com/Monis-70/admin_clearwood_furniture`; the e37609f alignment (§10) is in the working tree, not committed |
+| Pinned contracts | `contracts/manifest.json`: backend `e37609f`, 438 routes (319 admin); `contracts:check` green |
 | Deployment | none yet. Plan: [ADMIN_DEPLOYMENT_PLAN.md](ADMIN_DEPLOYMENT_PLAN.md) (static export behind nginx) |
 
 ## 2. Gates and exact test counts (final run of this pass)
@@ -21,9 +21,9 @@ closure) and §22 (this pass).
 | Gate | Result |
 | --- | --- |
 | `npm run verify` (contracts, coverage, both generated docs, typecheck, lint, format, unit/component tests, build, bundle budgets) | green |
-| Unit and component tests (Vitest, MSW, axe) | **358 passed** in 60 files (28 Oct) |
-| Browser, fake API (`npx playwright test`) | **14 passed** |
-| Browser, real local API (`npx playwright test -c playwright.real.config.ts`, desktop + mobile, axe) | **76 passed** in 11 files (last full run 27 Sep; the specs touched on 8 Oct re-ran green: 62 passed) |
+| Unit and component tests (Vitest, MSW, axe) | **425 passed** in 66 files (30 Nov) |
+| Browser, fake API (`npx playwright test`) | **14 passed** (30 Nov) |
+| Browser, real local API (`npx playwright test -c playwright.real.config.ts`, desktop + mobile, axe) | **79 passed** in 12 files (30 Nov, backend `e37609f`) |
 | Browser, real 429 (`npm run e2e:ratelimit`) | **1 passed** |
 | Backend suite (`stack.ps1 backend-test`, Redis tests enabled) | **1157 tests in 81 files: 1152 passed, 5 skipped, 0 failed** (78 files passed, 3 opt-in files skipped) |
 | Backend static gates | unchanged since `c553f92` (green in the pre-final closure) |
@@ -32,20 +32,20 @@ closure) and §22 (this pass).
 
 | Class | Admin routes | Other routes | Total |
 | --- | ---: | ---: | ---: |
-| UI required: built (wired and used by a screen) | 282 | 6 | 288 |
+| UI required: built (wired and used by a screen) | 283 | 6 | 289 |
 | UI required: not wired yet | **0** | **0** | **0** |
 | On hold (payments 15, refunds 6, returns 7, courier 3, e-mail 4) | 35 | 0 | 35 |
 | Internal / system (`POST /media/presign`) | 1 | 0 | 1 |
 | Not applicable to the admin (storefront and customer API) | 0 | 113 | 113 |
-| **Total** | **318** | **119** | **437** |
+| **Total** | **319** | **119** | **438** |
 | Missing backend capability (no route; must not be imitated) | 6 capabilities | | |
 
-Implemented through phase P9. Admin routes by phase: P0 5, P1 16, P2 106, P3 3, P5 46, P6 12, P7 65,
+Implemented through phase P9. Admin routes by phase: P0 5, P1 16, P2 107, P3 3, P5 46, P6 12, P7 65,
 P8 10, P9 19, on hold 35, internal 1. The 6 non-admin routes the admin calls: version, health,
 readiness, the product gallery customers see, storefront search ("Try a search" on Synonyms) and the
 storefront resolver ("Check an address" on product and category redirect panels).
 
-OpenAPI: 172 of 437 routes are not described by the backend's OpenAPI document (a ratchet list that
+OpenAPI: 172 of 438 routes are not described by the backend's OpenAPI document (a ratchet list that
 may only shrink); 142 of them are admin routes and 139 of those are used here. The admin's contract is
 the pinned route inventory plus the vendored shared types, so this is documentation debt, not drift.
 
@@ -81,7 +81,9 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 | E2 | Orders console is built while payments, refunds and courier are on hold: a paid order's cancel creates a `REQUESTED` refund nobody can process in the admin; NDR re-attempt and return need the courier | NEEDS PRODUCT DECISION | go-live sign-off for orders; the screens show the on-hold notice and never call an on-hold route |
 | C1 | Deleting an FAQ group keeps its questions, ungrouped | INTENTIONALLY ACCEPTED | backend behaviour; the confirmation states the count and the "Not grouped" filter lists them |
 | C2 | A help category with articles and a navigation item with children cannot be deleted | INTENTIONALLY ACCEPTED | `409 HELP_CATEGORY_HAS_ARTICLES` / `NAVIGATION_HAS_CHILDREN`, shown as written |
-| C3 | `site.usp_lines` is stored as JSON but `PUT /content/settings` accepts scalars only | STILL OPEN (backend) | shown read-only in Site settings |
+| C3 | `site.usp_lines` is stored as JSON but `PUT /content/settings` accepts scalars only | FIXED | the API accepts lists since `07dadb5`; Site settings edits the lines as a list (1–20, each 1–200 characters) |
+| C11 | Products saved before `bc3c7a2` can hold specifications for attributes their primary category does not resolve | INTENTIONALLY ACCEPTED | listed under "Not used by &lt;category&gt;" on the Specifications tab until an admin removes them; never dropped silently; saving them is a 422 shown in place |
+| C12 | Storefront freshness: without `STOREFRONT_REVALIDATE_URL`/`_SECRET` the storefront shows a change only when its own cache expires (1–5 minutes) | INTENTIONALLY ACCEPTED | copy says "within seconds (at most a few minutes)"; the local stack sets both when the storefront's `.env.local` has a secret |
 | C4 | Unversioned writes: navigation items and reorders, product relations `PUT`, tier price `PATCH` (last write wins) | STILL OPEN (backend, low) | the admin cannot add a version the API does not check |
 | C5 | Not audited by the backend: synonym changes, reindex, popularity recompute, delivery zone/rate/pincode operations, customer-group member changes | STILL OPEN (backend) | every other admin mutation is audited |
 | C6 | Search reindex runs inside the request | INTENTIONALLY ACCEPTED | long timeout in the admin; fine at the measured catalogue size |
@@ -98,7 +100,7 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 | --- | --- |
 | BLOCKER | none |
 | PRODUCT DECISION | F9 customer directory; E1 enquiry quote/history/order link; E2 orders go-live while payments, refunds and courier are on hold; admin-created orders (missing capability); S2 permissions without endpoints; F14-db for databases seeded earlier |
-| OPTIONAL (backend hardening) | C3, C4, C5, C7, C8; background reindex (C6); presigned uploads; OpenAPI debt (S3) |
+| OPTIONAL (backend hardening) | C4, C5, C7, C8; background reindex (C6); presigned uploads; OpenAPI debt (S3) |
 | OUT OF SCOPE | the 35 on-hold integration routes; deployment and production configuration (D1); review and push of the three backend commits by the owner |
 
 ## 7. Security and data integrity of admin mutations
@@ -118,8 +120,9 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 
 ## 8. Performance
 
-- Shared JS 197.8 KB gzip; every page ≤ 280 KB, largest `/content/pages` 278.1 KB,
-  `/catalog/products` 277.7 KB, `/catalog/categories` 277.6 KB, `/orders/shipments` 275.5 KB.
+- Shared JS 197.8 KB gzip; every page ≤ 280 KB, largest `/content/pages` 279.3 KB,
+  `/catalog/products` 277.8 KB, `/catalog/categories` 277.8 KB, `/content/banners` 276.9 KB. Headroom
+  on `/content/pages` is 0.7 KB: this pass adds only a sentence of copy to that route.
 - Lists are paginated by the API; dialogs, sheets, editors and forms are lazy chunks; list screens
   do not load zod.
 - Backend scale baseline (3000 products) unchanged from the pre-final closure.
@@ -130,3 +133,22 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 internal is controllable from a screen, every gate is green with the counts in §2, and no BLOCKER
 remains. The PRODUCT DECISION items in §6 limit what the business can do (orders go-live, enquiry
 quotes, customer directory), not what the admin exposes of the backend. Nothing is deployed or pushed.
+
+## 10. Backend e37609f alignment (30 Nov 2026)
+
+| Area | What the admin does now |
+| --- | --- |
+| Contracts | synced to `e37609f`; new route `GET /admin/catalog/categories/{id}/attributes/resolved` wired (`catalog.attribute.read`) |
+| Product › Specifications | offers only the attributes the primary category resolves (own + parents', "From &lt;parent&gt;"); required / variant-option badges from the `*ForCategory` flags; values outside the set are listed under "Not used by &lt;category&gt;" with Remove; no primary category = read-only; an empty set links to the category's Attributes panel; `422 INVALID_CATEGORY_ATTRIBUTES` is shown in place with the named attributes highlighted, and the set is fetched again |
+| Category › Attributes | copy states the restriction; linking/unlinking refreshes the allowed set of the category and every category below it; `?tab=attributes` opens the panel |
+| Site settings | selling-point lines edited as a list (add, remove, reorder; 1\u201320 lines of 1\u2013200 characters), saved as `{ "site.usp_lines": string[] }`, server 422 shown on the line |
+| Links | navigation `url`, banner `ctaUrl`, announcement `linkUrl` accept `tel:`/`mailto:` exactly as `linkUrlSchema` (a test checks the copy against the contract); "Open in a new tab" is off and disabled for them |
+| Copy | storefront freshness ("within seconds (at most a few minutes)"), best-seller ordering, banner/announcement order ties |
+| Announcements | "Showing now: desktop / mobile" computed the way the API picks the bar |
+| Pickers | store photos and testimonial images: thumbnails, reorder, upload or library; FAQ products: search by name/SKU; FAQ categories: tree checklist; testimonial product: search. Request bodies stay id arrays; no bare ids are shown |
+| Images | category icon/banner/phone banner and CMS block images show a thumbnail and an "Image description (alt text)" input (`PATCH /admin/media/{id}`, `media.asset.update`), with a warning while it is empty |
+| Local stack | `STOREFRONT_REVALIDATE_URL`/`_SECRET` set from the storefront's `.env.local` when it defines `CLEARWOOD_REVALIDATE_SECRET` (never printed) |
+
+Real-backend checks for this pass: `e2e-real/backend-alignment.spec.ts` (Specifications resolved
+list and 422 handling, selling-point lines read back from `GET /api/v1/settings/public`, a `tel:`
+menu item).

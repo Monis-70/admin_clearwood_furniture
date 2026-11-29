@@ -88,11 +88,14 @@ type Values = z.input<typeof schema>;
 
 export function CategoryEditor({
   id,
+  tab,
   categories,
   onClose,
   onDialog,
 }: {
   id: string;
+  /** The panel to open on (`?tab=attributes` from a product's Specifications tab). */
+  tab?: string;
   categories: readonly AdminCategoryDto[];
   onClose(): void;
   onDialog(dialog: CategoryDialog): void;
@@ -121,7 +124,7 @@ export function CategoryEditor({
             <ErrorState error={category.error} onRetry={() => void category.refetch()} />
           </>
         ) : (
-          <Editor category={category.data} categories={categories} onDialog={onDialog} />
+          <Editor category={category.data} categories={categories} tab={tab} onDialog={onDialog} />
         )}
       </SheetContent>
     </Sheet>
@@ -131,10 +134,12 @@ export function CategoryEditor({
 function Editor({
   category,
   categories,
+  tab,
   onDialog,
 }: {
   category: AdminCategoryDto;
   categories: readonly AdminCategoryDto[];
+  tab?: string;
   onDialog(dialog: CategoryDialog): void;
 }) {
   const { canCall } = usePermissions();
@@ -222,7 +227,11 @@ function Editor({
           canCall(auditRoutes.list) ? { entity: 'Category', entityId: category.id } : undefined
         }
       />
-      <Tabs defaultValue="details">
+      <Tabs
+        defaultValue={
+          tab === 'attributes' && canCall(categoriesRoutes.attributes) ? 'attributes' : 'details'
+        }
+      >
         <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="details">Details</TabsTrigger>
           {canCall(categoriesRoutes.attributes) ? (
@@ -322,16 +331,19 @@ function Editor({
                 name="iconMediaId"
                 label="Icon"
                 shape="square"
+                altText
                 description="A small square image, for example in menus and category tiles."
               />
               <ImageField<Values>
                 name="bannerMediaId"
                 label="Banner"
+                altText
                 description="A wide image across the top of the category page."
               />
               <ImageField<Values>
                 name="mobileBannerMediaId"
                 label="Banner for phones"
+                altText
                 description="Optional: a version of the banner shaped for small screens."
               />
             </FormSection>
@@ -344,7 +356,7 @@ function Editor({
         </TabsContent>
         {canCall(categoriesRoutes.attributes) ? (
           <TabsContent value="attributes" className="pt-4">
-            <CategoryAttributes category={category} />
+            <CategoryAttributes category={category} categories={categories} />
           </TabsContent>
         ) : null}
         <TabsContent value="products" className="pt-4">
@@ -358,7 +370,13 @@ function Editor({
   );
 }
 
-function CategoryAttributes({ category }: { category: AdminCategoryDto }) {
+function CategoryAttributes({
+  category,
+  categories,
+}: {
+  category: AdminCategoryDto;
+  categories: readonly AdminCategoryDto[];
+}) {
   const { canCall } = usePermissions();
   const queryClient = useQueryClient();
   const attributes = useAttributeOptions();
@@ -369,10 +387,16 @@ function CategoryAttributes({ category }: { category: AdminCategoryDto }) {
     ...cachePolicy.detail,
   });
   const canEdit = canCall(categoriesRoutes.linkAttribute) && !category.deletedAt;
-  const refresh = () =>
+  const refresh = () => {
     void queryClient.invalidateQueries({
       queryKey: taxonomyKeys.categoryPart(category.id, 'attributes'),
     });
+    // Subcategories inherit these links, so their products' allowed specifications change too.
+    const below = `${category.path}/`;
+    for (const row of [category, ...categories.filter((c) => c.path.startsWith(below))]) {
+      void queryClient.invalidateQueries({ queryKey: taxonomyKeys.resolvedAttributes(row.id) });
+    }
+  };
   const upsert = useMutation({
     mutationFn: (input: Parameters<typeof categoriesApi.linkAttribute>[1]) =>
       categoriesApi.linkAttribute(category.id, input),
@@ -410,7 +434,7 @@ function CategoryAttributes({ category }: { category: AdminCategoryDto }) {
       {links.data.length === 0 ? (
         <EmptyState
           title="No attributes linked"
-          description="Products still show every attribute; linking makes some required or filterable here."
+          description="Products in this category can only use attributes linked here or on a parent category. Linking also lets you make them required or filterable."
           compact
         />
       ) : (

@@ -1,42 +1,51 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import type { ProductAttributeValuesInput } from '@shared/schemas/catalogAdmin';
+import type { ResolvedCategoryAttributeDto } from '@shared/types/catalog';
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
-import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
+import {
+  EmptyState,
+  ErrorState,
+  PermissionNotice,
+  SectionLoader,
+} from '@/components/patterns/states';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { hasCode } from '@/lib/api/errors';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { cn } from '@/lib/utils';
 
-import { useAttributeGroups, useAttributeOptions } from '../../lookups';
+import { useAttributeOptions, useCategoryOptions } from '../../lookups';
 import { categoriesApi, taxonomyKeys, type AttributeRow } from '../../taxonomy/api';
 import { productsApi, productKeys } from '../api';
-import { usePublishBlockers } from '../use-publish-blockers';
+import { productHref } from '../href';
 
 type Entry = ProductAttributeValuesInput['values'][number];
-type Draft = Record<
-  string,
-  { valueIds: string[]; text: string; number: string; bool: '' | 'yes' | 'no' }
->;
+type Slot = { valueIds: string[]; text: string; number: string; bool: '' | 'yes' | 'no' };
+type Draft = Record<string, Slot>;
+
+const EMPTY: Slot = { valueIds: [], text: '', number: '', bool: '' };
 
 const CHOICE = new Set(['SELECT', 'SWATCH_COLOR', 'SWATCH_IMAGE']);
 
 function toDraft(product: AdminProductDetailDto): Draft {
   const draft: Draft = {};
   for (const value of product.attributeValues) {
-    const entry = (draft[value.attributeId] ??= { valueIds: [], text: '', number: '', bool: '' });
+    const entry = (draft[value.attributeId] ??= { ...EMPTY, valueIds: [] });
     if (value.attributeValueId) entry.valueIds.push(value.attributeValueId);
     if (value.valueText !== null) entry.text = value.valueText;
     if (value.valueNumber !== null) entry.number = String(value.valueNumber);
@@ -70,37 +79,55 @@ function toEntries(draft: Draft): { entries: Entry[]; invalid: string[] } {
   return { entries, invalid };
 }
 
-/** Product specifications: one value (or several) per attribute, saved as one set. */
+const hasValue = (slot: Slot | undefined): boolean =>
+  Boolean(
+    slot && (slot.valueIds.length > 0 || slot.text.trim() || slot.number.trim() || slot.bool),
+  );
+
+/** The attributes a refused save named (422 INVALID_CATEGORY_ATTRIBUTES `details.attributeIds`). */
+function refusedIds(error: unknown): Set<string> {
+  if (!hasCode(error, 'INVALID_CATEGORY_ATTRIBUTES')) return new Set();
+  const ids = (error.details as { attributeIds?: unknown } | null)?.attributeIds;
+  return new Set(
+    Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [],
+  );
+}
+
+function summarise(slot: Slot, attribute: AttributeRow | undefined): string {
+  const parts = slot.valueIds.map(
+    (id) => attribute?.values.find((value) => value.id === id)?.label ?? 'Unknown value',
+  );
+  if (slot.text.trim()) parts.push(slot.text.trim());
+  if (slot.number.trim()) {
+    parts.push(attribute?.unit ? `${slot.number.trim()} ${attribute.unit}` : slot.number.trim());
+  }
+  if (slot.bool) parts.push(slot.bool === 'yes' ? 'Yes' : 'No');
+  return parts.join(', ');
+}
+
+/**
+ * Product specifications: one value (or several) per attribute, saved as one set. Only the
+ * attributes the primary category resolves (its own links and its parents') are offered; the API
+ * refuses any other with 422 INVALID_CATEGORY_ATTRIBUTES.
+ */
 export function SpecificationsTab({ product }: { product: AdminProductDetailDto }) {
   const queryClient = useQueryClient();
   const { canCall } = usePermissions();
   const attributes = useAttributeOptions();
-  const groups = useAttributeGroups();
+  const tree = useCategoryOptions();
   const primary = product.categories.find((c) => c.isPrimary)?.categoryId ?? null;
-  const links = useQuery({
-    queryKey: taxonomyKeys.categoryPart(primary ?? '-', 'attributes'),
-    queryFn: ({ signal }) => categoriesApi.attributes(primary!, signal),
-    enabled: Boolean(primary) && canCall(categoriesRoutes.attributes),
-    ...cachePolicy.reference,
+  const canRead = canCall(categoriesRoutes.resolvedAttributes);
+  const resolved = useQuery({
+    queryKey: taxonomyKeys.resolvedAttributes(primary ?? '-'),
+    queryFn: ({ signal }) => categoriesApi.resolvedAttributes(primary!, signal),
+    enabled: Boolean(primary) && canRead,
+    ...cachePolicy.detail,
   });
   const canEdit = canCall(productsRoutes.setAttributeValues) && !product.deletedAt;
-  const gate = usePublishBlockers(product);
-  const foreign = new Set(
-    (gate.data ?? [])
-      .filter((blocker) => blocker.code === 'INVALID_CATEGORY_ATTRIBUTES')
-      .flatMap((blocker) => {
-        const ids = blocker.details?.attributeIds;
-        return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
-      }),
-  );
   const initial = useMemo(() => toDraft(product), [product]);
   const [draft, setDraft] = useState<Draft>(initial);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   useUnsavedChangesGuard(dirty);
-
-  const required = new Set(
-    (links.data ?? []).filter((link) => link.isRequired).map((link) => link.attributeId),
-  );
   const { entries, invalid } = toEntries(draft);
 
   const save = useMutation({
@@ -109,38 +136,78 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
       queryClient.setQueryData(productKeys.detail(product.id), next);
       notifySuccess('Specifications saved');
     },
+    onError: (error) => {
+      // The allowed set changed after it loaded (an attribute was unlinked): show the new one.
+      if (primary && hasCode(error, 'INVALID_CATEGORY_ATTRIBUTES')) {
+        void queryClient.invalidateQueries({ queryKey: taxonomyKeys.resolvedAttributes(primary) });
+      }
+    },
   });
+  const refused = refusedIds(save.error);
 
-  if (attributes.isPending) return <SectionLoader label="Loading attributes…" />;
-  if (attributes.error) {
-    return <ErrorState error={attributes.error} onRetry={() => void attributes.refetch()} />;
+  const category = (tree.data ?? []).find((row) => row.id === primary);
+  const categoryName = category?.name ?? 'the primary category';
+  const nameBySlug = new Map((tree.data ?? []).map((row) => [row.slug, row.name]));
+  const attributeById = new Map((attributes.data ?? []).map((row) => [row.id, row]));
+  const nameOf = (id: string) => attributeById.get(id)?.name ?? 'Unknown attribute';
+
+  if (!canRead) {
+    return <PermissionNotice area="specifications" all={['catalog.attribute.read']} compact />;
   }
-  const active = attributes.data.filter((attribute) => attribute.isActive || draft[attribute.id]);
-  if (active.length === 0) {
+
+  if (!primary) {
+    const current = Object.entries(initial).filter(([, slot]) => hasValue(slot));
     return (
-      <EmptyState
-        title="No attributes defined"
-        description="Create attributes such as Material or Seat depth first; they become the product's specifications."
-      />
+      <div className="flex flex-col gap-5">
+        <Alert tone="info" title="Choose a primary category in General first">
+          The primary category decides which specifications this product can have.{' '}
+          <Link href={productHref(product.id, 'general')}>Go to General</Link>
+        </Alert>
+        {current.length > 0 ? (
+          <section aria-labelledby="spec-current" className="rounded-lg border bg-card p-4 sm:p-5">
+            <h2 id="spec-current" className="mb-2 text-base font-semibold">
+              Current specifications
+            </h2>
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+              {current.map(([attributeId, slot]) => (
+                <div key={attributeId} className="contents">
+                  <dt className="font-medium">{nameOf(attributeId)}</dt>
+                  <dd className="text-muted-foreground">
+                    {summarise(slot, attributeById.get(attributeId))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
+      </div>
     );
   }
 
-  const groupName = new Map((groups.data ?? []).map((group) => [group.id, group.name]));
-  const byGroup = new Map<string, AttributeRow[]>();
-  for (const attribute of active) {
-    const name = attribute.groupId ? (groupName.get(attribute.groupId) ?? 'Other') : 'Other';
-    byGroup.set(name, [...(byGroup.get(name) ?? []), attribute]);
+  if (resolved.isPending) return <SectionLoader label="Loading attributes…" />;
+  if (resolved.error) {
+    return <ErrorState error={resolved.error} onRetry={() => void resolved.refetch()} />;
   }
 
-  const set = (attributeId: string, patch: Partial<Draft[string]>) =>
+  const allowed = new Set(resolved.data.map((row) => row.id));
+  const foreign = Object.keys(draft).filter((id) => !allowed.has(id) && hasValue(draft[id]));
+  const byGroup = new Map<string, ResolvedCategoryAttributeDto[]>();
+  for (const row of resolved.data) {
+    const group = row.groupName ?? 'Other';
+    byGroup.set(group, [...(byGroup.get(group) ?? []), row]);
+  }
+
+  const set = (attributeId: string, patch: Partial<Slot>) =>
     setDraft((current) => ({
       ...current,
-      [attributeId]: Object.assign(
-        { valueIds: [], text: '', number: '', bool: '' as const },
-        current[attributeId],
-        patch,
-      ),
+      [attributeId]: Object.assign({ ...EMPTY }, current[attributeId], patch),
     }));
+  const remove = (attributeId: string) =>
+    setDraft((current) => {
+      const next = { ...current };
+      delete next[attributeId];
+      return next;
+    });
 
   return (
     <div className="flex flex-col gap-5">
@@ -148,44 +215,100 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
         error={save.error}
         messages={invalid.length > 0 ? ['Numbers must be whole numbers.'] : []}
       />
-      {foreign.size > 0 ? (
-        <Alert tone="warning" title="Publishing is blocked by these specifications">
-          {attributes.data
-            .filter((attribute) => foreign.has(attribute.id))
-            .map((attribute) => attribute.name)
-            .join(', ')}{' '}
-          {foreign.size === 1 ? 'is' : 'are'} not used by the primary category. Clear{' '}
-          {foreign.size === 1 ? 'that value' : 'those values'} here, or link the attribute to the
-          primary category (or one of its parents) under Categories → Attributes.
+      {foreign.length > 0 ? (
+        <Alert tone="warning" live="off" title={`Not used by ${categoryName}`}>
+          <p>
+            {foreign.length === 1 ? 'This specification belongs' : 'These specifications belong'} to
+            an attribute that is not linked to {categoryName} or its parents. Saving is refused
+            until you remove {foreign.length === 1 ? 'it' : 'them'}, or link the attribute to the
+            category.
+          </p>
+          <ul className="mt-2 flex flex-col divide-y rounded-md border bg-card text-foreground">
+            {foreign.map((attributeId) => (
+              <li
+                key={attributeId}
+                className={cn(
+                  'flex flex-wrap items-center gap-2 px-3 py-2',
+                  refused.has(attributeId) && 'ring-2 ring-danger ring-inset',
+                )}
+              >
+                <span className="font-medium">{nameOf(attributeId)}</span>
+                <span className="min-w-0 flex-1 text-muted-foreground">
+                  {summarise(draft[attributeId]!, attributeById.get(attributeId))}
+                </span>
+                {refused.has(attributeId) ? <Badge tone="danger">Refused</Badge> : null}
+                {canEdit ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Remove ${nameOf(attributeId)}`}
+                    onClick={() => remove(attributeId)}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </Alert>
+      ) : null}
+      {resolved.data.length === 0 ? (
+        <EmptyState
+          title={`No attributes are linked to ${categoryName} or its parents`}
+          description="Link attributes such as Material or Seat depth to the category; they become the specifications of its products."
+          action={
+            canCall(categoriesRoutes.linkAttribute) ? (
+              <Button asChild variant="outline">
+                <Link href={`/catalog/categories?id=${encodeURIComponent(primary)}&tab=attributes`}>
+                  Open the category&apos;s attributes
+                </Link>
+              </Button>
+            ) : undefined
+          }
+          compact
+        />
       ) : null}
       {[...byGroup.entries()].map(([group, list]) => (
         <fieldset key={group} className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:p-5">
           <legend className="px-1 text-base font-semibold">{group}</legend>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {list.map((attribute) => {
-              const entry = draft[attribute.id] ?? { valueIds: [], text: '', number: '', bool: '' };
+              const entry = draft[attribute.id] ?? EMPTY;
               const id = `spec-${attribute.id}`;
+              const isRefused = refused.has(attribute.id);
               const label = (
                 <span className="flex flex-wrap items-center gap-1.5">
                   {attribute.name}
                   {attribute.unit ? (
                     <span className="text-muted-foreground">({attribute.unit})</span>
                   ) : null}
-                  {required.has(attribute.id) ? (
+                  {category && attribute.inheritedFrom !== category.slug ? (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      From {nameBySlug.get(attribute.inheritedFrom) ?? attribute.inheritedFrom}
+                    </span>
+                  ) : null}
+                  {attribute.isRequiredForCategory ? (
                     <Badge tone="warning">Required by category</Badge>
                   ) : null}
-                  {foreign.has(attribute.id) ? (
-                    <Badge tone="danger">Not in the primary category</Badge>
-                  ) : null}
-                  {attribute.isVariantDefining ? (
+                  {isRefused ? <Badge tone="danger">Not allowed for {categoryName}</Badge> : null}
+                  {attribute.isVariantDefiningForCategory ? (
                     <Badge tone="outline">Variant option</Badge>
                   ) : null}
                 </span>
               );
-              const values = attribute.values.filter(
-                (value) => value.isActive || entry.valueIds.includes(value.id),
-              );
+              // Values deactivated since they were chosen are kept (and named) until changed.
+              const values = [
+                ...attribute.values.map((value) => ({ id: value.id, label: value.label })),
+                ...entry.valueIds
+                  .filter((valueId) => !attribute.values.some((value) => value.id === valueId))
+                  .map((valueId) => ({
+                    id: valueId,
+                    label: `${
+                      attributeById.get(attribute.id)?.values.find((value) => value.id === valueId)
+                        ?.label ?? 'Unknown value'
+                    } (inactive)`,
+                  })),
+              ];
               return (
                 <div key={attribute.id} className="flex flex-col gap-1.5">
                   {attribute.inputType === 'MULTISELECT' ? (
@@ -222,6 +345,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                           id={id}
                           disabled={!canEdit}
                           value={entry.valueIds[0] ?? ''}
+                          aria-invalid={isRefused || undefined}
                           onChange={(event) =>
                             set(attribute.id, {
                               valueIds: event.target.value ? [event.target.value] : [],
@@ -240,8 +364,9 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                           id={id}
                           disabled={!canEdit}
                           value={entry.bool}
+                          aria-invalid={isRefused || undefined}
                           onChange={(event) =>
-                            set(attribute.id, { bool: event.target.value as Draft[string]['bool'] })
+                            set(attribute.id, { bool: event.target.value as Slot['bool'] })
                           }
                         >
                           <option value="">Not set</option>
@@ -254,7 +379,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                           inputMode="numeric"
                           disabled={!canEdit}
                           value={entry.number}
-                          aria-invalid={invalid.includes(attribute.id) || undefined}
+                          aria-invalid={invalid.includes(attribute.id) || isRefused || undefined}
                           onChange={(event) => set(attribute.id, { number: event.target.value })}
                         />
                       ) : (
@@ -263,6 +388,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                           maxLength={500}
                           disabled={!canEdit}
                           value={entry.text}
+                          aria-invalid={isRefused || undefined}
                           onChange={(event) => set(attribute.id, { text: event.target.value })}
                         />
                       )}

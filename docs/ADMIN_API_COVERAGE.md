@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `c553f92`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `e37609f`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-318 admin routes are mounted under `/api/v1/admin`; every one is classified. 282 have a screen, 36 are deliberately screen-less (§4).
+319 admin routes are mounted under `/api/v1/admin`; every one is classified. 283 have a screen, 36 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -19,14 +19,14 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | internal | no completion endpoint registers or processes a presigned upload | 1 |
 | P0 | Foundation: session and sign-in | 5 |
 | P1 | Access, account, admin users, roles, audit, dashboard | 16 |
-| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 106 |
+| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 107 |
 | P3 | Categories, attributes, brands, catalog settings, tax classes (read) | 3 |
 | P5 | Pricing, coupons, customer groups, tax & GST, delivery charges | 46 |
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 10 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 19 |
-| **Total** | | **318** |
+| **Total** | | **319** |
 
 ## 2. Legend
 
@@ -70,7 +70,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/permissions` | Permission registry grouped by area (with dangerous flag) | `system.role.read` | — | /system/roles → Permission reference | SA | — | L | **P1** ✓ |  |
 | GET | `/audit-logs` | Search the audit trail | `system.audit.read` | — | /system/audit-log → Audit table + entity History tabs | SA AD | — | L | **P1** ✓ | Also feeds Dashboard "Recent activity" |
 
-### Catalog · Categories (17)
+### Catalog · Categories (18)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -89,6 +89,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/catalog/categories/{id}/products` | Products in curated (CURATED sort) order | `catalog.category.read` | — | /catalog/categories?id=&tab=products → Curated order | SA AD CM CO | — | L | **P2** ✓ |  |
 | POST | `/catalog/categories/{id}/products/reorder` | Set product positions inside a category | `catalog.category.reorder` | yes | /catalog/categories?id=&tab=products → Drag to reorder | SA AD CM | — | R | **P2** ✓ |  |
 | GET | `/catalog/categories/{id}/attributes` | Attributes attached to a category | `catalog.attribute.read` | — | /catalog/categories?id=&tab=attributes → Attributes panel | SA AD CM | — | L | **P2** ✓ |  |
+| GET | `/catalog/categories/{id}/attributes/resolved` | Attributes a product in this category may use (own + inherited) | `catalog.attribute.read` | — | /catalog/products/edit?id=&tab=specifications → Specifications allowed for the primary category | SA AD CM | — | L | **P2** ✓ | Saving any other attribute is 422 INVALID_CATEGORY_ATTRIBUTES |
 | POST | `/catalog/categories/{id}/attributes` | Attach/override an attribute for a category | `catalog.attribute.update` | yes | /catalog/categories?id=&tab=attributes → Add / edit attribute link | SA AD CM | — | A | **P2** ✓ |  |
 | DELETE | `/catalog/categories/{id}/attributes/{attributeId}` | Detach an attribute from a category | `catalog.attribute.update` | yes | /catalog/categories?id=&tab=attributes → Remove attribute | SA AD CM | Irreversible | D | **P2** ✓ |  |
 

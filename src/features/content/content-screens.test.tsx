@@ -9,6 +9,7 @@ import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
+import { AnnouncementsScreen } from './announcements-screen';
 import { BannersScreen } from './banners-screen';
 import { FaqsScreen } from './faqs-screen';
 import { HelpCentreScreen } from './help-centre-screen';
@@ -508,6 +509,116 @@ describe('NavigationScreen', () => {
       await within(confirm).findByText(/Move or delete the sub-items first/),
     ).toBeInTheDocument();
   });
+
+  it('saves a tel: link and never opens it in a new tab', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/navigation`,
+        guarded(() => ok([{ id: 'm1', key: 'FOOTER', name: 'Footer', isActive: true }])),
+      ),
+      http.get(
+        `${API}/admin/navigation/FOOTER`,
+        guarded(() => ok({ id: 'm1', key: 'FOOTER', name: 'Footer', isActive: true, items: [] })),
+      ),
+      http.post(
+        `${API}/admin/navigation/FOOTER/items`,
+        guarded(() => ok(item({ id: 'i9', label: 'Call us', url: 'tel:+919845011223' }), 201), {
+          csrf: true,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<NavigationScreen />, 'CONTENT_MANAGER', '/content/navigation');
+
+    expect(
+      await screen.findByText(
+        /Saved changes show on the storefront within seconds \(at most a few minutes\)\./,
+      ),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Add item' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Label/), 'Call us');
+    await user.selectOptions(within(dialog).getByLabelText('Opens'), 'URL');
+    const link = within(dialog).getByLabelText(/^Link/);
+    expect(link).toHaveAccessibleDescription(
+      'A page on this site (/about-us), an https:// address, tel:+919845011223 or mailto:care@example.com',
+    );
+    const newTab = within(dialog).getByLabelText('Open in a new tab');
+    await user.type(link, '/contact');
+    await user.click(newTab);
+    await user.clear(link);
+    await user.type(link, 'tel:12');
+    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
+    expect(
+      await within(dialog).findByText(
+        'Use /path, an https:// address, tel:+91… or mailto:name@example.com',
+      ),
+    ).toBeInTheDocument();
+    expect(newTab).toBeDisabled();
+
+    await user.clear(link);
+    await user.type(link, 'tel:+919845011223');
+    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
+    await waitFor(() => expect(callsTo(`${V1}/navigation/FOOTER/items`, 'POST')).toHaveLength(1));
+    expect(callsTo(`${V1}/navigation/FOOTER/items`, 'POST')[0]!.body).toMatchObject({
+      type: 'URL',
+      url: 'tel:+919845011223',
+      openInNewTab: false,
+    });
+  });
+});
+
+describe('AnnouncementsScreen', () => {
+  const bar = (over: Record<string, unknown>) => ({
+    message: 'Free delivery',
+    linkUrl: null,
+    linkLabel: null,
+    backgroundHex: null,
+    textHex: null,
+    isDismissible: true,
+    startsAt: null,
+    endsAt: null,
+    isActive: true,
+    position: 0,
+    deviceVisibility: 'ALL',
+    version: 1,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    ...over,
+  });
+
+  it('marks the bar the storefront shows on each device right now', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/announcements`,
+        guarded(() =>
+          ok([
+            bar({ id: 'a1', message: 'Diwali sale' }),
+            bar({
+              id: 'a2',
+              message: 'Download our app',
+              deviceVisibility: 'MOBILE_ONLY',
+              createdAt: '2026-11-01T00:00:00.000Z',
+            }),
+            bar({ id: 'a3', message: 'Old notice', isActive: false }),
+          ]),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<AnnouncementsScreen />, 'CONTENT_MANAGER', '/content/announcements');
+
+    const list = await screen.findByRole('list', { name: 'Announcements' });
+    const row = (text: string) => within(list).getByText(text).closest('li')!;
+    expect(within(row('Diwali sale')).getByText('Showing now: desktop')).toBeInTheDocument();
+    expect(within(row('Download our app')).getByText('Showing now: mobile')).toBeInTheDocument();
+    expect(within(row('Old notice')).queryByText(/Showing now/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'New announcement' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Order')).toHaveAccessibleDescription(
+      'Lower numbers show first. With the same number, the newest shows first.',
+    );
+  });
 });
 
 describe('SiteSettingsScreen', () => {
@@ -539,7 +650,6 @@ describe('SiteSettingsScreen', () => {
     render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
 
     const phone = await screen.findByLabelText('Phone');
-    expect(screen.getByText(/cannot be changed here yet/)).toBeInTheDocument();
     await user.clear(phone);
     await user.type(phone, '+91 22222 22222');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -548,6 +658,89 @@ describe('SiteSettingsScreen', () => {
     expect(callsTo(`${V1}/content/settings`, 'PUT')[0]!.body).toEqual({
       'site.contact_phone': '+91 22222 22222',
     });
+  });
+
+  function serveLines(lines: string[], refuse = false) {
+    server.use(
+      http.get(
+        `${API}/admin/content/settings`,
+        guarded(() => ok({ 'site.contact_phone': '+91 11111 11111', 'site.usp_lines': lines })),
+      ),
+      http.put(
+        `${API}/admin/content/settings`,
+        guarded(
+          async (_a, request) =>
+            refuse
+              ? errorBody(422, 'VALIDATION_ERROR', 'Validation failed', [
+                  {
+                    location: 'body',
+                    path: ['site.usp_lines', 1],
+                    message: 'String must contain at most 200 character(s)',
+                  },
+                ])
+              : ok({
+                  'site.contact_phone': '+91 11111 11111',
+                  ...((await request.clone().json()) as Record<string, unknown>),
+                }),
+          { csrf: true },
+        ),
+      ),
+    );
+  }
+
+  it('edits the selling-point lines as a list and saves them as one array', async () => {
+    serveLines(['Free delivery', 'Made in Bengaluru', '10-year warranty']);
+    const user = userEvent.setup();
+    const { container } = render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+
+    const list = await screen.findByRole('list', { name: 'Selling-point lines' });
+    expect(within(list).getByLabelText('Line 1')).toHaveValue('Free delivery');
+    await user.click(within(list).getByRole('button', { name: 'Remove line 2' }));
+    await user.click(screen.getByRole('button', { name: 'Add line' }));
+    await user.type(within(list).getByLabelText('Line 3'), '  Free assembly  ');
+    await user.click(within(list).getByRole('button', { name: 'Move line 3 up' }));
+    await user.click(within(list).getByRole('button', { name: 'Move line 1 down' }));
+    await expectNoA11yViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    await waitFor(() => expect(callsTo(`${V1}/content/settings`, 'PUT')).toHaveLength(1));
+    expect(callsTo(`${V1}/content/settings`, 'PUT')[0]!.body).toEqual({
+      'site.usp_lines': ['Free assembly', 'Free delivery', '10-year warranty'],
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save lines' })).toBeDisabled());
+  });
+
+  it('refuses empty lines and keeps at least one, before calling the API', async () => {
+    serveLines(['Free delivery']);
+    const user = userEvent.setup();
+    render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+
+    const list = await screen.findByRole('list', { name: 'Selling-point lines' });
+    expect(within(list).getByRole('button', { name: 'Remove line 1' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Add line' }));
+    await user.type(within(list).getByLabelText('Line 2'), '   ');
+    await user.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    expect(within(list).getByLabelText('Line 2')).toHaveAccessibleDescription(
+      'Write this line or remove it.',
+    );
+    expect(callsTo(`${V1}/content/settings`, 'PUT')).toHaveLength(0);
+  });
+
+  it('shows the API refusal on the line it names', async () => {
+    serveLines(['Free delivery'], true);
+    const user = userEvent.setup();
+    render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Add line' }));
+    const list = screen.getByRole('list', { name: 'Selling-point lines' });
+    await user.type(within(list).getByLabelText('Line 2'), 'Assembly included');
+    await user.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the highlighted fields');
+    expect(within(list).getByLabelText('Line 2')).toHaveAccessibleDescription(
+      'String must contain at most 200 character(s)',
+    );
   });
 });
 
@@ -619,6 +812,12 @@ describe('BannersScreen', () => {
     await user.click(within(table).getByRole('button', { name: 'Actions for Monsoon hero' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit Monsoon hero' });
+    expect(within(dialog).getByLabelText('Order')).toHaveAccessibleDescription(
+      'Lower numbers show first. With the same number, the newest shows first.',
+    );
+    expect(within(dialog).getByLabelText('Button link')).toHaveAccessibleDescription(
+      'A page on this site (/about-us), an https:// address, tel:+919845011223 or mailto:care@example.com',
+    );
     await user.click(within(dialog).getByLabelText('On'));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 

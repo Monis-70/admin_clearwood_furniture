@@ -1,16 +1,21 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageOff, Images, Upload, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useId, useRef, useState } from 'react';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 
+import type { MediaAssetDto } from '@shared/types/media';
+
 import { GuardedButton } from '@/components/patterns/guarded-button';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/surface';
 import { describeError } from '@/lib/api/error-messages';
 import { mediaRoutes } from '@/lib/api/routes/media';
+import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
@@ -25,6 +30,47 @@ const MediaPicker = dynamic(() => import('./media-picker').then((m) => m.MediaPi
 /** Until `/media/config` answers; the API checks the real limits either way. */
 const FALLBACK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+/** One image file into the library, checked against `/media/config` first; resolves its id. */
+export function useImageUpload(enabled: boolean) {
+  const { canCall } = usePermissions();
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const config = useQuery({
+    queryKey: mediaKeys.config(),
+    queryFn: ({ signal }) => mediaApi.config(signal),
+    enabled: enabled && canCall(mediaRoutes.upload),
+    ...cachePolicy.reference,
+  });
+  const types = config.data?.allowedImageMime ?? FALLBACK_TYPES;
+
+  const upload = async (file: File): Promise<string | null> => {
+    setProblem(null);
+    const refusal = fileProblem(file, {
+      allowedMime: types,
+      maxUploadSizeMb: config.data?.maxUploadSizeMb ?? Number.POSITIVE_INFINITY,
+    });
+    if (refusal) {
+      setProblem({ title: 'This file cannot be used', message: refusal });
+      return null;
+    }
+    setProgress(0);
+    try {
+      const result = await mediaApi.uploadOne(file, {
+        onProgress: ({ loaded, total }) =>
+          setProgress(total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0),
+      });
+      return result.media.id;
+    } catch (error) {
+      setProblem(describeError(error));
+      return null;
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  return { types, config: config.data, progress, problem, setProblem, upload };
+}
+
 /**
  * One image of a record (a category banner, a collection image…), kept as its media id. Upload a
  * new file or choose one from the library: the file joins the library at once, and the record
@@ -32,24 +78,53 @@ const FALLBACK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
  */
 export function ImageField<T extends FieldValues>({
   name,
-  label,
-  description,
-  shape = 'wide',
-}: {
-  name: FieldPath<T>;
+  ...props
+}: Omit<ImagePickerProps, 'value' | 'onChange' | 'disabled'> & { name: FieldPath<T> }) {
+  const { field } = useController<T>({ name });
+  return (
+    <ImagePicker
+      {...props}
+      value={(field.value as string | null | undefined) ?? ''}
+      disabled={field.disabled}
+      onChange={field.onChange}
+    />
+  );
+}
+
+interface ImagePickerProps {
+  value: string;
+  onChange(mediaId: string): void;
+  disabled?: boolean;
   label: string;
   description?: string;
   shape?: 'square' | 'wide';
-}) {
+  /** Edit the chosen image's description (alt text) in the library, where every user reads it. */
+  altText?: boolean;
+}
+
+/** `ImageField` outside a form: the caller owns the media id. */
+export function ImagePicker({
+  value: mediaId,
+  onChange,
+  disabled,
+  label,
+  description,
+  shape = 'wide',
+  altText = false,
+}: ImagePickerProps) {
   const { canCall } = usePermissions();
-  const { field } = useController<T>({ name });
-  const mediaId = (field.value as string | null | undefined) ?? '';
-  const editable = !field.disabled;
+  const editable = !disabled;
   const base = useId();
   const input = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const {
+    types,
+    config,
+    progress,
+    problem,
+    setProblem,
+    upload: uploadFile,
+  } = useImageUpload(editable);
 
   const canSee = canCall(mediaRoutes.get);
   const asset = useQuery({
@@ -58,36 +133,10 @@ export function ImageField<T extends FieldValues>({
     enabled: Boolean(mediaId) && canSee,
     ...cachePolicy.detail,
   });
-  const config = useQuery({
-    queryKey: mediaKeys.config(),
-    queryFn: ({ signal }) => mediaApi.config(signal),
-    enabled: editable && canCall(mediaRoutes.upload),
-    ...cachePolicy.reference,
-  });
-  const types = config.data?.allowedImageMime ?? FALLBACK_TYPES;
 
   const upload = async (file: File) => {
-    setProblem(null);
-    const refusal = fileProblem(file, {
-      allowedMime: types,
-      maxUploadSizeMb: config.data?.maxUploadSizeMb ?? Number.POSITIVE_INFINITY,
-    });
-    if (refusal) {
-      setProblem({ title: 'This file cannot be used', message: refusal });
-      return;
-    }
-    setProgress(0);
-    try {
-      const result = await mediaApi.uploadOne(file, {
-        onProgress: ({ loaded, total }) =>
-          setProgress(total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0),
-      });
-      field.onChange(result.media.id);
-    } catch (error) {
-      setProblem(describeError(error));
-    } finally {
-      setProgress(null);
-    }
+    const id = await uploadFile(file);
+    if (id) onChange(id);
   };
 
   const busy = progress !== null;
@@ -173,7 +222,7 @@ export function ImageField<T extends FieldValues>({
                   aria-label={`Remove ${label.toLowerCase()}`}
                   onClick={() => {
                     setProblem(null);
-                    field.onChange('');
+                    onChange('');
                   }}
                 >
                   <X aria-hidden />
@@ -185,11 +234,18 @@ export function ImageField<T extends FieldValues>({
           {editable ? (
             <p className="text-xs text-muted-foreground">
               {describeTypes(types)}
-              {config.data ? `, up to ${config.data.maxUploadSizeMb} MB` : ''}.
+              {config ? `, up to ${config.maxUploadSizeMb} MB` : ''}.
             </p>
           ) : null}
         </div>
       </div>
+      {altText && asset.data ? (
+        <AltText
+          key={`${asset.data.id}:${asset.data.altText ?? ''}`}
+          asset={asset.data}
+          editable={editable}
+        />
+      ) : null}
       {busy ? (
         <p role="status" className="text-xs text-muted-foreground">
           Uploading… {progress}%
@@ -221,12 +277,80 @@ export function ImageField<T extends FieldValues>({
           onChoose={(assets) => {
             if (assets[0]) {
               setProblem(null);
-              field.onChange(assets[0].id);
+              onChange(assets[0].id);
             }
             setPicking(false);
           }}
         />
       ) : null}
     </fieldset>
+  );
+}
+
+/** The library's description of the chosen image: one PATCH, shared by every record using it. */
+function AltText({ asset, editable }: { asset: MediaAssetDto; editable: boolean }) {
+  const { canCall } = usePermissions();
+  const queryClient = useQueryClient();
+  const id = useId();
+  const [text, setText] = useState(asset.altText ?? '');
+  const save = useMutation({
+    mutationFn: () => mediaApi.update(asset.id, { altText: text.trim() || null }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(mediaKeys.asset(asset.id), updated);
+      void queryClient.invalidateQueries({ queryKey: [...mediaKeys.all, 'list'] });
+      notifySuccess('Image description saved');
+    },
+  });
+  const canEdit = editable && canCall(mediaRoutes.update);
+  const changed = text.trim() !== (asset.altText ?? '').trim();
+  const missing = !(asset.altText ?? '').trim();
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {canEdit ? (
+        <>
+          <Label htmlFor={id}>Image description (alt text)</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id={id}
+              value={text}
+              maxLength={300}
+              aria-describedby={`${id}-help`}
+              className="min-w-48 flex-1"
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter would submit the surrounding record form instead.
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                if (changed) save.mutate();
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!changed}
+              loading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              Save description
+            </Button>
+          </div>
+          <p id={`${id}-help`} className="text-xs text-muted-foreground">
+            Read aloud by screen readers. Saved on the image itself, so every page using it gets it.
+          </p>
+        </>
+      ) : null}
+      {missing ? (
+        <p className="text-xs text-warning">
+          This image has no description: screen readers cannot tell customers what it shows.
+        </p>
+      ) : null}
+      {save.error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {describeError(save.error).message}
+        </p>
+      ) : null}
+    </div>
   );
 }

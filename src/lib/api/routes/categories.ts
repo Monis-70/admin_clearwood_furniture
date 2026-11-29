@@ -44,6 +44,9 @@ export const categoriesRoutes = {
   attributes: endpoint('GET', '/admin/catalog/categories/{id}/attributes', {
     access: requires('catalog.attribute.read'),
   }),
+  resolvedAttributes: endpoint('GET', '/admin/catalog/categories/{id}/attributes/resolved', {
+    access: requires('catalog.attribute.read'),
+  }),
   linkAttribute: endpoint('POST', '/admin/catalog/categories/{id}/attributes', {
     access: requires('catalog.attribute.update'),
   }),

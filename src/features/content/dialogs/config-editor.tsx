@@ -1,7 +1,6 @@
 'use client';
 
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import { useId, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 
@@ -9,8 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { mediaRoutes } from '@/lib/api/routes/media';
-import { usePermissions } from '@/lib/permissions/use-permissions';
+import { ImagePicker } from '@/features/media/image-field';
 
 import { ProductPicker } from '../../pricing/product-picker';
 import {
@@ -24,10 +22,6 @@ import {
 } from '../lookups';
 
 import { dateTimeLocal, fromDateTimeLocal } from './datetime';
-
-const MediaPicker = dynamic(() => import('../../media/media-picker').then((m) => m.MediaPicker), {
-  ssr: false,
-});
 
 /*
  * A block's settings form, generated from its shared Zod config schema (the same registry the API
@@ -295,13 +289,13 @@ function Field({
   if (inner instanceof z.ZodString) {
     if (/mediaId$/i.test(name))
       return (
-        <Labelled id={id} name={name} optional={optional}>
-          <MediaInput
-            id={id}
-            value={(value as string | undefined) ?? ''}
-            onChange={(v) => onChange(v || (optional ? undefined : ''))}
-          />
-        </Labelled>
+        <ImagePicker
+          label={labelOf(name)}
+          description={optional ? 'Optional.' : undefined}
+          value={(value as string | undefined) ?? ''}
+          onChange={(v) => onChange(v || (optional ? undefined : ''))}
+          altText
+        />
       );
     if (name === 'collectionId' || name === 'categoryId')
       return (
@@ -382,53 +376,6 @@ function Field({
   }
 
   return null;
-}
-
-function MediaInput({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange(v: string): void;
-}) {
-  const { canCall } = usePermissions();
-  const [picking, setPicking] = useState(false);
-  const canPick = canCall(mediaRoutes.list);
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Input
-        id={id}
-        value={value}
-        readOnly={canPick}
-        placeholder="No image"
-        className="max-w-xs font-mono text-xs"
-        onChange={(e) => onChange(e.target.value.trim())}
-      />
-      {canPick ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}>
-          {value ? 'Change' : 'Choose image'}
-        </Button>
-      ) : null}
-      {value ? (
-        <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>
-          Remove
-        </Button>
-      ) : null}
-      {picking ? (
-        <MediaPicker
-          title="Choose an image"
-          multiple={false}
-          onClose={() => setPicking(false)}
-          onChoose={(assets) => {
-            if (assets[0]) onChange(assets[0].id);
-            setPicking(false);
-          }}
-        />
-      ) : null}
-    </div>
-  );
 }
 
 function ChoiceField({

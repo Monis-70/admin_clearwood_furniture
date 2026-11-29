@@ -134,8 +134,8 @@ export function BlockDialog({
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-1">
           {page.status === 'PUBLISHED' && isActive ? (
             <Alert tone="warning" title="This page is live">
-              Saving shows this block to customers at once. Untick &quot;Show on the page&quot; to
-              prepare it first.
+              Saved changes show on the storefront within seconds (at most a few minutes). Untick
+              &quot;Show on the page&quot; to prepare it first.
             </Alert>
           ) : null}
           <FormAlert error={error} messages={problems} />

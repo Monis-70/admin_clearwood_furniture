@@ -31,6 +31,7 @@ $ErrorActionPreference = 'Continue'
 $Here = $PSScriptRoot
 $AdminRoot = Split-Path $Here -Parent
 $BackendRoot = if ($env:CLEARWOOD_BACKEND_DIR) { $env:CLEARWOOD_BACKEND_DIR } else { Join-Path (Split-Path $AdminRoot -Parent) 'clearwood-backend-repo\backend' }
+$StorefrontEnvFile = Join-Path (Split-Path $AdminRoot -Parent) 'frontend_clearwood\.env.local'
 $SecretsFile = Join-Path $Here 'secrets.env'
 $Compose = @('compose', '--project-directory', $Here, '-f', (Join-Path $Here 'compose.yaml'), '--env-file', $SecretsFile)
 
@@ -85,6 +86,14 @@ function Get-BackendEnv {
   $uploads = Join-Path $Here 'data\uploads'
   New-Item -ItemType Directory -Force -Path $uploads | Out-Null
 
+  # Admin writes expire the local storefront's caches at once, but only when it has a secret to
+  # check them against. The value is passed through, never printed.
+  $revalidateSecret = ''
+  if (Test-Path -LiteralPath $StorefrontEnvFile) {
+    $revalidateSecret = [string](Read-EnvFile $StorefrontEnvFile)['CLEARWOOD_REVALIDATE_SECRET']
+  }
+  $revalidateUrl = if ($revalidateSecret) { 'http://localhost:3001/_cw/revalidate' } else { '' }
+
   $local = [ordered]@{
     NODE_ENV                  = 'development'
     HOST                      = '127.0.0.1'
@@ -128,6 +137,8 @@ function Get-BackendEnv {
     SHIPPING_PROVIDER_VERIFIED = 'false'
     SHIPROCKET_ENABLED        = 'false'
     FEATURE_CUSTOMER_RETURNS  = 'false'
+    STOREFRONT_REVALIDATE_URL = $revalidateUrl
+    STOREFRONT_REVALIDATE_SECRET = $revalidateSecret
     LOG_LEVEL                 = 'info'
   }
   foreach ($key in $local.Keys) { $vars[$key] = $local[$key] }

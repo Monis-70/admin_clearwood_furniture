@@ -18,11 +18,12 @@ import {
   textInput,
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
+import { ImageListField } from '../../media/image-list-field';
 import { contentApi, type TestimonialRow } from '../api';
-import { MediaField } from './form-fields';
+import { MediaField, ProductField } from './form-fields';
 import { parseIds } from '../model';
 
-import { idLines, optionalMediaId } from './fields';
+import { optionalMediaId } from './fields';
 
 const schema = z.object({
   authorName: requiredText(1, 120, 'Name'),
@@ -37,7 +38,7 @@ const schema = z.object({
     .transform((v) => (v === '' ? null : Math.round(Number(v) * 10_000)))
     .refine((v) => v === null || v <= 50_000, 'At most 5 stars'),
   productId: optionalText(40),
-  mediaIds: idLines(10),
+  mediaIds: z.array(z.string()).max(10, 'At most 10 images'),
   isFeatured: z.boolean(),
   isActive: z.boolean(),
   position: requiredInt(0, 999, 'Order'),
@@ -70,7 +71,7 @@ export function TestimonialDialog({
           quote: textInput(row?.quote),
           stars: row?.ratingBp == null ? '' : String(row.ratingBp / 10_000),
           productId: textInput(row?.productId),
-          mediaIds: parseIds(row?.mediaIdsJson).join('\n'),
+          mediaIds: parseIds(row?.mediaIdsJson),
           isFeatured: row?.isFeatured ?? false,
           isActive: row?.isActive ?? true,
           position: intInput(row?.position ?? 0),
@@ -99,19 +100,14 @@ export function TestimonialDialog({
         </FieldGrid>
         <MediaField<Values> name="avatarMediaId" label="Photo" />
         <FieldGrid>
-          <TextField<Values>
+          <ProductField<Values>
             name="productId"
-            label="Product ID"
+            label="Product"
             description="Optional: the product this is about."
           />
           <TextField<Values> name="capturedAt" label="Received" type="datetime-local" />
         </FieldGrid>
-        <TextAreaField<Values>
-          name="mediaIds"
-          label="Extra image IDs"
-          rows={2}
-          description="Media library IDs, one per line (up to 10)."
-        />
+        <ImageListField<Values> name="mediaIds" label="Extra images" max={10} />
         <FieldGrid>
           <CheckField<Values>
             name="isFeatured"

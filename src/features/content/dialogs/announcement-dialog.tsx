@@ -21,13 +21,14 @@ import {
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
 import { contentApi, type AnnouncementRow } from '../api';
+import { ORDER_HELP } from '../display-order';
 import { DEVICE_LABELS, options } from '../model';
 
-import { optionalHex, optionalLink } from './fields';
+import { CLICK_LINK_HELP, optionalClickLink, optionalHex } from './fields';
 
 const schema = z.object({
   message: requiredText(1, 300, 'Message'),
-  linkUrl: optionalLink,
+  linkUrl: optionalClickLink,
   linkLabel: optionalText(60),
   backgroundHex: optionalHex,
   textHex: optionalHex,
@@ -81,11 +82,7 @@ export function AnnouncementDialog({
       >
         <TextAreaField<Values> name="message" label="Message" rows={2} required />
         <FieldGrid>
-          <TextField<Values>
-            name="linkUrl"
-            label="Link"
-            description="A path like /sale, or an https:// address."
-          />
+          <TextField<Values> name="linkUrl" label="Link" description={CLICK_LINK_HELP} />
           <TextField<Values> name="linkLabel" label="Link text" />
         </FieldGrid>
         <FormSection title="When and where">
@@ -97,11 +94,7 @@ export function AnnouncementDialog({
               label="Devices"
               options={options(DEVICE_LABELS)}
             />
-            <NumberField<Values>
-              name="position"
-              label="Order"
-              description="When several are live, the lowest number shows."
-            />
+            <NumberField<Values> name="position" label="Order" description={ORDER_HELP} />
           </FieldGrid>
         </FormSection>
         <FieldGrid>

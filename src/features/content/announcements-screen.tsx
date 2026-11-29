@@ -22,6 +22,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type AnnouncementRow } from './api';
+import { showingNow } from './display-order';
 import { RowActions } from './kit';
 import { DEVICE_LABELS, windowLabel } from './model';
 
@@ -77,41 +78,17 @@ function Announcements() {
           description="The bar is hidden while there are none."
         />
       ) : (
-        <ul className="flex flex-col divide-y rounded-md border bg-card" aria-label="Announcements">
-          {[...rows.data]
-            .sort((a, b) => a.position - b.position)
-            .map((row) => (
-              <li key={row.id} className="flex items-start gap-3 px-4 py-3">
-                <span
-                  aria-hidden
-                  className="mt-1 size-4 shrink-0 rounded border"
-                  style={{ background: row.backgroundHex ?? undefined }}
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="font-medium">{row.message}</span>
-                  <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <Badge tone={row.isActive ? 'success' : 'neutral'}>
-                      {row.isActive ? 'On' : 'Off'}
-                    </Badge>
-                    <span>{windowLabel(row.startsAt, row.endsAt, formatDateTime)}</span>
-                    <span>{DEVICE_LABELS[row.deviceVisibility] ?? row.deviceVisibility}</span>
-                    {row.linkUrl ? (
-                      <span className="font-mono">
-                        {row.linkLabel ? `${row.linkLabel} → ` : ''}
-                        {row.linkUrl}
-                      </span>
-                    ) : null}
-                    <span>Order {row.position}</span>
-                  </span>
-                </div>
-                <RowActions
-                  label={row.message}
-                  onEdit={canEdit ? () => setEditing(row) : undefined}
-                  onDelete={canDelete ? () => setRemoving(row) : undefined}
-                />
-              </li>
-            ))}
-        </ul>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">
+            The storefront shows one announcement per device: the live one with the lowest order
+            number (the newest wins a tie).
+          </p>
+          <AnnouncementList
+            rows={rows.data}
+            onEdit={canEdit ? setEditing : undefined}
+            onDelete={canDelete ? setRemoving : undefined}
+          />
+        </div>
       )}
       {editing ? (
         <AnnouncementDialog
@@ -128,7 +105,7 @@ function Announcements() {
           open
           onOpenChange={(o) => (o ? undefined : setRemoving(null))}
           title="Delete this announcement?"
-          description={`"${removing.message}" disappears from the storefront at once.`}
+          description={`"${removing.message}" disappears from the storefront within seconds (at most a few minutes).`}
           confirmLabel="Delete announcement"
           level="destructive"
           onConfirm={async () => {
@@ -139,5 +116,63 @@ function Announcements() {
         />
       ) : null}
     </>
+  );
+}
+
+function AnnouncementList({
+  rows,
+  onEdit,
+  onDelete,
+}: {
+  rows: readonly AnnouncementRow[];
+  onEdit?: (row: AnnouncementRow) => void;
+  onDelete?: (row: AnnouncementRow) => void;
+}) {
+  const showing = showingNow(rows);
+  return (
+    <ul className="flex flex-col divide-y rounded-md border bg-card" aria-label="Announcements">
+      {[...rows]
+        .sort((a, b) => a.position - b.position)
+        .map((row) => {
+          const devices = [
+            showing.DESKTOP === row.id ? 'desktop' : null,
+            showing.MOBILE === row.id ? 'mobile' : null,
+          ].filter(Boolean);
+          return (
+            <li key={row.id} className="flex items-start gap-3 px-4 py-3">
+              <span
+                aria-hidden
+                className="mt-1 size-4 shrink-0 rounded border"
+                style={{ background: row.backgroundHex ?? undefined }}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="font-medium">{row.message}</span>
+                <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <Badge tone={row.isActive ? 'success' : 'neutral'}>
+                    {row.isActive ? 'On' : 'Off'}
+                  </Badge>
+                  {devices.length > 0 ? (
+                    <Badge tone="info">Showing now: {devices.join(' / ')}</Badge>
+                  ) : null}
+                  <span>{windowLabel(row.startsAt, row.endsAt, formatDateTime)}</span>
+                  <span>{DEVICE_LABELS[row.deviceVisibility] ?? row.deviceVisibility}</span>
+                  {row.linkUrl ? (
+                    <span className="font-mono">
+                      {row.linkLabel ? `${row.linkLabel} → ` : ''}
+                      {row.linkUrl}
+                    </span>
+                  ) : null}
+                  <span>Order {row.position}</span>
+                </span>
+              </div>
+              <RowActions
+                label={row.message}
+                onEdit={onEdit ? () => onEdit(row) : undefined}
+                onDelete={onDelete ? () => onDelete(row) : undefined}
+              />
+            </li>
+          );
+        })}
+    </ul>
   );
 }

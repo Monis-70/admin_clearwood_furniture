@@ -71,8 +71,8 @@ export function CategoriesScreen() {
 
 function Categories() {
   const { canCall } = usePermissions();
-  const params = useListParams<'view' | 'id' | 'isActive' | 'new'>({
-    filters: ['view', 'id', 'isActive', 'new'],
+  const params = useListParams<'view' | 'id' | 'tab' | 'isActive' | 'new'>({
+    filters: ['view', 'id', 'tab', 'isActive', 'new'],
     defaultSort: 'name',
     defaultOrder: 'asc',
   });
@@ -138,8 +138,9 @@ function Categories() {
       {params.filters.id ? (
         <CategoryEditor
           id={params.filters.id}
+          tab={params.filters.tab}
           categories={tree.data ?? []}
-          onClose={() => params.setFilter('id', null)}
+          onClose={() => params.setFilters({ id: null, tab: null })}
           onDialog={setDialog}
         />
       ) : null}

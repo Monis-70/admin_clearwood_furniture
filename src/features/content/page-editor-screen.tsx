@@ -247,7 +247,7 @@ function PageEditor({ id }: { id: string }) {
           open
           onOpenChange={(o) => (o ? undefined : setConfirming(null))}
           title={`Publish "${p.title}"?`}
-          description={`/${p.slug} goes live on the storefront now. The server checks every block first.`}
+          description={`/${p.slug} goes live on the storefront within seconds (at most a few minutes). The server checks every block first.`}
           confirmLabel="Publish now"
           onConfirm={async () => {
             setBlockers(null);
@@ -267,7 +267,7 @@ function PageEditor({ id }: { id: string }) {
           open
           onOpenChange={(o) => (o ? undefined : setConfirming(null))}
           title={`Unpublish "${p.title}"?`}
-          description={`/${p.slug} stops working for customers at once and the page returns to draft. Menu links to it will break.`}
+          description={`/${p.slug} stops working for customers within seconds (at most a few minutes) and the page returns to draft. Menu links to it will break.`}
           confirmLabel="Unpublish"
           level="destructive"
           onConfirm={async () => {
@@ -448,7 +448,7 @@ function Blocks({ page, onPage }: { page: CmsPage; onPage(page: CmsPage): void }
           title={`Remove this ${blockLabel(removing.type, types.data).toLowerCase()}?`}
           description={
             page.status === 'PUBLISHED'
-              ? 'It disappears from the live page at once. The page history keeps a copy.'
+              ? 'It disappears from the live page within seconds (at most a few minutes). The page history keeps a copy.'
               : 'The page history keeps a copy.'
           }
           confirmLabel="Remove block"

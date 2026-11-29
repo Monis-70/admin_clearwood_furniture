@@ -78,7 +78,7 @@ function Navigation() {
     <>
       <PageHeader
         title="Navigation menus"
-        description="The storefront header, footer and top-bar links. Changes are live as soon as they are saved."
+        description="The storefront header, footer and top-bar links. Saved changes show on the storefront within seconds (at most a few minutes)."
         actions={
           menus.data.length > 1 ? (
             <div className="flex flex-col gap-1">
@@ -224,7 +224,7 @@ function Menu({ menuKey }: { menuKey: string }) {
           description={
             removing.children.length > 0
               ? `It has ${removing.children.length} sub-items: move or remove them first (the server refuses otherwise).`
-              : 'The link disappears from the storefront at once.'
+              : 'The link disappears from the storefront within seconds (at most a few minutes).'
           }
           confirmLabel="Remove item"
           level="destructive"

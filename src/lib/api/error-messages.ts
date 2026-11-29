@@ -317,6 +317,12 @@ const BY_CODE: Record<string, Rule> = {
     tone: 'warning',
   },
   ATTRIBUTE_IN_USE: { title: 'Still in use', useServerMessage: true, tone: 'warning' },
+  INVALID_CATEGORY_ATTRIBUTES: {
+    title: 'Not allowed in this category',
+    useServerMessage: true,
+    action: 'fix-input',
+    tone: 'warning',
+  },
   ATTRIBUTE_VARIANT_LOCK: {
     title: 'Variants depend on this',
     useServerMessage: true,

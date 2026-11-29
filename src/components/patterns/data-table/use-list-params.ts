@@ -89,6 +89,7 @@ export function useListParams<F extends string = never>(options: ListParamOption
       update({ sort: field, order: field ? direction : null }),
     setSearch: (value: string) => update({ q: value.trim() || null }),
     setFilter: (name: F, value: string | null) => update({ [name]: value }),
+    setFilters: (patch: Partial<Record<F, string | null>>) => update(patch),
     clearAll: () =>
       update(Object.fromEntries([...(filterNames ?? []), 'q'].map((name) => [name, null]))),
   };

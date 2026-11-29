@@ -640,6 +640,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P3',
     ],
     [
+      'GET /catalog/categories/{id}/attributes/resolved',
+      'Attributes a product in this category may use (own + inherited)',
+      '/catalog/products/edit?id=&tab=specifications',
+      'Specifications allowed for the primary category',
+      'L',
+      '-',
+      'P2',
+      'Saving any other attribute is 422 INVALID_CATEGORY_ATTRIBUTES',
+    ],
+    [
       'POST /catalog/categories/{id}/attributes',
       'Attach/override an attribute for a category',
       '/catalog/categories?id=&tab=attributes',

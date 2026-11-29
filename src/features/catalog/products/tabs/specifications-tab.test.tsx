@@ -1,23 +1,50 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import type { PublishBlockerDto } from '@shared/types/catalogAdmin';
+import type { ResolvedCategoryAttributeDto } from '@shared/types/catalog';
+import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
 import { AuthGate } from '@/lib/auth/guards';
 import { productDetail } from '@/tests/fixtures/catalog';
-import { API, account, guarded, ok, signInAs } from '@/tests/msw/backend';
+import {
+  API,
+  account,
+  backend,
+  callsTo,
+  errorBody,
+  guarded,
+  ok,
+  signInAs,
+} from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
 import { SpecificationsTab } from './specifications-tab';
 
-function attribute(id: string, name: string, groupId: string, valueIds: string[]) {
+const values = (attributeId: string, ids: string[]) =>
+  ids.map((id, position) => ({
+    id,
+    attributeId,
+    code: id.toUpperCase(),
+    label: id.replace(/^val_/, ''),
+    description: null,
+    position,
+    colorHex: null,
+    swatchMediaId: null,
+    numericValue: null,
+    isActive: true,
+    version: 1,
+  }));
+
+/** The admin attribute list (every attribute, inactive values included). */
+function attribute(id: string, name: string, valueIds: string[]) {
   return {
     id,
     code: name.toUpperCase().replace(/\W+/g, '_'),
     name,
-    groupId,
+    groupId: null,
     inputType: 'SELECT',
     dataType: 'STRING',
     unit: null,
@@ -31,114 +58,238 @@ function attribute(id: string, name: string, groupId: string, valueIds: string[]
     helpText: null,
     isActive: true,
     version: 1,
-    values: valueIds.map((valueId, position) => ({
+    values: values(id, valueIds),
+  };
+}
+
+function resolved(
+  id: string,
+  name: string,
+  valueIds: string[],
+  overrides: Partial<ResolvedCategoryAttributeDto> = {},
+): ResolvedCategoryAttributeDto {
+  return {
+    id,
+    code: name.toUpperCase().replace(/\W+/g, '_'),
+    name,
+    groupCode: null,
+    groupName: null,
+    inputType: 'SELECT',
+    dataType: 'STRING',
+    unit: null,
+    isVariantDefining: false,
+    isFilterable: true,
+    isSearchable: false,
+    isRequired: false,
+    isComparable: false,
+    showInSwatch: false,
+    position: 1,
+    helpText: null,
+    values: values(id, valueIds).map(({ id: valueId, code, label, position }) => ({
       id: valueId,
-      attributeId: id,
-      code: valueId.toUpperCase(),
-      label: valueId.replace(/^val_/, ''),
-      description: null,
+      code,
+      label,
       position,
       colorHex: null,
       swatchMediaId: null,
       numericValue: null,
-      isActive: true,
-      version: 1,
     })),
+    inheritedFrom: 'recliners',
+    isRequiredForCategory: false,
+    isVariantDefiningForCategory: false,
+    isFilterableForCategory: true,
+    ...overrides,
   };
 }
 
-function serve(blockers: PublishBlockerDto[]) {
+/** Recliners (cat_2) sits under Sofas (cat_1) in the shared fake category tree. */
+const RECLINER_SET = [
+  resolved('att_wood', 'Wood type', ['val_teak', 'val_sheesham'], {
+    groupName: 'Material',
+    inheritedFrom: 'sofas',
+    isRequiredForCategory: true,
+  }),
+  resolved('att_recline', 'Recline type', ['val_manual', 'val_power'], {
+    groupName: 'Comfort',
+    isVariantDefiningForCategory: true,
+  }),
+];
+
+function serve(set: ResolvedCategoryAttributeDto[], options: { refuse?: string[] } = {}) {
   server.use(
     http.get(
       `${API}/admin/catalog/attributes`,
       guarded(() =>
         ok(
           [
-            attribute('att_wood', 'Wood type', 'grp_material', ['val_teak', 'val_sheesham']),
-            attribute('att_mattress', 'Mattress size', 'grp_size', ['val_king']),
+            attribute('att_wood', 'Wood type', ['val_teak', 'val_sheesham']),
+            attribute('att_mattress', 'Mattress size', ['val_king']),
+            attribute('att_recline', 'Recline type', ['val_manual', 'val_power']),
           ],
           200,
-          { page: 1, limit: 100, total: 2, totalPages: 1, hasNext: false },
+          { page: 1, limit: 100, total: 3, totalPages: 1, hasNext: false },
         ),
       ),
     ),
     http.get(
-      `${API}/admin/catalog/attribute-groups`,
-      guarded(() =>
-        ok([
-          { id: 'grp_material', name: 'Material', code: 'MATERIAL', position: 1, isActive: true },
-          { id: 'grp_size', name: 'Size', code: 'SIZE', position: 2, isActive: true },
-        ]),
+      `${API}/admin/catalog/categories/:id/attributes/resolved`,
+      guarded(() => ok(set)),
+    ),
+    http.put(
+      `${API}/admin/catalog/products/:id/attribute-values`,
+      guarded(
+        () =>
+          options.refuse
+            ? errorBody(
+                422,
+                'INVALID_CATEGORY_ATTRIBUTES',
+                'Link "Wood type" to "Recliners" (or a parent category) before using them here',
+                { attributeIds: options.refuse, categoryId: 'cat_2' },
+              )
+            : ok(productDetail({ ...product, version: product.version + 1 })),
+        { csrf: true },
       ),
-    ),
-    http.get(
-      `${API}/admin/catalog/categories/:id/attributes`,
-      guarded(() => ok([])),
-    ),
-    http.get(
-      `${API}/admin/catalog/products/:id/publish-blockers`,
-      guarded(() => ok(blockers)),
     ),
   );
 }
 
-const product = productDetail({
-  attributeValues: [
-    {
-      attributeId: 'att_wood',
-      attributeValueId: 'val_teak',
-      valueText: null,
-      valueNumber: null,
-      valueBoolean: null,
-      position: 1,
-    },
-    {
-      attributeId: 'att_mattress',
-      attributeValueId: 'val_king',
-      valueText: null,
-      valueNumber: null,
-      valueBoolean: null,
-      position: 2,
-    },
-  ],
+const value = (attributeId: string, attributeValueId: string, position: number) => ({
+  attributeId,
+  attributeValueId,
+  valueText: null,
+  valueNumber: null,
+  valueBoolean: null,
+  position,
 });
 
-function renderTab() {
+const product: AdminProductDetailDto = productDetail({
+  categories: [{ categoryId: 'cat_2', isPrimary: true, position: 0 }],
+  attributeValues: [value('att_wood', 'val_teak', 1), value('att_mattress', 'val_king', 2)],
+});
+
+function renderTab(subject: AdminProductDetailDto = product) {
   signInAs(account({ role: 'CATALOG_MANAGER' }));
   return renderWithProviders(
     <AuthGate>
-      <SpecificationsTab product={product} />
+      <SpecificationsTab product={subject} />
     </AuthGate>,
   );
 }
 
-describe('SpecificationsTab and the publish gate', () => {
-  it('marks the specifications the live gate says the primary category does not use', async () => {
-    serve([
-      {
-        code: 'INVALID_CATEGORY_ATTRIBUTES',
-        message: 'Some specifications do not belong to the primary category',
-        field: 'attributeValues',
-        details: { attributeIds: ['att_mattress'] },
-      },
-    ]);
+const RESOLVED_PATH = '/api/v1/admin/catalog/categories/cat_2/attributes/resolved';
+const SAVE_PATH = `/api/v1/admin/catalog/products/${product.id}/attribute-values`;
+
+describe('SpecificationsTab', () => {
+  it('offers only the attributes the primary category resolves, with where they come from', async () => {
+    serve(RECLINER_SET);
     const { container } = renderTab();
 
-    const title = await screen.findByText('Publishing is blocked by these specifications');
-    const alert = title.parentElement!;
-    expect(alert).toHaveTextContent('Mattress size is not used by the primary category.');
-    const mattress = screen.getByText('Mattress size').closest('div')!;
-    expect(within(mattress).getByText('Not in the primary category')).toBeInTheDocument();
-    const wood = screen.getByText('Wood type').closest('div')!;
-    expect(within(wood).queryByText('Not in the primary category')).toBeNull();
+    const wood = await screen.findByLabelText(/^Wood type/);
+    expect(wood).toHaveValue('val_teak');
+    const woodLabel = screen.getByText('Wood type').closest('label')!;
+    expect(within(woodLabel).getByText('From Sofas')).toBeInTheDocument();
+    expect(within(woodLabel).getByText('Required by category')).toBeInTheDocument();
+    const recline = screen.getByText('Recline type').closest('label')!;
+    expect(within(recline).getByText('Variant option')).toBeInTheDocument();
+    expect(within(recline).queryByText(/^From /)).toBeNull();
+    expect(screen.getByRole('group', { name: 'Material' })).toContainElement(wood);
+    expect(screen.getByRole('group', { name: 'Comfort' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Mattress size/)).toBeNull();
+    expect(callsTo(RESOLVED_PATH, 'GET')).toHaveLength(1);
     await expectNoA11yViolations(container);
   });
 
-  it('flags nothing when the gate has no such blocker', async () => {
-    serve([{ code: 'NO_TAX_CLASS', message: 'Assign a tax class', field: 'taxClassId' }]);
+  it('lists values outside the set until the user removes them, then saves without them', async () => {
+    serve(RECLINER_SET);
     renderTab();
-    expect(await screen.findByText('Mattress size')).toBeInTheDocument();
-    expect(screen.queryByText('Not in the primary category')).toBeNull();
-    expect(screen.queryByText('Publishing is blocked by these specifications')).toBeNull();
+    const user = userEvent.setup();
+
+    const box = (await screen.findByText('Not used by Recliners')).parentElement!;
+    expect(box).toHaveTextContent('Mattress size');
+    expect(box).toHaveTextContent('king');
+    expect(screen.getByText('All changes saved')).toBeInTheDocument();
+
+    await user.click(within(box).getByRole('button', { name: 'Remove Mattress size' }));
+    expect(screen.queryByText('Not used by Recliners')).toBeNull();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save specifications' }));
+
+    await waitFor(() => expect(callsTo(SAVE_PATH, 'PUT')).toHaveLength(1));
+    expect(callsTo(SAVE_PATH, 'PUT')[0]!.body).toEqual({
+      values: [{ attributeId: 'att_wood', attributeValueId: 'val_teak', position: 0 }],
+    });
+  });
+
+  it('shows a 422 INVALID_CATEGORY_ATTRIBUTES inline and highlights the named attributes', async () => {
+    serve(RECLINER_SET, { refuse: ['att_wood', 'att_mattress'] });
+    renderTab();
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText(/^Wood type/), 'val_sheesham');
+    await user.click(screen.getByRole('button', { name: 'Save specifications' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Not allowed in this category');
+    expect(alert).toHaveTextContent('Link "Wood type" to "Recliners" (or a parent category)');
+    expect(screen.getByLabelText(/^Wood type/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Not allowed for Recliners')).toBeInTheDocument();
+    const box = screen.getByText('Not used by Recliners').parentElement!;
+    expect(within(box).getByText('Refused')).toBeInTheDocument();
+    // The allowed set may have changed under the form: it is fetched again.
+    await waitFor(() => expect(callsTo(RESOLVED_PATH, 'GET')).toHaveLength(2));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('fetches the allowed set again when the primary category changes', async () => {
+    serve(RECLINER_SET);
+    const { rerender } = renderTab();
+    await screen.findByLabelText(/^Wood type/);
+
+    rerender(
+      <AuthGate>
+        <SpecificationsTab
+          product={{
+            ...product,
+            categories: [{ categoryId: 'cat_1', isPrimary: true, position: 0 }],
+          }}
+        />
+      </AuthGate>,
+    );
+    await waitFor(() =>
+      expect(
+        callsTo('/api/v1/admin/catalog/categories/cat_1/attributes/resolved', 'GET'),
+      ).toHaveLength(1),
+    );
+  });
+
+  it('is read-only until the product has a primary category', async () => {
+    serve(RECLINER_SET);
+    const { container } = renderTab(productDetail({ ...product, categories: [] }));
+
+    expect(
+      await screen.findByText('Choose a primary category in General first'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to General' })).toHaveAttribute(
+      'href',
+      `/catalog/products/edit?id=${product.id}`,
+    );
+    const current = screen.getByRole('region', { name: 'Current specifications' });
+    expect(await within(current).findByText('Mattress size')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save specifications' })).toBeNull();
+    expect(backend.calls.filter((call) => call.path.endsWith('/attributes/resolved'))).toEqual([]);
+    await expectNoA11yViolations(container);
+  });
+
+  it('explains an empty set and links to the category Attributes panel', async () => {
+    serve([]);
+    renderTab(productDetail({ ...product, attributeValues: [] }));
+
+    expect(
+      await screen.findByText('No attributes are linked to Recliners or its parents'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Open the category's attributes" })).toHaveAttribute(
+      'href',
+      '/catalog/categories?id=cat_2&tab=attributes',
+    );
   });
 });

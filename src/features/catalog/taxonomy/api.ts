@@ -14,6 +14,7 @@ import type {
   TaxClassUpdateInput,
 } from '@shared/schemas/catalogAdmin';
 import type { DeleteStrategy } from '@shared/enums';
+import type { ResolvedCategoryAttributeDto } from '@shared/types/catalog';
 import type {
   AdminCategoryDto,
   AdminCategoryProductDto,
@@ -123,6 +124,8 @@ export const taxonomyKeys = {
   category: (id: string) => [...taxonomyKeys.categories, id] as const,
   categoryPart: (id: string, part: string, extra?: unknown) =>
     [...taxonomyKeys.categories, id, part, extra] as const,
+  resolvedAttributes: (id: string) =>
+    [...taxonomyKeys.categories, id, 'resolved-attributes'] as const,
   attributes: ['attributes'] as const,
   attributeList: (query: object) => [...taxonomyKeys.attributes, 'list', query] as const,
   allAttributes: () => [...taxonomyKeys.attributes, 'all'] as const,
@@ -200,6 +203,11 @@ export const categoriesApi = {
   async attributes(id: string, signal?: AbortSignal) {
     return (await apiRequest(categoriesRoutes.attributes, { params: { id }, signal }))
       .data as CategoryAttributeLink[];
+  },
+  /** Own links plus inherited ones: exactly what a product with this primary category may use. */
+  async resolvedAttributes(id: string, signal?: AbortSignal) {
+    return (await apiRequest(categoriesRoutes.resolvedAttributes, { params: { id }, signal }))
+      .data as ResolvedCategoryAttributeDto[];
   },
   async linkAttribute(id: string, input: CategoryAttributeUpsertInput) {
     await apiRequest(categoriesRoutes.linkAttribute, { params: { id }, body: input });

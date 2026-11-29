@@ -21,10 +21,11 @@ import {
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
 import { contentApi, type BannerRow } from '../api';
+import { ORDER_HELP } from '../display-order';
 import { useCategoryChoices, useCollectionChoices } from '../lookups';
 import { DEVICE_LABELS, PLACEMENT_LABELS, options, parseIds } from '../model';
 
-import { optionalHex, optionalLink, optionalMediaId } from './fields';
+import { CLICK_LINK_HELP, optionalClickLink, optionalHex, optionalMediaId } from './fields';
 import { ChecklistField, MediaField } from './form-fields';
 
 const schema = z.object({
@@ -46,7 +47,7 @@ const schema = z.object({
   headline: optionalText(200),
   subheadline: optionalText(600),
   ctaLabel: optionalText(60),
-  ctaUrl: optionalLink,
+  ctaUrl: optionalClickLink,
   ctaStyle: z.enum(['', 'PRIMARY', 'SECONDARY', 'LINK']).transform((v) => (v === '' ? null : v)),
   backgroundHex: optionalHex,
   textHex: optionalHex,
@@ -135,7 +136,7 @@ export function BannerDialog({
           <TextAreaField<Values> name="subheadline" label="Subheading" rows={2} />
           <FieldGrid columns={3}>
             <TextField<Values> name="ctaLabel" label="Button text" />
-            <TextField<Values> name="ctaUrl" label="Button link" description="/path or https://" />
+            <TextField<Values> name="ctaUrl" label="Button link" description={CLICK_LINK_HELP} />
             <SelectField<Values>
               name="ctaStyle"
               label="Button style"
@@ -163,7 +164,7 @@ export function BannerDialog({
               label="Devices"
               options={options(DEVICE_LABELS)}
             />
-            <NumberField<Values> name="position" label="Order" description="Lower comes first." />
+            <NumberField<Values> name="position" label="Order" description={ORDER_HELP} />
           </FieldGrid>
           <CheckField<Values> name="isActive" label="On" />
           <FieldGrid>

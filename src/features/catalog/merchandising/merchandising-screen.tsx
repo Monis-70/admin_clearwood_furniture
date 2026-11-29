@@ -23,7 +23,7 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { catalogApi, catalogKeys } from '../api';
 import { productHref } from '../products/href';
-import { BADGES } from '../settings/badges';
+import { BADGES, BEST_SELLER_HELP } from '../settings/badges';
 
 const LISTS = [
   {
@@ -141,7 +141,10 @@ function Merchandising() {
               </Link>{' '}
               — the order of products in a manual collection.
             </p>
-            <p>Best sellers have no list of their own: set the flag per product or in bulk.</p>
+            <p>
+              Best sellers have no list of their own: set the flag per product or in bulk.{' '}
+              {BEST_SELLER_HELP}
+            </p>
           </CardContent>
         </Card>
       </div>

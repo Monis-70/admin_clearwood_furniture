@@ -239,7 +239,7 @@ function BannersList() {
           open
           onOpenChange={(o) => (o ? undefined : setRemoving(null))}
           title={`Delete "${removing.name}"?`}
-          description="The banner disappears from the storefront at once. Its statistics go with it."
+          description="The banner disappears from the storefront within seconds (at most a few minutes). Its statistics go with it."
           confirmLabel="Delete banner"
           level="destructive"
           onConfirm={async () => {

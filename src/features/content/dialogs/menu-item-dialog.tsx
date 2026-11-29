@@ -25,10 +25,14 @@ import { contentApi, type MenuItemRow } from '../api';
 import { useCategoryChoices, useCollectionChoices } from '../lookups';
 import { ITEM_TYPE_LABELS } from '../model';
 
-import { optionalMediaId } from './fields';
+import {
+  CLICK_LINK_HELP,
+  CLICK_LINK_PROBLEM,
+  isClickLink,
+  isDeviceLink,
+  optionalMediaId,
+} from './fields';
 import { MediaField } from './form-fields';
-
-const LINK = /^(\/(?!\/)|https:\/\/[^\s/]+)/i;
 
 const schema = z
   .object({
@@ -54,13 +58,14 @@ const schema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
     if (v.type === 'CATEGORY' && !v.categoryId) need('categoryId', 'Choose a category');
     if (v.type === 'COLLECTION' && !v.collectionId) need('collectionId', 'Choose a collection');
-    if (v.type === 'URL' && !LINK.test(v.url)) need('url', 'Use /path or an https:// address');
+    if (v.type === 'URL' && !isClickLink(v.url)) need('url', CLICK_LINK_PROBLEM);
     if (v.type === 'PAGE' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.pageSlug))
       need('pageSlug', "The published page's URL slug, e.g. about-us");
     if (v.type === 'LEAD_FORM' && !v.leadFormKey) need('leadFormKey', 'Enter the form key');
   })
   .transform(({ categoryId, collectionId, url, pageSlug, leadFormKey, parentId, ...rest }) => ({
     ...rest,
+    openInNewTab: rest.openInNewTab && !(rest.type === 'URL' && isDeviceLink(url)),
     parentId: parentId || null,
     ...(rest.type === 'CATEGORY' ? { categoryId } : {}),
     ...(rest.type === 'COLLECTION' ? { collectionId } : {}),
@@ -116,10 +121,21 @@ function TargetField() {
         />
       );
     default:
-      return (
-        <TextField<Values> name="url" label="Link" required description="/path or https://…" />
-      );
+      return <TextField<Values> name="url" label="Link" required description={CLICK_LINK_HELP} />;
   }
+}
+
+function NewTabField() {
+  const { watch } = useFormContext<Values>();
+  const device = watch('type') === 'URL' && isDeviceLink(watch('url'));
+  return (
+    <CheckField<Values>
+      name="openInNewTab"
+      label="Open in a new tab"
+      disabled={device}
+      description={device ? 'Phone and email links open the phone or mail app.' : undefined}
+    />
+  );
 }
 
 export function MenuItemDialog({
@@ -201,7 +217,7 @@ export function MenuItemDialog({
           <FieldGrid columns={3}>
             <CheckField<Values> name="isActive" label="Visible" />
             <CheckField<Values> name="isHighlighted" label="Highlighted" />
-            <CheckField<Values> name="openInNewTab" label="Open in a new tab" />
+            <NewTabField />
           </FieldGrid>
         </FormSection>
       </EditorForm>

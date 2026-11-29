@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `c553f92`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `e37609f`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -11,12 +11,12 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 282 | 6 | 288 |
+| UI required: built | wired in the endpoint registry and used by a screen | 283 | 6 | 289 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 35 | 0 | 35 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 113 | 113 |
-| **Total** | | **318** | **119** | **437** |
+| **Total** | | **319** | **119** | **438** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
@@ -26,7 +26,7 @@ Implemented through phase **P9**.
 | Access · Session | 10 | 8 | 0 | 2 | 0 | 6 |
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
-| Catalog · Categories | 17 | 17 | 0 | 0 | 0 | 10 |
+| Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
 | Catalog · Collections | 11 | 11 | 0 | 0 | 0 | 8 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
@@ -70,7 +70,7 @@ and the password-reset pair, which is on hold).
 | `catalog.category.update` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.category.delete` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.category.reorder` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
-| `catalog.attribute.read` | ✓ | ✓ | ✓ |  |  | 4 | 4 | 0 | 0 |
+| `catalog.attribute.read` | ✓ | ✓ | ✓ |  |  | 5 | 5 | 0 | 0 |
 | `catalog.attribute.create` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.attribute.update` | ✓ | ✓ | ✓ |  |  | 7 | 7 | 0 | 0 |
 | `catalog.attribute.delete` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
@@ -439,7 +439,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `c553f92`. The admin shows none of them and imitates none of them.
+Not offered by the API at `e37609f`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -452,7 +452,7 @@ Not offered by the API at `c553f92`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 172 of 437 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 142 of 318 admin routes, of which
+The backend's OpenAPI document does not describe 172 of 438 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 142 of 319 admin routes, of which
 139 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

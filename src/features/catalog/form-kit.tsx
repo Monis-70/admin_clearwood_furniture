@@ -240,7 +240,8 @@ export function CheckField<T extends FieldValues>({
   label,
   description,
   className,
-}: Omit<BaseFieldProps<T>, 'required'>) {
+  disabled,
+}: Omit<BaseFieldProps<T>, 'required'> & { disabled?: boolean }) {
   const { register } = useFormContext<T>();
   const id = `check-${String(name)}`;
   return (
@@ -251,6 +252,8 @@ export function CheckField<T extends FieldValues>({
         className="mt-0.5 size-4 accent-primary"
         aria-describedby={description ? `${id}-help` : undefined}
         {...register(name)}
+        // Native only: register({ disabled }) would drop the value from the submitted form.
+        {...(disabled ? { disabled: true } : {})}
       />
       <div className="flex min-w-0 flex-col gap-0.5">
         <label htmlFor={id} className="text-sm font-medium">
