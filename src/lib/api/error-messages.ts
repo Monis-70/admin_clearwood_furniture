@@ -203,6 +203,12 @@ const BY_CODE: Record<string, Rule> = {
     action: 'none',
     tone: 'warning',
   },
+  CAPABILITY_OFF: {
+    title: 'Not switched on',
+    message: "This isn't switched on for this shop yet.",
+    action: 'none',
+    tone: 'info',
+  },
   STALE_RESOURCE: {
     title: 'Someone else changed this record',
     message: 'It was saved by someone else after you opened it. Reload to see their changes.',
@@ -218,9 +224,8 @@ const BY_CODE: Record<string, Rule> = {
   },
   IDEMPOTENCY_IN_PROGRESS: {
     title: 'Still working on it',
-    message: 'Your previous attempt is still being processed. Wait a moment before trying again.',
-    retryable: true,
-    action: 'wait',
+    message: 'This change is already being saved. Wait a moment, then reload to see the result.',
+    action: 'reload',
     tone: 'info',
   },
   IDEMPOTENCY_KEY_REUSED: {
@@ -289,6 +294,24 @@ const BY_CODE: Record<string, Rule> = {
     title: 'Below reserved stock',
     message: 'Stock cannot go below what is reserved for open orders.',
     action: 'fix-input',
+  },
+  ORDER_CHANGED: {
+    title: 'The order changed',
+    message: 'This order changed while you were working on it. Reload it and try again.',
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_LINE_EXCEEDED: {
+    title: 'Items already refunded',
+    message: "Another refund has already returned some of these items. Check the order's refunds.",
+    action: 'reload',
+    tone: 'warning',
+  },
+  RETURN_ALREADY_COMPLETING: {
+    title: 'Already being completed',
+    message: 'This return is already being completed. Refresh in a moment.',
+    action: 'wait',
+    tone: 'info',
   },
   COLLECTION_NOT_MANUAL: {
     title: 'Automatic collection',

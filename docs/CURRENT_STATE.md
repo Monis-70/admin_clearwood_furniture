@@ -163,3 +163,4 @@ real-backend suites (`e2e:real`, `e2e:ratelimit`) were not run in this pass.
 | Item | What changed |
 | --- | --- |
 | ADM-01 | Contracts pinned to backend `main` `dcd74fa` (interim; re-pinned after Phase 8): 438 routes (319 admin), OpenAPI debt 171 |
+| ADM-04 | Words for `IDEMPOTENCY_IN_PROGRESS`, `RETURN_ALREADY_COMPLETING`, `REFUND_LINE_EXCEEDED`, `ORDER_CHANGED`, `CAPABILITY_OFF` |

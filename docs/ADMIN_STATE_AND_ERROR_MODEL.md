@@ -71,8 +71,9 @@ and 502/503/504 only, never for 4xx or 429; mutations `retry: 0`. Queries pause 
   **Compare** (your values beside the saved ones, changed fields only) and **Cancel**; never auto-merge.
 - **Idempotency**: for the 18 routes that support it, a UUID `Idempotency-Key` is created when the
   user starts the action and reused for retries of the same attempt. `Idempotent-Replay: true`
-  (readable same-origin) is treated as success. `409 IDEMPOTENCY_IN_PROGRESS` → "Still working on
-  your previous request"; `409 IDEMPOTENCY_KEY_REUSED` → new key and ask the user to retry.
+  (readable same-origin) is treated as success. `409 IDEMPOTENCY_IN_PROGRESS` → "This change is
+  already being saved. Wait a moment, then reload to see the result."; `409 IDEMPOTENCY_KEY_REUSED`
+  → new key and ask the user to retry.
 - **Double submit**: buttons disabled while pending; destructive dialogs cannot be confirmed twice.
 - **PATCH bodies** contain dirty fields only (plus `version`).
 
@@ -114,6 +115,8 @@ Client-side codes: `NETWORK_ERROR` (fetch failed / offline), `TIMEOUT` (AbortCon
 | 409 `INVENTORY_CONFLICT`, `STOCK_BELOW_RESERVED`, `VARIANT_RESERVED`, `INSUFFICIENT_STOCK` | inventory | reload snapshot + explanation |
 | 409 `WRITE_CONFLICT` | DB deadlock (P2034) | "Another change landed first — try again" (safe to retry) |
 | 409 `IMPORT_NOT_VALIDATED`, `IMPORT_FILE_MISMATCH` (commit with a different file than the one validated, since b5861fd), `IDEMPOTENCY_*`, `COUPON_EXHAUSTED`, `INVALID_ORDER_TRANSITION` (+ `details.allowed`) | workflows | step-specific message (the API's own sentence) |
+| 409 `ORDER_CHANGED`, `REFUND_LINE_EXCEEDED`, `RETURN_ALREADY_COMPLETING` | order cancel, refund execution, return completion (backend A-016, A-017) | the admin's fixed words from the backend's `CONTRACT_CHANGES.md`: "This order changed while you were working on it. Reload it and try again." / "Another refund has already returned some of these items. Check the order's refunds." / "This return is already being completed. Refresh in a moment." |
+| 404 `CAPABILITY_OFF` | a capability switched off in this environment | "This isn't switched on for this shop yet." |
 | 413 `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`, `PAYLOAD_TOO_LARGE_PROXY` | multer / body parser / nginx | "This file is larger than N MB" (N from `/media/config`) |
 | 415 `UNSUPPORTED_FILE_TYPE` | upload validator | "The file's contents aren't a supported type" |
 | 422 `VALIDATION_ERROR` | Zod middleware or services | field mapping (§5.2) |

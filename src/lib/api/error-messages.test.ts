@@ -91,6 +91,34 @@ describe('describeError', () => {
     );
   });
 
+  it.each([
+    [
+      409,
+      'IDEMPOTENCY_IN_PROGRESS',
+      'This change is already being saved. Wait a moment, then reload to see the result.',
+    ],
+    [
+      409,
+      'RETURN_ALREADY_COMPLETING',
+      'This return is already being completed. Refresh in a moment.',
+    ],
+    [
+      409,
+      'REFUND_LINE_EXCEEDED',
+      "Another refund has already returned some of these items. Check the order's refunds.",
+    ],
+    [
+      409,
+      'ORDER_CHANGED',
+      'This order changed while you were working on it. Reload it and try again.',
+    ],
+    [404, 'CAPABILITY_OFF', "This isn't switched on for this shop yet."],
+  ])('explains %i %s in the agreed words, not the server sentence', (status, code, text) => {
+    const result = describeError(error(status, code, 'Server sentence.'));
+    expect(result.message).toBe(text);
+    expect(result.retryable).toBe(false);
+  });
+
   it('references the API trace id, else the request id', () => {
     expect(errorReference(error(500, 'X', 'm', { traceId: 'trace-1' }))).toBe('trace-1');
     expect(errorReference(error(0, 'NETWORK_ERROR'))).toBe('req-12345678');
