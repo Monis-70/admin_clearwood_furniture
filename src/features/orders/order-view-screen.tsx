@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, FileDown, FileText, PackagePlus, RefreshCw, Workflow } from 'lucide-react';
+import { ArrowLeft, Ban, FileDown, FileText, PackagePlus, Workflow } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -60,6 +60,10 @@ const CreateShipmentDialog = dynamic(
   () => import('./order-dialogs').then((m) => m.CreateShipmentDialog),
   { ssr: false },
 );
+const MoneyCheck = dynamic(() => import('./money-check').then((m) => m.MoneyCheck), {
+  ssr: false,
+  loading: () => <SectionLoader label="Loading the money check…" />,
+});
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -181,7 +185,7 @@ function OrderView({ id }: { id: string }) {
         {tab === 'fulfilment' ? <Fulfilment order={o} onShip={() => setDialog('ship')} /> : null}
         {tab === 'documents' ? <Documents order={o} /> : null}
         {tab === 'history' ? <History order={o} /> : null}
-        {tab === 'integrity' ? <Integrity order={o} /> : null}
+        {tab === 'integrity' ? <MoneyCheck order={o} /> : null}
       </div>
       {dialog === 'status' ? (
         <OrderStatusDialog
@@ -537,46 +541,5 @@ function Timeline({ entries }: { entries: AdminOrderDetailDto['timeline'] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-function Integrity({ order }: { order: AdminOrderDetailDto }) {
-  const check = useQuery({
-    queryKey: orderKeys.ledger(order.id),
-    queryFn: ({ signal }) => ordersApi.ledgerCheck(order.id, signal),
-    initialData: order.integrity,
-    ...cachePolicy.diagnostic,
-  });
-  const data = check.data ?? order.integrity;
-  return (
-    <section aria-label="Money check" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          The server compares the order&apos;s totals with its payments, refunds and payouts.
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void check.refetch()}
-          loading={check.isFetching}
-        >
-          <RefreshCw aria-hidden />
-          Check again
-        </Button>
-      </div>
-      <Alert
-        tone={data.ok ? 'success' : 'danger'}
-        title={data.ok ? 'Everything adds up' : 'Something does not add up'}
-      >
-        <ul className="mt-1 flex flex-col gap-0.5">
-          {data.checks.map((c) => (
-            <li key={c.name}>
-              {c.ok ? '✓' : '✗'} {c.message} (expected {formatRupees(c.expected)}, found{' '}
-              {formatRupees(c.actual)})
-            </li>
-          ))}
-        </ul>
-      </Alert>
-    </section>
   );
 }

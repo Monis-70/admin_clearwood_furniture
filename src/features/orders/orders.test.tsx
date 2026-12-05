@@ -219,6 +219,72 @@ describe('Orders', () => {
     });
   });
 
+  it('puts the money check in words: failed checks first, with units and what to do', async () => {
+    const checks = [
+      {
+        name: 'committed_order_consumed_its_stock',
+        ok: true,
+        expected: 0,
+        actual: 0,
+        message: 'a confirmed order must not still be holding stock it never took off',
+      },
+      {
+        name: 'closed_order_holds_no_money',
+        ok: false,
+        expected: 0,
+        actual: 2_499_900,
+        message: 'a cancelled, expired or failed order must refund everything captured for it',
+      },
+      {
+        name: 'shipped_within_ordered_OSLO-3',
+        ok: false,
+        expected: 2,
+        actual: 3,
+        message: 'sum(ShipmentItem.qty) must never exceed ordered minus cancelled',
+      },
+      {
+        name: 'check_from_a_later_phase',
+        ok: true,
+        expected: 7,
+        actual: 7,
+        message: 'A sentence from the server.',
+      },
+    ];
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() =>
+          ok({
+            ...detail,
+            status: 'CANCELLED',
+            integrity: { ...detail.integrity, ok: false, checks },
+          }),
+        ),
+      ),
+    );
+    const { container } = render(
+      <OrderViewScreen />,
+      'ORDER_MANAGER',
+      '/orders/view',
+      'id=ord_1&tab=integrity',
+    );
+
+    const rows = within(await screen.findByRole('list', { name: 'Checks' })).getAllByRole(
+      'listitem',
+    );
+    expect(screen.getByText('2 of 4 checks fail. Each one says what to do.')).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('A closed order keeps no money');
+    expect(rows[0]).toHaveTextContent(/Expected ₹\s?0, found ₹\s?24,999/);
+    expect(rows[0]).toHaveTextContent(/What to do: .*refunded in full/);
+    expect(rows[1]).toHaveTextContent('No more shipped than ordered (SKU OSLO-3)');
+    expect(rows[1]).toHaveTextContent('Expected 2, found 3');
+    expect(rows[2]).toHaveTextContent('The confirmed order has taken its stock off');
+    expect(rows[2]).not.toHaveTextContent('What to do');
+    expect(rows[3]).toHaveTextContent('check_from_a_later_phase');
+    expect(rows[3]).toHaveTextContent('A sentence from the server.');
+    await expectNoA11yViolations(container);
+  });
+
   it('creates a manual shipment with an idempotency key and issues the invoice once', async () => {
     const keys: (string | null)[] = [];
     server.use(
