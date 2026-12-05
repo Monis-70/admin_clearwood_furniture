@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
+import { RETURN_STATUS } from './model';
 import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
 import { ReportsScreen } from './reports-screen';
@@ -364,6 +366,14 @@ describe('Shipments', () => {
       manualAwb: 'DL123456',
       manualCourierName: 'Delhivery',
     });
+  });
+});
+
+describe('Return statuses', () => {
+  it('shows a return being completed as "Completing…" with what it means', () => {
+    renderWithProviders(<StatusBadge status="COMPLETING" registry={RETURN_STATUS} />);
+    expect(screen.getByText('Completing…')).toBeInTheDocument();
+    expect(screen.getByText(/restock, then the refund/)).toBeInTheDocument();
   });
 });
 

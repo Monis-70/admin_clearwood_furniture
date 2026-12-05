@@ -1,3 +1,5 @@
+import type { ReturnStatus } from '@shared/enums';
+
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
 
@@ -88,6 +90,39 @@ export const SHIPMENT_STATUS: StatusRegistry<string> = {
   },
   CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Stopped.' },
   LOST: { label: 'Lost', tone: 'danger', description: 'The courier lost it.' },
+};
+
+/**
+ * Return requests, in the order a return moves (badges, labels and filter options read this). Typed
+ * by the pinned `ReturnStatus`, so a re-pin that adds a status fails the typecheck until it has words.
+ */
+export const RETURN_STATUS: StatusRegistry<ReturnStatus> = {
+  REQUESTED: {
+    label: 'Requested',
+    tone: 'warning',
+    description: 'The customer asked to return items.',
+  },
+  APPROVED: { label: 'Approved', tone: 'info', description: 'Accepted; the items come back next.' },
+  REJECTED: {
+    label: 'Rejected',
+    tone: 'neutral',
+    description: 'Not accepted; nothing comes back.',
+  },
+  PICKUP_SCHEDULED: {
+    label: 'Pickup scheduled',
+    tone: 'info',
+    description: 'The courier will collect the items.',
+  },
+  IN_TRANSIT: { label: 'On its way back', tone: 'brand', description: 'Travelling back to us.' },
+  RECEIVED: { label: 'Received', tone: 'brand', description: 'The items are back with us.' },
+  INSPECTED: { label: 'Inspected', tone: 'info', description: 'Checked; ready to be completed.' },
+  COMPLETING: {
+    label: 'Completing…',
+    tone: 'info',
+    description: 'Being closed out (restock, then the refund). Refresh in a moment.',
+  },
+  COMPLETED: { label: 'Completed', tone: 'success', description: 'Closed out.' },
+  CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Withdrawn before completion.' },
 };
 
 export const REFUND_REASON_LABELS: Record<string, string> = {
