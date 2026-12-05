@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `e37609f`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `dcd74fa`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -439,7 +439,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `e37609f`. The admin shows none of them and imitates none of them.
+Not offered by the API at `dcd74fa`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -452,7 +452,7 @@ Not offered by the API at `e37609f`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 172 of 438 routes (its ratchet list
+The backend's OpenAPI document does not describe 171 of 438 routes (its ratchet list
 `docs/openapi-debt.json`, which may only shrink): 142 of 319 admin routes, of which
 139 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

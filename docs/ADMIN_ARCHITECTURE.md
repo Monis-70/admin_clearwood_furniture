@@ -553,3 +553,16 @@ real-backend `operations.spec.ts` (6: page build/publish/unpublish/delete, FAQ/a
 round trips with a storefront search try, enquiry note, orders/shipments/reports/notifications/carts
 on real data with axe, site-settings round trip, read-only address check on a live product). Every
 test that creates data deletes it or restores the DEV record it touched.
+
+## 23. Interim pass before backend Phase 8 (6 Dec 2026)
+
+An early, partial pass over the admin issue catalogue (ADM-01 … ADM-54, the lead's
+`03-ADMIN-ISSUES.md`), authorised by the lead while backend Phase 2 was still running. It covers only
+the items that need nothing beyond backend `main` today. Limits: the shared local stack (MySQL
+`:3317`, Redis `:6381`, API `:7181`) was not used (another agent was running its suite on it), so
+`npm run e2e:real` and `npm run e2e:ratelimit` did not run; only this repository changed; nothing
+was pushed or deployed. The final pass, after backend Phase 8, re-checks everything recorded here.
+
+| Item | Decision | Why |
+| --- | --- | --- |
+| ADM-01 | Contracts pinned to backend `main` at `dcd74fa` (clean checkout, equal to `origin/main`: Phases 0–1). **Interim**: the final pass re-pins after Phase 8 | Phases 0–1 changed `shared/`: return status `COMPLETING`, OTP purpose `CONTACT_CHANGE`, `CartValidationDto.droppedCoupon`, `CustomerLoginResponse.claimed`, the `emailCode`/`phoneCode` of `customerProfileUpdateSchema`; the rest is formatting. The routes are unchanged (438, 319 admin; only source line numbers moved) and the OpenAPI debt went from 172 to 171 (`PATCH /auth/me`). A branch is never pinned: `work/phase1-2` (A-039, A-030) is not on `main` |

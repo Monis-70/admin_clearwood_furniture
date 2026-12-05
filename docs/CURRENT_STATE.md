@@ -152,3 +152,14 @@ quotes, customer directory), not what the admin exposes of the backend. Nothing 
 Real-backend checks for this pass: `e2e-real/backend-alignment.spec.ts` (Specifications resolved
 list and 422 handling, selling-point lines read back from `GET /api/v1/settings/public`, a `tel:`
 menu item).
+
+## 11. Interim pass before backend Phase 8 (6 Dec 2026)
+
+Sections 1–10 describe the 30 Nov state. Where this pass changed a fact, the row below supersedes
+it; the final pass (after backend Phase 8) regenerates the whole document (ADM-06). Decisions:
+[ADMIN_ARCHITECTURE.md §23](ADMIN_ARCHITECTURE.md). The shared local stack was not used, so the
+real-backend suites (`e2e:real`, `e2e:ratelimit`) were not run in this pass.
+
+| Item | What changed |
+| --- | --- |
+| ADM-01 | Contracts pinned to backend `main` `dcd74fa` (interim; re-pinned after Phase 8): 438 routes (319 admin), OpenAPI debt 171 |

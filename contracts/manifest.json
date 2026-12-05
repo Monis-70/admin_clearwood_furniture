@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "backend": {
-    "commit": "e37609f339b18cbec812440d233f0446549f98b6",
+    "commit": "dcd74fabd8b944fedb5ac007ac9cd53e43281ba0",
     "branch": "main",
     "dirty": false,
     "dirtyFiles": []
@@ -9,26 +9,26 @@
   "shared": {
     "source": "shared/src",
     "files": {
-      "cms/blockRegistry.ts": "7395b22a71357e58ca990ac7018ba2a539cf513174c92c49b2868ee324db16cb",
+      "cms/blockRegistry.ts": "cb27f301667da75aa3e7e9a791f663c50ccda8e2974753864859d8807fadf208",
       "constants.ts": "a519708ef70688ab4144653efb805eb4a6aa9c30dc370ac4e62515ca3367e368",
-      "enums.ts": "29c3f612273305ca6e52255702ca0ec03e6dc337c430f7cc488ff4b98659af24",
+      "enums.ts": "a8a4ad409db767140bc6f33a44156a1a5eba20621bfd55c024e8ff811fb6b767",
       "index.ts": "41aceca7a8f30c3ad71488ae4dd037197cf93650cb4e6d7d3300c5f2e0df3bba",
       "money.ts": "7e2cd6eb746b38d1382a07b91fde47e9a888d84ce361e081ae8bd5ae70b3b872",
-      "schemas/auth.ts": "dbe58a3bddef5e34972137da4a6404ba20209c179de5956bcc95735e93fd6f50",
+      "schemas/auth.ts": "0d68083c49125699fbfa6ec47cb8a21dccd0d038f14492adab1a36ec56dddf90",
       "schemas/cart.ts": "a0dd8a05a66987d1bbe414ef766809de8f5e78972294a55e1f698882b2c73cae",
       "schemas/catalog.ts": "d638a826edd864255a1e98c3a8814f2b558ffa02389605daf661076e98e6f87b",
       "schemas/catalogAdmin.ts": "ded23f565b4e9513d081215f5e41bcc53248f214a64be9cdc90bc10ce3941cbc",
-      "schemas/cms.ts": "54b61814cbcc928a6491d15dd125a557e9788c7542725a8e9eadddeb69af5a44",
+      "schemas/cms.ts": "2f67cc7ad2800209fa3bdb7dfcd0c45c7b8ee7ea1671c628eb7d38e3960ec215",
       "schemas/common.ts": "8c5d4529dbe03bdad725cf82eb45e7cfd59029bf2fcc95c64206e01361e28333",
       "schemas/enquiry.ts": "d8fe6b1165c2004d1bd923319150cf71dc37abc4eeacb218c8358a068977ab9a",
-      "schemas/fulfilment.ts": "1ea4fa11d6ef6f3781b6712fb69fdd72e7c41ed3a916edb976854ca5091eb5e9",
+      "schemas/fulfilment.ts": "c46c2d37ea108e82534c465fa9556438ad24670505bea038efeb65ca24495114",
       "schemas/media.ts": "af95e87a0d9b04396e3c71f832a9edb4ad94c6bb58944bc9f9083591e2681ec3",
       "schemas/order.ts": "9ba661f3955eb8fcbf80390624800c187125162442d783ff0ccc8b1db50f47bf",
       "schemas/pricing.ts": "95946f1d2d0506a9d6165205778a5636b47b7d34f3aeedb202aafbdac79b2f39",
       "schemas/storefront.ts": "ba5b278e6d87b3fa94e77bdf919cb6aa9f2d007908c05f96652d5ca06b9a6515",
       "types/api.ts": "8a6b9ea5345cb640f3d89a82a82058605819dacf2f3aeb5523242bad119ba851",
-      "types/auth.ts": "b75ccc649a5196007e084cc1bc473d1e26e7fccb580c0f2fc34465a2b45e18f2",
-      "types/cart.ts": "bf62226a11bbb0c477cbd110be7006bc88ffa990653c09fcccc50a9f60a133a8",
+      "types/auth.ts": "e141fe6c7e597063514843431dfaac90c39f6324854eb31e0374219720147d16",
+      "types/cart.ts": "a20ac57deabf0b5f09ae0b4c9e3eda6485eff857eec63ba6bf52906a343d74a7",
       "types/catalog.ts": "e1ac0ea43a13ca5e003667db952ea4e6104409b7b82dda140b2dd2ee05875b41",
       "types/catalogAdmin.ts": "fdcb7d73e0b03dae92eedbe4d570bdf730a6f4700a88faa48bb6ed9c159f77c7",
       "types/enquiry.ts": "b1e0e625c88f9896cdf7d392bef39fe99cbd62e8c8cbd696e844b25311fff4c4",
@@ -41,14 +41,14 @@
   },
   "inventory": {
     "file": "contracts/route-inventory.json",
-    "sha256": "cbf3f9e51c28c172801ec3a9132c5b304ab68fe4ce46c580e5b0f36d0187a2f0",
+    "sha256": "8ce84d5f7d9bb1fff8435534ace3a0b024caab5837a4c71aa5f3de2915e4e23c",
     "routes": 438,
     "adminRoutes": 319
   },
   "openapiDebt": {
     "file": "contracts/openapi-debt.json",
     "source": "docs/openapi-debt.json",
-    "sha256": "c26e1e967cc50e394135a79835491fd66398f28379300ea535a885e41f215599",
-    "routes": 172
+    "sha256": "76ecdcb35908e0e55b98bdd9a2b25c52064cd50047936e132e1d3fec6b54e889",
+    "routes": 171
   }
 }
