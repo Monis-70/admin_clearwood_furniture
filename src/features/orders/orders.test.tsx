@@ -2,7 +2,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import type { OrderDocumentDto } from '@shared/types/fulfilment';
 
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { AuthGate } from '@/lib/auth/guards';
@@ -381,6 +383,55 @@ describe('Orders', () => {
     expect(
       within(list).getByText(/^Cash on delivery: ₹\s?5,000, not collected: coming back to us$/),
     ).toBeInTheDocument();
+  });
+
+  it('lists the documents and downloads one only through its number', async () => {
+    // The re-pinned type (backend 29227b1): no orderId, shipmentId, mimeType or downloadUrl.
+    const invoice: OrderDocumentDto = {
+      id: 'doc_1',
+      type: 'TAX_INVOICE',
+      documentNumber: 'INV/26/0001',
+      totalPaise: 2_499_900,
+      taxPaise: 381_341,
+      sizeBytes: 2_950,
+      checksum: 'sha256-3f9a',
+      issuedAt: '2026-09-25T06:00:00.000Z',
+    };
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/documents`,
+        guarded(() => ok([invoice])),
+      ),
+      http.get(
+        `${API}/admin/documents/:documentNumber/download`,
+        guarded(
+          () =>
+            new HttpResponse('%PDF-1.7', {
+              headers: {
+                'content-type': 'application/pdf',
+                'content-disposition': 'attachment; filename="INV-26-0001.pdf"',
+              },
+            }),
+        ),
+      ),
+    );
+    const createObjectURL = vi.fn(() => 'blob:invoice');
+    const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    onTestFinished(() => void Object.assign(URL, original));
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=documents');
+
+    const list = await screen.findByRole('list', { name: 'Order documents' });
+    expect(within(list).getByText('Tax invoice')).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: /^Download\s*INV\/26\/0001$/ }));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    expect(callsTo(`${V1}/documents/INV%2F26%2F0001/download`, 'GET')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('creates a manual shipment with an idempotency key, re-reads the parcels and issues the invoice once', async () => {
