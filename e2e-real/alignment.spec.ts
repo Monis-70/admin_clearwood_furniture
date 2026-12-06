@@ -31,6 +31,7 @@ test.describe.configure({ mode: 'serial' });
 
 const state: {
   productId?: string;
+  settings?: Record<string, unknown>;
 } = {};
 
 async function publicData<T>(request: APIRequestContext, path: string): Promise<T> {
@@ -64,6 +65,13 @@ test.afterAll(async ({ browser }, testInfo) => {
       headers,
     });
     if (!removed.ok()) console.warn(`E2E product ${state.productId} left: ${removed.status()}`);
+  }
+  if (state.settings) {
+    const restored = await page.request.put('/api/v1/admin/content/settings', {
+      headers,
+      data: state.settings,
+    });
+    if (!restored.ok()) console.warn(`Site settings not restored: ${restored.status()}`);
   }
   await context.close();
 });
@@ -368,4 +376,60 @@ test('ADM-38: a customer blocked in the admin cannot sign in to the storefront; 
   } finally {
     for (const client of opened) await client.dispose();
   }
+});
+
+test('ADM-55: the assisted-order form and typical delivery time set in the admin are public settings', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await signInAsSuperAdmin(page);
+  const current = await apiData<Record<string, unknown>>(page, '/admin/content/settings');
+  state.settings = {
+    'checkout.assisted_enquiry_form': current['checkout.assisted_enquiry_form'] ?? null,
+    'shipping.typical_eta_days': current['shipping.typical_eta_days'] ?? null,
+  };
+  const published = () => publicData<Record<string, unknown>>(request, '/settings/public');
+  const formKey = `e2e-assisted-${RUN}`;
+
+  await page.goto('/content/site-settings');
+  await page.getByLabel('Assisted-order enquiry form').fill(formKey);
+  await page.getByLabel('From (days)').fill('3');
+  await page.getByLabel('To (days)').fill('6');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(toast(page, 'Settings saved')).toBeVisible();
+  const savedAt = Date.now();
+  await expect
+    .poll(
+      async () => {
+        const read = await published();
+        return [read['checkout.assisted_enquiry_form'], read['shipping.typical_eta_days']];
+      },
+      { timeout: API_FRESHNESS, message: 'the public settings do not carry the new values' },
+    )
+    .toEqual([formKey, { min: 3, max: 6 }]);
+  const setSeconds = since(savedAt);
+
+  await page.getByLabel('Assisted-order enquiry form').fill('');
+  await page.getByLabel('From (days)').fill('');
+  await page.getByLabel('To (days)').fill('');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(toast(page, 'Settings saved')).toBeVisible();
+  const clearedAt = Date.now();
+  await expect
+    .poll(
+      async () => {
+        const read = await published();
+        return ['checkout.assisted_enquiry_form', 'shipping.typical_eta_days'].filter(
+          (key) => read[key] !== undefined && read[key] !== null,
+        );
+      },
+      { timeout: API_FRESHNESS, message: 'cleared settings are still public' },
+    )
+    .toEqual([]);
+  testInfo.annotations.push({
+    type: 'proof',
+    description: `ADM-55: both public ${setSeconds} s after saving; both gone ${since(clearedAt)} s after clearing`,
+  });
 });
