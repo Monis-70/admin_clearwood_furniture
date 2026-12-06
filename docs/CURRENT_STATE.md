@@ -189,3 +189,4 @@ stack belonged to the storefront's 12B session, so no real-backend suite ran.
 | `c3e6775` | Admin credential bodies carry only their schema's keys (tests assert the exact bodies); both fakes refuse unknown keys with 422 like the API |
 | `ff8e180` | "Check an address": a malformed path reads 'Customers get "page not found" (404).'; a pasted full address is checked by its path |
 | `29227b1` | Order documents: nothing read the four removed fields (typecheck); downloads stay on the document number (tested) |
+| `0904305` | Sitemap card: counts are live pages only; its words ("Listed: …") already fit, no change |
