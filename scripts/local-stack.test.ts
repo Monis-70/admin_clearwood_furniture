@@ -26,7 +26,7 @@ describe.runIf(process.platform === 'win32')('local-stack/stack.ps1', () => {
       lines.filter((line) => !line.startsWith('ok - ')),
       `${result.stdout}\n${result.stderr}`,
     ).toEqual([]);
-    expect(lines).toHaveLength(11);
+    expect(lines).toHaveLength(14);
     expect(result.status).toBe(0);
   }, 120_000);
 });

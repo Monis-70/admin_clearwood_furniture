@@ -74,9 +74,12 @@ with the unit tests (`scripts/local-stack.test.ts`).
 
 Redis runs with `--maxmemory-policy noeviction`, as production does (backend A-176): an evicted
 cache epoch would serve stale pages, and the backend's `npm run preflight` reports any other policy.
-A stack started before this setting keeps `allkeys-lru` until the next `stack.ps1 up` recreates the
-Redis container (compose recreates it because its command changed). That empties the local cache,
-so run it only when no other session is using the stack.
+`stack.ps1 status` shows the policy the running Redis uses. A container created before this setting
+keeps its old command line (`allkeys-lru`): `redis-cli CONFIG SET maxmemory-policy noeviction`
+switches it live with nothing lost (done on 6 Dec 2026 with 1.75 MB of 128 MB in use), but a restart
+brings the old policy back until the next `stack.ps1 up` recreates the Redis container (compose
+recreates it because its command changed). Recreating empties the local cache, so run it only when
+no other session is using the stack.
 
 ## Contracts with the backend
 

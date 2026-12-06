@@ -155,6 +155,17 @@ try {
   Check 'status reports a port nothing answers on as not running' {
     (Get-ApiReport $outboxOff.Port) -eq "API :$($outboxOff.Port) - not running"
   }
+
+  Check 'status says a Redis on noeviction runs as production (ADM-56)' {
+    (Get-RedisPolicyReport 'noeviction') -eq 'Redis :6381 - maxmemory-policy noeviction, as production'
+  }
+  Check 'status names any other Redis policy and how to set noeviction' {
+    $report = Get-RedisPolicyReport 'allkeys-lru'
+    $report -match 'maxmemory-policy allkeys-lru;' -and $report -match 'CONFIG SET maxmemory-policy noeviction'
+  }
+  Check 'status says when Redis gives no answer' {
+    (Get-RedisPolicyReport '') -eq 'Redis :6381 - eviction policy unknown (no answer)'
+  }
 } finally {
   Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
 }

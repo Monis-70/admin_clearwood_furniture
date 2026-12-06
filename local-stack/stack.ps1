@@ -242,6 +242,17 @@ function Get-ApiReport([int]$Port) {
   return "API :$Port - ready $ready; $runs; dev outbox $outbox"
 }
 
+<#
+  ADM-56: the eviction policy the running Redis uses. Production runs noeviction (backend A-176). A
+  container created before compose.yaml said so keeps its old command line: a live CONFIG SET lasts
+  until it restarts, and only `up` recreates it with noeviction.
+#>
+function Get-RedisPolicyReport([string]$Policy) {
+  if (-not $Policy) { return "Redis :$RedisPort - eviction policy unknown (no answer)" }
+  if ($Policy -eq 'noeviction') { return "Redis :$RedisPort - maxmemory-policy noeviction, as production" }
+  return "Redis :$RedisPort - maxmemory-policy $Policy; production runs noeviction (redis-cli CONFIG SET maxmemory-policy noeviction, or the next 'up' recreates Redis with it)"
+}
+
 switch ($Command) {
   'init' {
     if (Test-Path -LiteralPath $SecretsFile) { Write-Host "secrets.env already exists; keeping it."; break }
@@ -273,7 +284,11 @@ switch ($Command) {
     & docker @Compose down -v
   }
   'status' {
-    if (Test-Path -LiteralPath $SecretsFile) { & docker @Compose ps } else { Write-Host 'Not initialised.' }
+    if (Test-Path -LiteralPath $SecretsFile) {
+      & docker @Compose ps
+      $policy = @(& docker @Compose exec -T redis redis-cli CONFIG GET maxmemory-policy 2>$null)
+      Write-Host (Get-RedisPolicyReport ([string]($policy | Select-Object -Last 1)))
+    } else { Write-Host 'Not initialised.' }
     foreach ($url in "$ApiOrigin/health", "$ApiOrigin/ready") {
       try { $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3; Write-Host "$url -> $($r.StatusCode) $($r.Content)" }
       catch { Write-Host "$url -> not reachable" }
