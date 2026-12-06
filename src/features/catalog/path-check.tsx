@@ -27,6 +27,23 @@ function outcome(result: ResolveResultDto): string {
   return `Opens the ${TYPE_LABEL[result.type] ?? result.type.toLowerCase()} ${result.entity?.name ?? ''} directly.`;
 }
 
+/**
+ * The path a customer's browser asks the storefront for. A pasted full address keeps only its path,
+ * and a query or fragment is dropped: since backend ff8e180 the resolver answers anything outside
+ * the path grammar with "page not found" instead of an error, so they would read as a false 404.
+ */
+export function pathToCheck(input: string): string {
+  const value = input.trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      return new URL(value).pathname;
+    } catch {
+      return value;
+    }
+  }
+  return value.split(/[?#]/, 1)[0] || value;
+}
+
 /** "Check an old address": asks the storefront resolver what a customer reaching a path gets. */
 export function PathCheck({ id }: { id: string }) {
   const [draft, setDraft] = useState('');
@@ -47,7 +64,7 @@ export function PathCheck({ id }: { id: string }) {
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          const value = draft.trim();
+          const value = pathToCheck(draft);
           if (value) setRun((prev) => ({ path: value, attempt: (prev?.attempt ?? 0) + 1 }));
         }}
       >
@@ -56,7 +73,7 @@ export function PathCheck({ id }: { id: string }) {
           <Input
             id={`${id}-path`}
             value={draft}
-            maxLength={300}
+            maxLength={2000}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="/products/old-name"
           />
