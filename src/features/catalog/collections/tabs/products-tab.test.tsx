@@ -66,9 +66,12 @@ const meta = (page: number, limit: number, total: number) => ({
   hasPrev: page > 1,
 });
 
-/** The backend's rules: the PUT keeps a product's position and appends new ones; reorder sets positions. */
+/**
+ * The backend's rules: the PUT keeps a product's position and appends new ones; reorder sets
+ * positions. The returned state is the stored membership, for changes made elsewhere.
+ */
 function serveManual(start: string[]) {
-  let stored = start.map((productId, position) => ({ productId, position }));
+  const state = { stored: start.map((productId, position) => ({ productId, position })) };
   server.use(
     http.get(
       `${API}/admin/catalog/collections/:id/products`,
@@ -76,7 +79,7 @@ function serveManual(start: string[]) {
         const url = new URL(request.url);
         const page = Number(url.searchParams.get('page'));
         const limit = Number(url.searchParams.get('limit'));
-        const sorted = [...stored].sort(
+        const sorted = [...state.stored].sort(
           (a, b) => a.position - b.position || a.productId.localeCompare(b.productId),
         );
         return ok(
@@ -93,10 +96,13 @@ function serveManual(start: string[]) {
       guarded(
         async (_, request) => {
           const { productIds } = (await request.json()) as { productIds: string[] };
-          const kept = stored.filter((row) => productIds.includes(row.productId));
+          const kept = state.stored.filter((row) => productIds.includes(row.productId));
           let next = kept.reduce((last, row) => Math.max(last, row.position), -1) + 1;
           const joining = productIds.filter((id) => !kept.some((row) => row.productId === id));
-          stored = [...kept, ...joining.map((productId) => ({ productId, position: next++ }))];
+          state.stored = [
+            ...kept,
+            ...joining.map((productId) => ({ productId, position: next++ })),
+          ];
           return ok({ count: productIds.length });
         },
         { csrf: true },
@@ -109,7 +115,7 @@ function serveManual(start: string[]) {
           const { items } = (await request.json()) as {
             items: { id: string; position: number }[];
           };
-          stored = stored.map((row) => ({
+          state.stored = state.stored.map((row) => ({
             ...row,
             position: items.find((item) => item.id === row.productId)?.position ?? row.position,
           }));
@@ -125,6 +131,7 @@ function serveManual(start: string[]) {
       ),
     ),
   );
+  return state;
 }
 
 function renderTab(type: CollectionDetail['type']) {
@@ -227,6 +234,22 @@ describe('ProductsTab', () => {
         { id: 'prd_diya', position: 2 },
       ],
     });
+  });
+
+  it('builds a remove on a fresh read, so a product added elsewhere meanwhile stays in', async () => {
+    const backend = serveManual(['prd_teak', 'prd_asha', 'prd_mira']);
+    renderTab('MANUAL');
+    const user = userEvent.setup();
+    await screen.findByRole('list', { name: 'Products in this collection' });
+    // Added from the products list ("Add to a collection") while this tab stays open.
+    backend.stored.push({ productId: 'prd_diya', position: 3 });
+
+    await user.click(screen.getByRole('button', { name: 'Remove Teak Bench from the collection' }));
+    await waitFor(() => expect(callsTo(MEMBERS, 'PUT')).toHaveLength(1));
+    expect(callsTo(MEMBERS, 'PUT')[0]!.body).toEqual({
+      productIds: ['prd_asha', 'prd_mira', 'prd_diya'],
+    });
+    await waitFor(() => expect(shown()).toEqual(['Asha Chair', 'Mira Lamp', 'Diya Lamp']));
   });
 
   it('reads an automatic collection a page at a time and offers no changes', async () => {

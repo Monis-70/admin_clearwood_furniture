@@ -10,6 +10,7 @@ import { server } from '@/tests/msw/server';
 import { renderWithProviders } from '@/tests/render';
 
 import { catalogKeys } from '../api';
+import { collectionKeys } from '../collections/api';
 
 import { BulkActions } from './bulk-actions';
 
@@ -74,6 +75,82 @@ describe('BulkActions', () => {
     await user.click(within(summary).getAllByRole('button', { name: 'Close' })[0]!);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(listRefreshes()).toHaveLength(1);
+  });
+
+  it('marks a collection’s cached product list out of date after adding products to it', async () => {
+    signInAs(account({ role: 'CATALOG_MANAGER' }));
+    server.use(
+      http.get(
+        `${API}/admin/catalog/collections`,
+        guarded(() =>
+          ok(
+            [
+              {
+                id: 'col_1',
+                slug: 'living-room',
+                name: 'Living room',
+                type: 'MANUAL',
+                description: null,
+                isActive: true,
+                position: 0,
+                startsAt: null,
+                endsAt: null,
+                lastEvaluatedAt: null,
+                evaluatedCount: 3,
+                updatedAt: '2026-12-01T10:00:00.000Z',
+              },
+            ],
+            200,
+            { page: 1, limit: 100, total: 1, totalPages: 1, hasNext: false, hasPrev: false },
+          ),
+        ),
+      ),
+      http.post(
+        `${API}/admin/catalog/bulk`,
+        guarded(
+          () =>
+            ok({
+              action: 'ASSIGN_COLLECTION',
+              requested: 2,
+              succeeded: 2,
+              failed: 0,
+              results: [
+                { id: 'prd_chair', ok: true, code: null, message: null },
+                { id: 'prd_table', ok: true, code: null, message: null },
+              ],
+            }),
+          { csrf: true },
+        ),
+      ),
+    );
+    const { queryClient } = renderWithProviders(
+      <AuthGate>
+        <BulkActions selected={[chair, table]} onDone={vi.fn()} />
+      </AuthGate>,
+    );
+    // What the collection's Products tab read earlier.
+    const members = [...collectionKeys.detail('col_1'), 'members'];
+    queryClient.setQueryData(members, { items: [], total: 0, complete: true });
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByLabelText('Action for the selected products'),
+      'ASSIGN_COLLECTION',
+    );
+    await user.click(screen.getByRole('button', { name: 'Apply to 2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add to a collection: 2 products' });
+    await user.selectOptions(
+      within(dialog).getByLabelText('Collection'),
+      await within(dialog).findByRole('option', { name: 'Living room' }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Add to a collection 2' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Done' })).toBeInTheDocument();
+    expect(callsTo('/api/v1/admin/catalog/bulk', 'POST')[0]!.body).toMatchObject({
+      action: 'ASSIGN_COLLECTION',
+      ids: ['prd_chair', 'prd_table'],
+      collectionId: 'col_1',
+    });
+    expect(queryClient.getQueryState(members)?.isInvalidated).toBe(true);
   });
 
   it('sets merchandising flags in bulk, sending only the choices made', async () => {

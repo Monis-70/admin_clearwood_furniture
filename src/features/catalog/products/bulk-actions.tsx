@@ -24,6 +24,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { catalogApi, catalogKeys } from '../api';
+import { collectionKeys } from '../collections/api';
 import { flattenTree, useBrandOptions, useCategoryOptions, useTaxClassOptions } from '../lookups';
 
 import { productsApi, type BulkInput } from './api';
@@ -254,6 +255,8 @@ function BulkDialog({
     onSuccess: (outcome) => {
       setResult(outcome);
       void queryClient.invalidateQueries({ queryKey: ['product'] });
+      // A collection lists its products (and their publication): its cached list is out of date.
+      void queryClient.invalidateQueries({ queryKey: collectionKeys.all });
     },
   });
 

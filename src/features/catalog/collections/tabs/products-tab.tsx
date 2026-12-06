@@ -47,6 +47,15 @@ async function wholeList(collectionId: string, signal?: AbortSignal) {
 
 const membersKey = (id: string) => [...collectionKeys.detail(id), 'members'] as const;
 
+/** What one click changes. It is applied to a fresh read, never to the list on screen. */
+type MemberChange = { add: string } | { remove: string };
+
+function applyChange(current: readonly string[], change: MemberChange): string[] {
+  if ('add' in change)
+    return current.includes(change.add) ? [...current] : [...current, change.add];
+  return current.filter((id) => id !== change.remove);
+}
+
 export function ProductsTab({ collection }: { collection: CollectionDetail }) {
   return collection.type === 'MANUAL' ? (
     <ManualProducts collection={collection} />
@@ -104,12 +113,28 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
     await queryClient.invalidateQueries({ queryKey: collectionKeys.all });
   };
   const replace = useMutation({
-    mutationFn: (ids: string[]) => collectionsApi.setProducts(collection.id, ids),
-    onSuccess: async (_, ids) => {
+    mutationFn: async (change: MemberChange) => {
+      // The PUT replaces the whole membership, so a product added since the list was read (the
+      // bulk "Add to a collection", another admin) would be dropped if the list on screen were
+      // sent. The ids come from a read made for this write.
+      const fresh = await queryClient.fetchQuery({
+        queryKey: membersKey(collection.id),
+        queryFn: ({ signal }) => wholeList(collection.id, signal),
+        staleTime: 0,
+      });
+      // Grown past one saved list meanwhile: the tab now says so and offers no change.
+      if (!fresh.complete) return null;
+      const current = fresh.items.map((member) => member.productId);
+      const next = applyChange(current, change);
+      if (next.length !== current.length) await collectionsApi.setProducts(collection.id, next);
+      return next.length;
+    },
+    onSuccess: async (count) => {
       await reread();
+      if (count === null) return;
       notifySuccess(
         'Collection products saved',
-        `${ids.length} product${ids.length === 1 ? '' : 's'} in ${collection.name}.`,
+        `${count} product${count === 1 ? '' : 's'} in ${collection.name}.`,
       );
     },
   });
@@ -202,7 +227,7 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
           actionLabel="Add"
           exclude={new Set(ids)}
           onPick={(product) => {
-            if (!busy) replace.mutate([...ids, product.id]);
+            if (!busy) replace.mutate({ add: product.id });
           }}
         />
       ) : null}
@@ -274,7 +299,7 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
                   variant="ghost"
                   aria-label={`Remove ${member.name} from the collection`}
                   disabled={busy}
-                  onClick={() => replace.mutate(ids.filter((id) => id !== member.productId))}
+                  onClick={() => replace.mutate({ remove: member.productId })}
                 >
                   <X aria-hidden />
                 </Button>

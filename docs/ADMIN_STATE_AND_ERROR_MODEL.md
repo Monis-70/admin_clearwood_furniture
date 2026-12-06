@@ -45,12 +45,12 @@ and 502/503/504 only, never for 4xx or 429; mutations `retry: 0`. Queries pause 
 | Product create/duplicate | products lists; navigate to detail |
 | Product update/publish/unpublish/categories/specs/relations/restore | write detail from the response; products lists; publish blockers |
 | Product delete | products lists; remove detail |
-| Bulk action | products lists; details of the ids that succeeded |
+| Bulk action | products lists; details of the ids that succeeded; collections and their product lists |
 | Variant changes / matrix generate | product detail (variants), variants list, inventory queries of those variants |
 | Stock adjust / bulk adjust | inventory snapshot + ledger of the variant(s); low-stock list; product detail stock |
 | Gallery attach/update/reorder/detach | product media list; product detail; media asset usage |
 | Media upload/replace/reprocess/update/delete/restore/folders | media lists; asset detail; folder tree |
-| Collection changes / evaluate / products | collections list + detail; collection products |
+| Collection changes / evaluate / products | collections list + detail; collection products (an add or remove first reads the members again: the membership `PUT` replaces the whole list) |
 | Pricing entity changes | that entity's list/detail; price-rule conflicts; "explain" of affected product |
 | Coupon changes / bulk generate | coupons list; coupon detail/redemptions |
 | Import commit | lists of the imported entity (products, variants, categories, attributes, price rules, inventory); import jobs |
