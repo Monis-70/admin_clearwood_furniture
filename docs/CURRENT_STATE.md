@@ -166,3 +166,4 @@ real-backend suites (`e2e:real`, `e2e:ratelimit`) were not run in this pass.
 | ADM-04 | Words for `IDEMPOTENCY_IN_PROGRESS`, `RETURN_ALREADY_COMPLETING`, `REFUND_LINE_EXCEEDED`, `ORDER_CHANGED`, `CAPABILITY_OFF` |
 | ADM-11 | Return status registry with `COMPLETING` → "Completing…" (no screen shows returns yet: on hold) |
 | ADM-17 | Money check in plain words: every check named, rupees or counts as appropriate, "What to do" on failures; unknown names fall back to the raw name |
+| ADM-18 | Cash to collect per parcel on the Shipping tab and the shipment sheet, from a fresh read only; shipments are re-read after create, cancel and tracking number |

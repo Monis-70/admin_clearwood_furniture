@@ -24,6 +24,7 @@ Keys: `[module, entity, scope, params?]` built by per-module factories, e.g.
 | Reference | category tree, attribute groups/attributes, brands, tax classes, media config, permissions registry, block types, navigation menus list | 5 min | shared by pickers; invalidated by their own mutations |
 | Lists | products, media, enquiries, coupons, audit | 30 s | `placeholderData: keepPreviousData`; no refetch on focus |
 | Details | product, page, collection, enquiry | 60 s | replaced from mutation responses |
+| Live figures | an order's shipments, one shipment (`cachePolicy.live`) | 0, read again on every view | a parcel's cash on delivery moves when another parcel of the order changes (A-007): the amount is shown only from a read made while it is on screen, never from the cache or a write's response |
 | Heavy/diagnostic | search analytics, cart stats, low stock, storage check | 5 min / manual | storage check never automatic |
 | Job progress | reindex job | poll 5 s → 15 s backoff while visible; stop on COMPLETED/FAILED | only justified polling |
 

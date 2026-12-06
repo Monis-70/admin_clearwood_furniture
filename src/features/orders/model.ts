@@ -1,7 +1,10 @@
+import type { ShipmentDto } from '@shared/types/fulfilment';
 import type { ReturnStatus } from '@shared/enums';
 
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
+
+import { formatRupees } from '../catalog/model';
 
 export const ORDER_STATUS: StatusRegistry<string> = {
   DRAFT: { label: 'Draft', tone: 'neutral', description: 'Not placed yet.' },
@@ -146,6 +149,23 @@ export const DOCUMENT_LABELS: Record<string, string> = {
   MANIFEST: 'Manifest',
   POD: 'Proof of delivery',
 };
+
+/**
+ * What the courier collects on a parcel. The amount moves when another parcel of the order is
+ * created, cancelled or gets a tracking number (backend A-007), so it is shown only from a read
+ * made while it is on screen (`fresh`), never from the cache.
+ */
+export function codToCollect(
+  shipment: Pick<ShipmentDto, 'isCod' | 'codAmountPaise'>,
+  fresh: boolean,
+): string {
+  if (!shipment.isCod) return 'No';
+  return fresh ? `${formatRupees(shipment.codAmountPaise)} to collect` : 'Checking the amount…';
+}
+
+/** A shipment read made while it is on screen and not being read again. */
+export const isFreshRead = (query: { isFetchedAfterMount: boolean; isFetching: boolean }) =>
+  query.isFetchedAfterMount && !query.isFetching;
 
 /** `details.allowed` of a refused order or shipment transition, when the server sends it. */
 export function allowedFrom(error: unknown): string[] | null {

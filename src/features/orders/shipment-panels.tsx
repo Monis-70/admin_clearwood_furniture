@@ -26,7 +26,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, shipmentsApi } from './api';
-import { SHIPMENT_STATUS, viewHref } from './model';
+import { SHIPMENT_STATUS, codToCollect, isFreshRead, viewHref } from './model';
 
 const AwbDialog = dynamic(() => import('./shipment-dialogs').then((m) => m.AwbDialog), {
   ssr: false,
@@ -60,13 +60,15 @@ export function ShipmentSheet({
   const shipment = useQuery({
     queryKey: orderKeys.shipment(shipmentNumber),
     queryFn: ({ signal }) => shipmentsApi.get(shipmentNumber, signal),
-    ...cachePolicy.detail,
+    ...cachePolicy.live,
   });
+  // A tracking number or a cancel can move the cash-on-delivery of every parcel of the order.
   const done = () => {
     setDialog(null);
     void queryClient.invalidateQueries({ queryKey: orderKeys.all });
   };
   const s = shipment.data;
+  const fresh = isFreshRead(shipment);
   const canFulfil = canCall(shipmentsRoutes.setStatus);
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -124,7 +126,7 @@ export function ShipmentSheet({
                       (s.providerCode === 'MANUAL' ? 'Manual' : s.providerCode),
                   },
                   { label: 'Tracking number', value: s.awbNumber ?? '—' },
-                  { label: 'Cash on delivery', value: s.isCod ? 'Yes' : 'No' },
+                  { label: 'Cash on delivery', value: codToCollect(s, fresh) },
                   { label: 'Boxes', value: s.package.packageCount },
                   { label: 'Weight', value: `${s.package.weightGrams} g` },
                   ...(s.deliveredAt

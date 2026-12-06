@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -8,8 +9,9 @@ import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
-import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
+import { expectNoA11yViolations, renderWithProviders, testQueryClient } from '@/tests/render';
 
+import { orderKeys } from './api';
 import { RETURN_STATUS } from './model';
 import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
@@ -119,16 +121,69 @@ const detail = {
   timeline: [],
   integrity: { orderId: 'ord_1', orderNumber: 'CW-1001', ok: true, checks: [] },
 };
+const shipment = {
+  id: 'sh_1',
+  shipmentNumber: 'SH-1',
+  orderId: 'ord_1',
+  orderNumber: 'CW-1001',
+  direction: 'FORWARD',
+  status: 'DRAFT',
+  providerCode: 'MANUAL',
+  providerOrderId: null,
+  providerShipmentId: null,
+  providerCourierId: null,
+  providerCourierName: null,
+  awbNumber: null,
+  providerStatus: null,
+  providerStatusCode: null,
+  isCod: true,
+  codAmountPaise: 2_499_900,
+  shippingCostPaise: 0,
+  package: {
+    weightGrams: 40_000,
+    lengthMm: 2_000,
+    widthMm: 900,
+    heightMm: 800,
+    packageCount: 1,
+    packagingType: 'BOX',
+    declaredValuePaise: 2_499_900,
+  },
+  pickupLocationCode: null,
+  pickupScheduledAt: null,
+  pickupTokenNumber: null,
+  estimatedDeliveryAt: null,
+  shippedAt: null,
+  deliveredAt: null,
+  cancelledAt: null,
+  cancelReason: null,
+  labelDocumentId: null,
+  manifestDocumentId: null,
+  lastSyncedAt: null,
+  items: [
+    {
+      id: 'si_1',
+      orderItemId: 'oi_1',
+      sku: 'OSLO-3',
+      productName: 'Oslo sofa',
+      variantName: null,
+      qty: 1,
+    },
+  ],
+  events: [],
+  version: 1,
+  createdAt: '2026-09-25T05:00:00.000Z',
+};
 
 function render(
   ui: React.ReactElement,
   role: 'ORDER_MANAGER' | 'CONTENT_MANAGER',
   path: string,
   search = '',
+  queryClient?: QueryClient,
 ) {
   signInAs(account({ role }));
   navigation.reset(path, search);
-  return renderWithProviders(<AuthGate>{ui}</AuthGate>);
+  return renderWithProviders(<AuthGate>{ui}</AuthGate>, queryClient ? { queryClient } : {});
 }
 
 describe('Orders', () => {
@@ -285,8 +340,9 @@ describe('Orders', () => {
     await expectNoA11yViolations(container);
   });
 
-  it('creates a manual shipment with an idempotency key and issues the invoice once', async () => {
+  it('creates a manual shipment with an idempotency key, re-reads the parcels and issues the invoice once', async () => {
     const keys: (string | null)[] = [];
+    let created = false;
     server.use(
       http.get(
         `${API}/admin/orders/ord_1`,
@@ -294,14 +350,15 @@ describe('Orders', () => {
       ),
       http.get(
         `${API}/admin/orders/CW-1001/shipments`,
-        guarded(() => ok({ shipments: [] })),
+        guarded(() => ok({ shipments: created ? [shipment] : [] })),
       ),
       http.post(
         `${API}/admin/orders/CW-1001/shipments`,
         guarded(
           (_a, request) => {
             keys.push(request.headers.get('idempotency-key'));
-            return ok({ id: 'sh_1', shipmentNumber: 'SH-1' }, 201);
+            created = true;
+            return ok({ ...shipment, codAmountPaise: 0 }, 201);
           },
           { csrf: true },
         ),
@@ -337,6 +394,12 @@ describe('Orders', () => {
     });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The parcel list is read again; the amount shown is the server's, not the create response's.
+    const parcels = await screen.findByRole('list', { name: 'Shipments' });
+    expect(
+      await within(parcels).findByText(/Cash on delivery: ₹\s?24,999 to collect/),
+    ).toBeInTheDocument();
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'GET').length).toBeGreaterThanOrEqual(2);
     await user.click(screen.getByRole('tab', { name: 'Documents' }));
     await user.click(await screen.findByRole('button', { name: 'Issue tax invoice' }));
     await waitFor(() =>
@@ -348,59 +411,10 @@ describe('Orders', () => {
 });
 
 describe('Shipments', () => {
-  it('records a manual tracking number from the shipment sheet', async () => {
-    const shipment = {
-      id: 'sh_1',
-      shipmentNumber: 'SH-1',
-      orderId: 'ord_1',
-      orderNumber: 'CW-1001',
-      direction: 'FORWARD',
-      status: 'DRAFT',
-      providerCode: 'MANUAL',
-      providerOrderId: null,
-      providerShipmentId: null,
-      providerCourierId: null,
-      providerCourierName: null,
-      awbNumber: null,
-      providerStatus: null,
-      providerStatusCode: null,
-      isCod: true,
-      codAmountPaise: 2_499_900,
-      shippingCostPaise: 0,
-      package: {
-        weightGrams: 40_000,
-        lengthMm: 2_000,
-        widthMm: 900,
-        heightMm: 800,
-        packageCount: 1,
-        packagingType: 'BOX',
-        declaredValuePaise: 2_499_900,
-      },
-      pickupLocationCode: null,
-      pickupScheduledAt: null,
-      pickupTokenNumber: null,
-      estimatedDeliveryAt: null,
-      shippedAt: null,
-      deliveredAt: null,
-      cancelledAt: null,
-      cancelReason: null,
-      labelDocumentId: null,
-      manifestDocumentId: null,
-      lastSyncedAt: null,
-      items: [
-        {
-          id: 'si_1',
-          orderItemId: 'oi_1',
-          sku: 'OSLO-3',
-          productName: 'Oslo sofa',
-          variantName: null,
-          qty: 1,
-        },
-      ],
-      events: [],
-      version: 1,
-      createdAt: '2026-09-25T05:00:00.000Z',
-    };
+  it('records a tracking number and shows the cash on delivery from a fresh read only', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
     server.use(
       http.get(
         `${API}/admin/shipments`,
@@ -408,7 +422,20 @@ describe('Shipments', () => {
       ),
       http.get(
         `${API}/admin/shipments/SH-1`,
-        guarded(() => ok(shipment)),
+        guarded(async () => {
+          reads += 1;
+          if (reads === 1) {
+            await held;
+            return ok(shipment);
+          }
+          // The tracking number moved the amount: another parcel of the order now collects part.
+          return ok({
+            ...shipment,
+            awbNumber: 'DL123456',
+            status: 'AWB_ASSIGNED',
+            codAmountPaise: 1_999_900,
+          });
+        }),
       ),
       http.post(
         `${API}/admin/shipments/SH-1/awb`,
@@ -417,11 +444,19 @@ describe('Shipments', () => {
         }),
       ),
     );
+    // An amount from an earlier visit is still in the cache.
+    const queryClient = testQueryClient();
+    queryClient.setQueryData(orderKeys.shipment('SH-1'), { ...shipment, codAmountPaise: 999_900 });
     const user = userEvent.setup();
-    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1', queryClient);
 
     const sheet = await screen.findByRole('dialog');
-    await user.click(await within(sheet).findByRole('button', { name: 'Add tracking number' }));
+    expect(await within(sheet).findByText('Checking the amount…')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/₹\s?9,999/)).not.toBeInTheDocument();
+    release();
+    expect(await within(sheet).findByText(/₹\s?24,999 to collect/)).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Add tracking number' }));
     const dialog = await screen.findByRole('dialog', { name: /Tracking number for SH-1/ });
     await user.type(within(dialog).getByLabelText('Courier'), 'Delhivery');
     await user.type(within(dialog).getByLabelText('Tracking (AWB) number'), 'DL123456');
@@ -432,6 +467,7 @@ describe('Shipments', () => {
       manualAwb: 'DL123456',
       manualCourierName: 'Delhivery',
     });
+    expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
   });
 });
 

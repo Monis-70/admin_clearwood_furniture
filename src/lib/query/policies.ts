@@ -18,6 +18,11 @@ export const cachePolicy = {
   list: { staleTime: 30_000, gcTime: 5 * 60_000, placeholderData: keepPreviousData },
   /** One record being viewed or edited; mutation responses overwrite it directly. */
   detail: { staleTime: 60_000, gcTime: 10 * 60_000 },
+  /**
+   * Figures another record's change can move (a parcel's cash on delivery moves when another parcel
+   * of the order is created, cancelled or gets a tracking number): read again on every view.
+   */
+  live: { staleTime: 0, gcTime: 10 * 60_000, refetchOnMount: 'always' },
   /** Status probes shown on System status: always fetched when opened, refreshed by hand. */
   probe: { staleTime: 0, gcTime: 60_000, refetchOnWindowFocus: false, retry: false },
   /** Expensive reports and scans: fetched on request, never in the background. */
