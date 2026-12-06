@@ -108,6 +108,8 @@ test.describe('customers (ADM-38)', () => {
     page,
     api,
   }) => {
+    // Three full-page axe audits (list, dialog, page): allow for a busy machine.
+    test.slow();
     api.accounts = [SUPPORT];
     serveCustomers(api);
     const table = await openCustomers(page);

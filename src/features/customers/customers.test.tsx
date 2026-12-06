@@ -11,6 +11,7 @@ import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
+import { customerKeys } from './api';
 import { CustomerViewScreen } from './customer-view-screen';
 import { CustomersScreen } from './customers-screen';
 
@@ -203,6 +204,50 @@ describe('Customers', () => {
       version: 4,
     });
     expect(await screen.findByRole('button', { name: 'Block…' })).toBeInTheDocument();
+  });
+
+  it('keeps the action and version the dialog opened with when the page reads the customer again', async () => {
+    let current = detail();
+    server.use(
+      http.get(
+        `${API}/admin/customers/:id`,
+        guarded(() => ok(current)),
+      ),
+      http.post(
+        `${API}/admin/customers/:id/status`,
+        guarded(
+          async (_, request) => {
+            const { version } = (await request.json()) as { version: number };
+            return version === current.version
+              ? ok(current)
+              : errorBody(409, 'STALE_RESOURCE', 'Customer was modified by someone else');
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const { queryClient } = renderCustomer();
+    const { user, dialog } = await openStatusDialog('Block…', 'Block Kiran Shah?', 'Fraud check');
+
+    // Another admin blocks them; the page reads the customer again (window focus) meanwhile.
+    current = detail({ status: 'BLOCKED', statusReason: 'Chargeback', version: 4 });
+    await queryClient.refetchQueries({ queryKey: customerKeys.detail('cus_1') });
+    expect(
+      await screen.findByText('They can’t sign in or check out until someone unblocks them.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Block Kiran Shah?' })).toBe(dialog);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Block customer' }));
+    expect(
+      await within(dialog).findByText(
+        'Someone else changed this customer. Reload to see the latest, then try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(callsTo(STATUS, 'POST')[0]!.body).toEqual({
+      status: 'BLOCKED',
+      reason: 'Fraud check',
+      version: 3,
+    });
   });
 
   it.each([

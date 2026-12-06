@@ -42,8 +42,12 @@ export function CustomerStatusDialog({
   /** Saved, or refused because the customer changed: the caller reads the customer again. */
   onChanged(): void;
 }) {
-  const blocking = customer.status !== 'BLOCKED';
-  const name = customerName(customer);
+  // The customer as the dialog opened them. A refetch while it is open (window focus, reconnect)
+  // must not turn Block into Unblock or move the version on: a change made by someone else in the
+  // meantime has to come back from the server as 409 STALE_RESOURCE.
+  const [target] = useState(customer);
+  const blocking = target.status !== 'BLOCKED';
+  const name = customerName(target);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -56,10 +60,10 @@ export function CustomerStatusDialog({
     setBusy(true);
     setError(null);
     try {
-      await customersApi.setStatus(customer.id, {
+      await customersApi.setStatus(target.id, {
         status: blocking ? 'BLOCKED' : 'ACTIVE',
         reason: trimmed,
-        version: customer.version,
+        version: target.version,
       });
       notifySuccess(blocking ? `${name} is blocked` : `${name} is unblocked`);
       onChanged();
