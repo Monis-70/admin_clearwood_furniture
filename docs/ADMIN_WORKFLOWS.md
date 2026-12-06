@@ -144,8 +144,10 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
 - **Stock**: low-stock queue (made-to-order and trashed products excluded by the API), variant
   stock page with the ledger, **Adjust stock…** (add / remove / set to, reason, note) showing the
   exact before → after and sending `expectedBalance`; bulk adjust by selected rows or SKU lines.
-- **Collections**: manual (add by search, move up/down, **Save this order**, remove) or rule-based
-  (rule builder, preview, re-evaluate); workbench with Delete….
+- **Collections**: manual (add by search, remove, drag or move up/down, **Save this order**; the
+  list is the collection's stored order, products keep their place and new ones go to the end) or
+  rule-based (rule builder, preview, re-evaluate; its products are listed read-only, a page at a
+  time); workbench with Delete….
 - **Media**: library (upload queue with per-file progress, folders, filters, selection → Move to
   trash…) and the product **Media & Gallery** section (C6).
 - **Price rules** (E1) and **Tax & GST** classes (E8) are built; opening "New price rule" from a

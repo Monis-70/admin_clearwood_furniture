@@ -19,14 +19,14 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | internal | no completion endpoint registers or processes a presigned upload | 1 |
 | P0 | Foundation: session and sign-in | 5 |
 | P1 | Access, account, admin users, roles, audit, dashboard | 16 |
-| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 107 |
+| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 108 |
 | P3 | Categories, attributes, brands, catalog settings, tax classes (read) | 3 |
 | P5 | Pricing, coupons, customer groups, tax & GST, delivery charges | 46 |
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 10 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 20 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 4 |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 3 |
 | **Total** | | **323** |
 
 ## 2. Legend
@@ -220,7 +220,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/catalog/collections/{id}` | Soft-delete a collection | `catalog.collection.delete` | yes | /catalog/collections/edit?id= → Delete collection | SA AD CM | Reversible | D | **P2** ✓ |  |
 | POST | `/catalog/collections/{id}/restore` | Restore (AUTOMATIC ones re-evaluated) | `catalog.collection.update` | yes | /catalog/collections (Trash) → Restore | SA AD CM | — | A | **P2** ✓ |  |
 | PUT | `/catalog/collections/{id}/products` | Replace a MANUAL collection's products | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=products → Save products | SA AD CM | — | A | **P2** ✓ |  |
-| GET | `/catalog/collections/{id}/products` | A MANUAL collection's members in its own order (A-059) | `catalog.collection.read` | — | /catalog/collections/edit?id=&tab=products → Products tab | SA AD CM | — | L | **P10** | New at backend a6fd326; classified in the re-pin, wired by ADM-25 |
+| GET | `/catalog/collections/{id}/products` | A collection's products in its own order (A-059) | `catalog.collection.read` | — | /catalog/collections/edit?id=&tab=products → Products tab | SA AD CM | — | L | **P2** ✓ | New at backend a6fd326; wired by ADM-25 (manual: whole list, at most 1,000; automatic: paged) |
 | POST | `/catalog/collections/{id}/products/reorder` | Reorder collection products | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=products → Drag to reorder | SA AD CM | — | R | **P2** ✓ |  |
 | POST | `/collections/rules/preview` | Dry-run an AUTOMATIC rule tree | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Preview matches | SA AD CM | — | P | **P2** ✓ |  |
 | POST | `/collections/{id}/evaluate` | Materialise an AUTOMATIC collection now | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Refresh membership | SA AD CM | — | A | **P2** ✓ |  |

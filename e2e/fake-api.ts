@@ -22,6 +22,23 @@ export interface FakeAccount {
   mustChangePassword: boolean;
 }
 
+/** What a per-spec route answers: data in the usual envelope, or an error body. */
+export interface FakeReply {
+  status?: number;
+  data?: unknown;
+  meta?: unknown;
+  error?: { code: string; message: string; details?: unknown };
+}
+type FakeHandler = (call: { url: URL; body: unknown }) => FakeReply;
+
+function bodyOf(request: ReturnType<Route['request']>): unknown {
+  try {
+    return request.postDataJSON() as unknown;
+  } catch {
+    return null;
+  }
+}
+
 const ALL_PERMISSIONS_SAMPLE = [
   'system.user.read',
   'system.role.read',
@@ -49,7 +66,13 @@ export class FakeApi {
   private refreshToken = '';
   private usedRefreshTokens = new Set<string>();
   refreshFails = false;
-  calls: { method: string; path: string; csrf: string | null }[] = [];
+  calls: { method: string; path: string; csrf: string | null; body: unknown }[] = [];
+  private readonly handlers: {
+    method: string;
+    path: RegExp;
+    permission: string;
+    handler: FakeHandler;
+  }[] = [];
 
   constructor(
     private readonly context: BrowserContext,
@@ -58,6 +81,18 @@ export class FakeApi {
 
   async install(): Promise<void> {
     await this.context.route(/\/(api\/v1\/.*|health|ready)(\?.*)?$/, (route) => this.handle(route));
+  }
+
+  /**
+   * A route one spec needs, answered like the API guards it: a signed-in admin holding `permission`,
+   * and the CSRF pair on every write.
+   */
+  on(method: string, path: RegExp, permission: string, handler: FakeHandler): void {
+    this.handlers.push({ method, path, permission, handler });
+  }
+
+  callsTo(method: string, path: string) {
+    return this.calls.filter((call) => call.method === method && call.path === path);
   }
 
   expireAccess(): void {
@@ -163,7 +198,7 @@ export class FakeApi {
     const headers = await request.allHeaders();
     const cookies = headers.cookie ?? '';
     const csrfHeader = headers['x-csrf-token'] ?? null;
-    this.calls.push({ method: request.method(), path, csrf: csrfHeader });
+    this.calls.push({ method: request.method(), path, csrf: csrfHeader, body: bodyOf(request) });
     const csrfOk =
       csrfHeader === 'csrf-e2e-token' && cookies.includes('cw_adm_csrf=csrf-e2e-token');
     const key = `${request.method()} ${path}`;
@@ -263,8 +298,26 @@ export class FakeApi {
         if (!this.signedIn.permissions.includes('order.refund.read'))
           return this.fail(route, 403, 'FORBIDDEN', 'You do not have access to this resource');
         return this.ok(route, ATTENTION_QUEUE);
-      default:
-        return this.fail(route, 404, 'NOT_FOUND', `No fake for ${key}`);
+      default: {
+        const match = this.handlers.find((h) => h.method === request.method() && h.path.test(path));
+        if (!match) return this.fail(route, 404, 'NOT_FOUND', `No fake for ${key}`);
+        if (!this.signedIn || !this.accessValid || !cookies.includes('cw_adm_at='))
+          return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');
+        if (!this.signedIn.permissions.includes(match.permission))
+          return this.fail(route, 403, 'FORBIDDEN', 'You do not have access to this resource');
+        if (request.method() !== 'GET' && !csrfOk)
+          return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+        const reply = match.handler({ url, body: bodyOf(request) });
+        if (reply.error) {
+          const { code, message, details = null } = reply.error;
+          return this.fail(route, reply.status ?? 400, code, message, details);
+        }
+        return this.json(route, reply.status ?? 200, {
+          success: true,
+          data: reply.data,
+          meta: reply.meta ?? null,
+        });
+      }
     }
   }
 }

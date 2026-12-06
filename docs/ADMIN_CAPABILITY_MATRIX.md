@@ -11,8 +11,8 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 284 | 6 | 290 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 4 | 0 | 4 |
+| UI required: built | wired in the endpoint registry and used by a screen | 285 | 6 | 291 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 3 | 0 | 3 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 34 | 0 | 34 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 117 | 117 |
@@ -27,7 +27,7 @@ Implemented through phase **P9**.
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
 | Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
-| Catalog · Collections | 12 | 11 | 1 | 0 | 0 | 6 |
+| Catalog · Collections | 12 | 12 | 0 | 0 | 0 | 6 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
 | Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 4 |
@@ -52,15 +52,9 @@ Implemented through phase **P9**.
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (4 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (3 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
-
-### Catalog · Collections (1)
-
-| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
-| --- | --- | --- | --- | --- | --- | --- |
-| P10 | GET | `/catalog/collections/{id}/products` | A MANUAL collection's members in its own order (A-059) | /catalog/collections/edit?id=&tab=products → Products tab | `catalog.collection.read` | — |
 
 ### Customers (3)
 
@@ -100,7 +94,7 @@ and the password-reset pair, which is on hold).
 | `catalog.variant.create` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.variant.update` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.variant.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
-| `catalog.collection.read` | ✓ | ✓ | ✓ |  |  | 3 | 2 | 1 | 0 |
+| `catalog.collection.read` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.collection.create` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
 | `catalog.collection.update` | ✓ | ✓ | ✓ |  |  | 7 | 7 | 0 | 0 |
 | `catalog.collection.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |

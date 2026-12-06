@@ -19,6 +19,10 @@ export const collectionsRoutes = {
   setProducts: endpoint('PUT', '/admin/catalog/collections/{id}/products', {
     access: requires('catalog.collection.update'),
   }),
+  /** A MANUAL collection's members in its own order (backend a6fd326, A-059). */
+  products: endpoint('GET', '/admin/catalog/collections/{id}/products', {
+    access: requires('catalog.collection.read'),
+  }),
   reorderProducts: endpoint('POST', '/admin/catalog/collections/{id}/products/reorder', {
     access: requires('catalog.collection.update'),
   }),

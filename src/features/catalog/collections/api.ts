@@ -3,6 +3,7 @@ import type {
   CollectionRules,
   CollectionUpdateInput,
 } from '@shared/schemas/catalogAdmin';
+import type { AdminCollectionProductDto } from '@shared/types/catalogAdmin';
 
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import type { Dated } from '@/lib/api/dated';
@@ -78,6 +79,18 @@ export const collectionsApi = {
   },
   async setProducts(id: string, productIds: string[]) {
     await apiRequest(collectionsRoutes.setProducts, { params: { id }, body: { productIds } });
+  },
+  /** One page of the members in the collection's own order (position, then id). */
+  members(
+    id: string,
+    query: { page: number; limit: number },
+    signal?: AbortSignal,
+  ): Promise<Page<AdminCollectionProductDto>> {
+    return apiPage(collectionsRoutes.products, {
+      params: { id },
+      query: { ...query },
+      signal,
+    }) as Promise<Page<AdminCollectionProductDto>>;
   },
   async reorderProducts(id: string, items: { id: string; position: number }[]) {
     await apiRequest(collectionsRoutes.reorderProducts, { params: { id }, body: { items } });

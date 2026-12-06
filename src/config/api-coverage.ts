@@ -1411,13 +1411,13 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     ],
     [
       'GET /catalog/collections/{id}/products',
-      "A MANUAL collection's members in its own order (A-059)",
+      "A collection's products in its own order (A-059)",
       '/catalog/collections/edit?id=&tab=products',
       'Products tab',
       'L',
       '-',
-      'P10',
-      'New at backend a6fd326; classified in the re-pin, wired by ADM-25',
+      'P2',
+      'New at backend a6fd326; wired by ADM-25 (manual: whole list, at most 1,000; automatic: paged)',
     ],
     [
       'POST /catalog/collections/{id}/products/reorder',
