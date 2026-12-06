@@ -31,6 +31,19 @@ export default defineConfig([
           ],
         },
       ],
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/dropdown-menu-impl', '**/tooltip-bubble'],
+              allowTypeImports: true,
+              message:
+                'Loaded on first use (ADM-57): import @/components/ui/dropdown-menu or @/components/ui/overlay.',
+            },
+          ],
+        },
+      ],
       'no-restricted-globals': [
         'error',
         { name: 'localStorage', message: 'Use src/lib/preferences.ts (UI preferences only).' },

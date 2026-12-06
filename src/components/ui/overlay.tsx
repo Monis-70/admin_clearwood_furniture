@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  autoUpdate,
-  flip,
-  offset,
-  shift,
-  useFloating,
-  type Placement,
-} from '@floating-ui/react-dom';
+import type { Placement } from '@floating-ui/react-dom';
 import { Slot } from 'radix-ui';
 import {
   createContext,
@@ -19,12 +12,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
 
-import { cn } from '@/lib/utils';
+import { lazyModule, preload, useLazyModule } from '@/lib/lazy-module';
 
 const OPEN_DELAY_MS = 300;
 const CLOSE_DELAY_MS = 120;
+
+/** The positioned bubble (floating-ui) loads with the first tooltip that opens (ADM-57). */
+const bubbleCode = lazyModule(() => import('./tooltip-bubble'));
 
 interface TooltipState {
   open: boolean;
@@ -45,8 +40,8 @@ function useTooltip(): TooltipState {
 /**
  * A visual hint on hover or keyboard focus. It is deliberately `aria-hidden`: every caller already
  * exposes the same text to assistive technology (an aria-label, aria-describedby or sr-only text).
- * Escape dismisses it and the pointer can move onto it (WCAG 1.4.13). Positioned with the
- * floating-ui build the menus already ship, so it adds no library of its own.
+ * Escape dismisses it and the pointer can move onto it (WCAG 1.4.13). The bubble is positioned
+ * with floating-ui, fetched when a tooltip first opens (on hover, during the open delay).
  */
 function Tooltip({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -92,7 +87,9 @@ function TooltipTrigger({ children }: { asChild?: boolean; children: ReactNode }
       data-slot="tooltip-trigger"
       ref={setReference}
       onPointerEnter={(event) => {
-        if (event.pointerType !== 'touch') show(false);
+        if (event.pointerType === 'touch') return;
+        preload(bubbleCode);
+        show(false);
       }}
       onPointerLeave={() => hide(false)}
       onPointerDown={() => hide(true)}
@@ -116,31 +113,19 @@ function TooltipContent({
   children: ReactNode;
 }) {
   const { open, reference, show, hide } = useTooltip();
-  const [floating, setFloating] = useState<HTMLDivElement | null>(null);
-  const { floatingStyles } = useFloating({
-    open,
-    placement: side,
-    elements: { reference, floating },
-    middleware: [offset(sideOffset), flip(), shift({ padding: 8 })],
-    whileElementsMounted: autoUpdate,
-  });
-  if (!open || !reference) return null;
-  return createPortal(
-    <div
-      ref={setFloating}
-      aria-hidden
-      data-slot="tooltip-content"
-      style={floatingStyles}
+  const bubble = useLazyModule(bubbleCode, open);
+  if (!open || !reference || !bubble) return null;
+  return (
+    <bubble.TooltipBubble
+      reference={reference}
+      side={side}
+      sideOffset={sideOffset}
+      className={className}
       onPointerEnter={() => show(true)}
       onPointerLeave={() => hide(false)}
-      className={cn(
-        'z-50 w-max max-w-xs animate-in rounded-md bg-foreground px-3 py-1.5 text-xs leading-snug text-background fade-in-0',
-        className,
-      )}
     >
       {children}
-    </div>,
-    document.body,
+    </bubble.TooltipBubble>
   );
 }
 
