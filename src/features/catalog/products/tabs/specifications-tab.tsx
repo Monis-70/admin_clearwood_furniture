@@ -108,7 +108,8 @@ function summarise(slot: Slot, attribute: AttributeRow | undefined): string {
 /**
  * Product specifications: one value (or several) per attribute, saved as one set. Only the
  * attributes the primary category resolves (its own links and its parents') are offered; the API
- * refuses any other with 422 INVALID_CATEGORY_ATTRIBUTES.
+ * refuses a new value for any other with 422 INVALID_CATEGORY_ATTRIBUTES, while values the product
+ * already holds are kept (backend 524633b) and only block publishing.
  */
 export function SpecificationsTab({ product }: { product: AdminProductDetailDto }) {
   const queryClient = useQueryClient();
@@ -219,9 +220,10 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
         <Alert tone="warning" live="off" title={`Not used by ${categoryName}`}>
           <p>
             {foreign.length === 1 ? 'This specification belongs' : 'These specifications belong'} to
-            an attribute that is not linked to {categoryName} or its parents. Saving is refused
-            until you remove {foreign.length === 1 ? 'it' : 'them'}, or link the attribute to the
-            category.
+            an attribute that is not linked to {categoryName} or its parents. A value the product
+            already has is kept when you save, but publishing is refused until you remove{' '}
+            {foreign.length === 1 ? 'it' : 'them'} or link the attribute to the category. A new
+            value is refused at once.
           </p>
           <ul className="mt-2 flex flex-col divide-y rounded-md border bg-card text-foreground">
             {foreign.map((attributeId) => (

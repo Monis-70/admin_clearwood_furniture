@@ -4,18 +4,22 @@ import { SOFAS, apiData, createDraft, csrfHeader, toast } from './catalog-helper
 import { RUN, expectAccessible, signInAsSuperAdmin, trackApi } from './stack';
 
 /*
- * The admin against the backend behaviour of e37609f: specifications limited to the attributes the
- * primary category resolves (422 INVALID_CATEGORY_ATTRIBUTES otherwise), selling-point lines saved
- * as a list, and tel:/mailto: links in navigation. Every record created here carries the run label
- * and is removed again; the selling-point lines are put back as they were.
+ * The admin against the backend behaviour of e37609f and 524633b: specifications limited to the
+ * attributes the primary category resolves (a NEW value for any other is a 422
+ * INVALID_CATEGORY_ATTRIBUTES; a value the product already holds stays editable after its attribute
+ * is unlinked), selling-point lines saved as a list, and tel:/mailto: links in navigation. Every
+ * record created here carries the run label and is removed again; the selling-point lines are put
+ * back as they were.
  */
 test.describe.configure({ mode: 'serial' });
 
 const ATTRIBUTE = `E2E Finish ${RUN}`;
+const STRANGER = `E2E Stain ${RUN}`;
 const SKU = `E2E-SPEC-${RUN.toUpperCase()}`;
 const MENU_ITEM = `E2E Call ${RUN}`;
 const state: {
   attributeId?: string;
+  strangerId?: string;
   productId?: string;
   uspLines?: string[];
   menuItemId?: string;
@@ -45,14 +49,13 @@ test.afterAll(async ({ browser }, testInfo) => {
   if (state.productId) {
     await page.request.delete(`/api/v1/admin/catalog/products/${state.productId}`, { headers });
   }
-  if (state.attributeId) {
+  for (const attributeId of [state.attributeId, state.strangerId]) {
+    if (!attributeId) continue;
     await page.request.delete(
-      `/api/v1/admin/catalog/categories/${SOFAS}/attributes/${state.attributeId}`,
+      `/api/v1/admin/catalog/categories/${SOFAS}/attributes/${attributeId}`,
       { headers },
     );
-    await page.request.delete(`/api/v1/admin/catalog/attributes/${state.attributeId}`, {
-      headers,
-    });
+    await page.request.delete(`/api/v1/admin/catalog/attributes/${attributeId}`, { headers });
   }
   if (state.uspLines) {
     await page.request.put('/api/v1/admin/content/settings', {
@@ -66,62 +69,87 @@ test.afterAll(async ({ browser }, testInfo) => {
   await context.close();
 });
 
-test('specifications: only resolved attributes, and a refused save is explained in place', async ({
+test('specifications: a stored value stays editable once unlinked; a new one is refused in place', async ({
   page,
 }) => {
   const calls = trackApi(page);
   await signInAsSuperAdmin(page);
-  const attribute = await send(page, 'POST', '/catalog/attributes', {
-    code: `E2E_FINISH_${RUN.toUpperCase()}`,
-    name: ATTRIBUTE,
-    inputType: 'TEXT',
-    isFilterable: false,
-  });
-  state.attributeId = attribute!.id!;
-  await send(page, 'POST', `/catalog/categories/${SOFAS}/attributes`, {
-    attributeId: state.attributeId,
-  });
+  const created = async (name: string, code: string) =>
+    (await send(page, 'POST', '/catalog/attributes', {
+      code,
+      name,
+      inputType: 'TEXT',
+      isFilterable: false,
+    }))!.id!;
+  state.attributeId = await created(ATTRIBUTE, `E2E_FINISH_${RUN.toUpperCase()}`);
+  state.strangerId = await created(STRANGER, `E2E_STAIN_${RUN.toUpperCase()}`);
+  for (const attributeId of [state.attributeId, state.strangerId]) {
+    await send(page, 'POST', `/catalog/categories/${SOFAS}/attributes`, { attributeId });
+  }
   state.productId = await createDraft(page, `E2E Spec ${RUN}`, SKU);
+  const stored = async () =>
+    (
+      await apiData<{ attributeValues: { attributeId: string; valueText: string | null }[] }>(
+        page,
+        `/admin/catalog/products/${state.productId}`,
+      )
+    ).attributeValues;
 
   await page.goto(`/catalog/products/edit?id=${state.productId}&tab=specifications`);
   const field = page.getByLabel(new RegExp(`^${ATTRIBUTE}`));
+  const strangerField = page.getByLabel(new RegExp(`^${STRANGER}`));
   await expect(field).toBeVisible();
+  await expect(strangerField).toBeVisible();
   const resolved = await apiData<{ id: string }[]>(
     page,
     `/admin/catalog/categories/${SOFAS}/attributes/resolved`,
   );
-  expect(resolved.map((row) => row.id)).toContain(state.attributeId);
+  expect(resolved.map((row) => row.id)).toEqual(
+    expect.arrayContaining([state.attributeId, state.strangerId]),
+  );
   await expectAccessible(page);
   await field.fill('Matte walnut');
   await page.getByRole('button', { name: 'Save specifications' }).click();
   await expect(toast(page, 'Specifications saved')).toBeVisible();
 
-  // Another admin unlinks the attribute while this form is open.
+  // Another admin unlinks the attribute while this form is open. The value the product already
+  // holds stays editable (backend 524633b): editing it saves.
   await send(page, 'DELETE', `/catalog/categories/${SOFAS}/attributes/${state.attributeId}`);
   await field.fill('Matte oak');
   await page.getByRole('button', { name: 'Save specifications' }).click();
+  await expect
+    .poll(async () => (await stored()).find((v) => v.attributeId === state.attributeId)?.valueText)
+    .toBe('Matte oak');
+  const refusal = page.getByRole('alert').filter({ hasText: 'Not allowed in this category' });
+  await expect(refusal).toHaveCount(0);
 
-  const alert = page.getByRole('alert').filter({ hasText: 'Not allowed in this category' });
-  await expect(alert).toContainText(`"${ATTRIBUTE}"`);
-  await expect(alert).toContainText('"Sofas"');
+  // A NEW value for an attribute the category no longer resolves is refused, named in place.
+  await send(page, 'DELETE', `/catalog/categories/${SOFAS}/attributes/${state.strangerId}`);
+  await strangerField.fill('Walnut stain');
+  await page.getByRole('button', { name: 'Save specifications' }).click();
+
+  await expect(refusal).toContainText(`"${STRANGER}"`);
+  await expect(refusal).toContainText('"Sofas"');
+  await expect(refusal).not.toContainText(`"${ATTRIBUTE}"`);
   const box = page.getByText('Not used by Sofas').locator('..');
+  await expect(box).toContainText('Walnut stain');
   await expect(box).toContainText('Matte oak');
-  await expect(box.getByText('Refused', { exact: true })).toBeVisible();
-  await expect(page.getByLabel(new RegExp(`^${ATTRIBUTE}`))).toHaveCount(0);
+  await expect(box.getByText('Refused', { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel(new RegExp(`^${STRANGER}`))).toHaveCount(0);
+  expect((await stored()).map((v) => v.attributeId)).not.toContain(state.strangerId);
 
-  // The stored value is listed, never dropped, until the admin removes it.
+  // The stored value is listed, never dropped, until the admin removes it; the refused one is gone.
   await page.reload();
-  await expect(box).toContainText('Matte walnut');
+  await expect(box).toContainText('Matte oak');
+  await expect(box).not.toContainText('Walnut stain');
   await expect(page.getByText('All changes saved')).toBeVisible();
   await box.getByRole('button', { name: `Remove ${ATTRIBUTE}` }).click();
   await page.getByRole('button', { name: 'Save specifications' }).click();
   await expect(toast(page, 'Specifications saved')).toBeVisible();
   await expect(page.getByText('Not used by Sofas')).toHaveCount(0);
-  const product = await apiData<{ attributeValues: { attributeId: string }[] }>(
-    page,
-    `/admin/catalog/products/${state.productId}`,
-  );
-  expect(product.attributeValues.map((v) => v.attributeId)).not.toContain(state.attributeId);
+  const kept = (await stored()).map((v) => v.attributeId);
+  expect(kept).not.toContain(state.attributeId);
+  expect(kept).not.toContain(state.strangerId);
   noServerErrors(calls);
 });
 
