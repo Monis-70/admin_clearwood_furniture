@@ -190,3 +190,4 @@ stack belonged to the storefront's 12B session, so no real-backend suite ran.
 | `ff8e180` | "Check an address": a malformed path reads 'Customers get "page not found" (404).'; a pasted full address is checked by its path |
 | `29227b1` | Order documents: nothing read the four removed fields (typecheck); downloads stay on the document number (tested) |
 | `0904305` | Sitemap card: counts are live pages only; its words ("Listed: …") already fit, no change |
+| ADM-07 | "Cancel order" follows `order.cancellable` (disabled with the reason in words when false); the order lists its stock holds, a cancelled sale as "Returned to stock (order cancelled)". Real-stack proof: final pass |

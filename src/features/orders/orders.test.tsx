@@ -113,6 +113,8 @@ const detail = {
     confirmedAt: null,
     cancelledAt: null,
     cancelReason: null,
+    cancellable: true,
+    cancelBlockedReason: null,
     expiresAt: null,
     version: 4,
   },
@@ -247,6 +249,83 @@ describe('Orders', () => {
       status: 'DELIVERED',
       isCustomerVisible: true,
     });
+  });
+
+  it('offers Cancel only when the server says the order can be cancelled, and says why not', async () => {
+    const blocked = (reason: string) => ({
+      ...detail,
+      status: 'DELIVERED',
+      order: {
+        ...detail.order,
+        status: 'DELIVERED',
+        cancellable: false,
+        cancelBlockedReason: reason,
+      },
+    });
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(blocked('DELIVERED'))),
+      ),
+    );
+    const user = userEvent.setup();
+    const { container, unmount } = render(
+      <OrderViewScreen />,
+      'ORDER_MANAGER',
+      '/orders/view',
+      'id=ord_1',
+    );
+    const cancel = await screen.findByRole('button', { name: 'Cancel order' });
+    expect(cancel).toBeDisabled();
+    expect(cancel).toHaveAccessibleDescription(
+      "This order has been delivered, so it can't be cancelled.",
+    );
+    await user.click(cancel);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await expectNoA11yViolations(container);
+    unmount();
+
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(blocked('A_REASON_FROM_A_LATER_PHASE'))),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByText("This order can't be cancelled now.")).toBeInTheDocument();
+  });
+
+  it('lists the stock of the order: a cancelled sale reads as returned to stock', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() =>
+          ok({
+            ...detail,
+            status: 'CANCELLED',
+            reservations: [
+              {
+                id: 'res_1',
+                variantId: 'var_1',
+                sku: 'OSLO-3',
+                qty: 2,
+                status: 'RETURNED',
+                reservedAt: '2026-09-25T04:00:00.000Z',
+                expiresAt: '2026-09-25T04:30:00.000Z',
+                consumedAt: '2026-09-25T04:05:00.000Z',
+                releasedAt: '2026-09-26T09:00:00.000Z',
+                releaseReason: 'ORDER_CANCELLED',
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+
+    const stock = await screen.findByRole('table', { name: /Stock held, sold or returned/ });
+    expect(within(stock).getByText('OSLO-3')).toBeInTheDocument();
+    expect(within(stock).getByText('Returned to stock (order cancelled)')).toBeInTheDocument();
   });
 
   it('cancels only after the order number is typed', async () => {

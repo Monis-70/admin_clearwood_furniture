@@ -477,7 +477,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 - Permanent banner: *"Online payments, refunds, returns and courier booking are not active. Orders
   here are cash-on-delivery or manual."*
 - Orders list and detail; **Change status** (backend enforces allowed transitions; refusals show the
-  allowed next states from `details.allowed`); **Cancel** (reason, note; typed confirmation).
+  allowed next states from `details.allowed`); **Cancel** (reason, note; typed confirmation),
+  enabled only while the server's `order.cancellable` is true, otherwise disabled with the reason
+  in words (`cancelBlockedReason`, backend 3fab82c); cancelling returns the order's units to stock,
+  shown on the order as "Returned to stock (order cancelled)".
 - Fulfilment: **Create manual shipment** (`manual: true`; over-shipping refused), **Record docket
   number** (`manualAwb`, courier name), **Update status** by hand, **Cancel shipment**; failed-delivery
   decisions (reattempt, return, contact buyer).

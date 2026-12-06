@@ -1,5 +1,5 @@
 import type { ShipmentDto } from '@shared/types/fulfilment';
-import type { ReturnStatus } from '@shared/enums';
+import type { CancelBlockedReason, ReservationStatus, ReturnStatus } from '@shared/enums';
 
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
@@ -61,6 +61,52 @@ export const FULFILMENT_STATUS: Record<string, string> = {
   FULFILLED: 'Shipped',
   CANCELLED: 'Cancelled',
 };
+
+/**
+ * An order's stock holds (`reservations[].status`), typed by the pinned enum so a new status needs
+ * words. RETURNED (backend 3fab82c): the sold units went back on sale when the order was cancelled.
+ */
+export const RESERVATION_STATUS: StatusRegistry<ReservationStatus> = {
+  RESERVED: {
+    label: 'On hold',
+    tone: 'info',
+    description: 'Set aside for this order; not taken off stock yet.',
+  },
+  CONSUMED: { label: 'Sold', tone: 'neutral', description: 'Taken off stock for this order.' },
+  RELEASED: {
+    label: 'Released',
+    tone: 'neutral',
+    description: 'Put back on sale before it was sold.',
+  },
+  EXPIRED: {
+    label: 'Expired',
+    tone: 'neutral',
+    description: 'The hold ran out before the order went through.',
+  },
+  RETURNED: {
+    label: 'Returned to stock (order cancelled)',
+    tone: 'info',
+    description: 'Sold, then put back on sale when the order was cancelled.',
+  },
+};
+
+/** Why an order cannot be cancelled (`order.cancelBlockedReason`, backend 3fab82c): the lead's words. */
+const CANCEL_BLOCKED: Readonly<Record<CancelBlockedReason, string>> = {
+  NOT_PLACED: 'This order was never placed, so there is nothing to cancel.',
+  PAYMENT_FAILED: 'The payment failed, so this order is already closed.',
+  DISPATCHED:
+    "This order is packed for dispatch or already with a courier, so it can't be cancelled.",
+  DELIVERED: "This order has been delivered, so it can't be cancelled.",
+  REFUNDED: "This order has been refunded, so it can't be cancelled.",
+  CANCELLED: 'This order is already cancelled.',
+  EXPIRED: 'This order expired before it was paid, so it is already closed.',
+};
+
+export function cancelBlockedText(reason: string | null): string {
+  return reason && Object.hasOwn(CANCEL_BLOCKED, reason)
+    ? CANCEL_BLOCKED[reason as CancelBlockedReason]
+    : "This order can't be cancelled now.";
+}
 
 export const SHIPMENT_STATUS: StatusRegistry<string> = {
   DRAFT: { label: 'Draft', tone: 'neutral', description: 'Created; nothing booked.' },

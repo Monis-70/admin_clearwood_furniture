@@ -40,7 +40,9 @@ import {
   FULFILMENT_STATUS,
   ORDER_STATUS,
   PAYMENT_STATUS,
+  RESERVATION_STATUS,
   SHIPMENT_STATUS,
+  cancelBlockedText,
   codToCollect,
   shipmentRead,
   viewHref,
@@ -133,28 +135,37 @@ function OrderView({ id }: { id: string }) {
           </span>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canCall(ordersRoutes.setStatus) ? (
-              <Button variant="outline" onClick={() => setDialog('status')}>
-                <Workflow aria-hidden />
-                Change status
-              </Button>
-            ) : null}
-            {canCall(ordersRoutes.createShipment) ? (
-              <Button variant="outline" onClick={() => setDialog('ship')}>
-                <PackagePlus aria-hidden />
-                Ship items
-              </Button>
-            ) : null}
-            {canCall(ordersRoutes.cancel) ? (
-              <Button
-                variant="ghost"
-                className="text-destructive"
-                onClick={() => setDialog('cancel')}
-              >
-                <Ban aria-hidden />
-                Cancel order
-              </Button>
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <div className="flex flex-wrap gap-2">
+              {canCall(ordersRoutes.setStatus) ? (
+                <Button variant="outline" onClick={() => setDialog('status')}>
+                  <Workflow aria-hidden />
+                  Change status
+                </Button>
+              ) : null}
+              {canCall(ordersRoutes.createShipment) ? (
+                <Button variant="outline" onClick={() => setDialog('ship')}>
+                  <PackagePlus aria-hidden />
+                  Ship items
+                </Button>
+              ) : null}
+              {canCall(ordersRoutes.cancel) ? (
+                <Button
+                  variant="ghost"
+                  className="text-destructive"
+                  disabled={!o.order.cancellable}
+                  aria-describedby={o.order.cancellable ? undefined : 'order-cancel-blocked'}
+                  onClick={() => setDialog('cancel')}
+                >
+                  <Ban aria-hidden />
+                  Cancel order
+                </Button>
+              ) : null}
+            </div>
+            {canCall(ordersRoutes.cancel) && !o.order.cancellable ? (
+              <p id="order-cancel-blocked" className="text-sm text-muted-foreground">
+                {cancelBlockedText(o.order.cancelBlockedReason)}
+              </p>
             ) : null}
           </div>
         }
@@ -287,6 +298,38 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
           Figures are the order&apos;s own record from the pricing engine at checkout; the admin
           does not recalculate them.
         </p>
+        {order.reservations.length > 0 ? (
+          <section aria-labelledby="order-stock" className="flex flex-col gap-2 pt-2">
+            <h2 id="order-stock" className="text-base font-semibold">
+              Stock for this order
+            </h2>
+            <table className="w-full text-sm">
+              <caption className="sr-only">Stock held, sold or returned for this order</caption>
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  <th className="py-1 font-medium">SKU</th>
+                  <th className="py-1 text-right font-medium">Qty</th>
+                  <th className="py-1 font-medium">Stock</th>
+                  <th className="py-1 font-medium">Since</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.reservations.map((r) => (
+                  <tr key={r.id} className="border-t align-top">
+                    <td className="py-1.5 font-mono text-xs">{r.sku ?? r.variantId}</td>
+                    <td className="tabular py-1.5 text-right">{r.qty}</td>
+                    <td className="py-1.5">
+                      <StatusBadge status={r.status} registry={RESERVATION_STATUS} />
+                    </td>
+                    <td className="py-1.5 text-muted-foreground">
+                      {formatDateTime(r.releasedAt ?? r.consumedAt ?? r.reservedAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ) : null}
       </section>
       <aside className="flex flex-col gap-4">
         <section
