@@ -387,3 +387,24 @@ export async function signIn(
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
+
+/**
+ * Before an axe audit: a dialog or toast still fading in is half-transparent, and axe would measure
+ * its mid-animation contrast. Waits until no finite animation runs (a spinner's never ends) and
+ * every visible toast is opaque.
+ */
+export async function settle(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== 'running' ||
+            animation.effect?.getComputedTiming().endTime === Infinity,
+        ) &&
+      [...document.querySelectorAll<HTMLElement>('[data-sonner-toast]')]
+        .filter((toast) => toast.dataset.visible !== 'false')
+        .every((toast) => getComputedStyle(toast).opacity === '1'),
+  );
+}
