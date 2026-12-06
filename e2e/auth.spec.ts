@@ -26,6 +26,27 @@ test.describe('sign-in and session', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
+  test('credential bodies are strict, as the API is since c3e6775', async ({ page }) => {
+    await page.goto('/login');
+    const refused = await page.evaluate(async () => {
+      const response = await fetch('/api/v1/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'priya@clearwood.test',
+          password: 'Sheesham-Teak-2026',
+          rememberMe: true,
+        }),
+      });
+      const body = (await response.json()) as { error: { code: string } };
+      return { status: response.status, code: body.error.code };
+    });
+    expect(refused).toEqual({ status: 422, code: 'VALIDATION_ERROR' });
+    // The form sends only email, password and deviceLabel, so signing in works.
+    await signIn(page);
+    await expect(page.getByRole('heading', { level: 1, name: /Priya/ })).toBeVisible();
+  });
+
   test('tokens never reach script-readable storage', async ({ page }) => {
     await page.goto('/login');
     await signIn(page);

@@ -1,5 +1,11 @@
 import { test as base, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 
+import {
+  adminLoginSchema,
+  changePasswordSchema,
+  refreshSchema,
+} from '../src/contracts/shared/schemas/auth';
+
 /**
  * A fake ClearWood API for browser tests, faithful to the admin auth contract (backend b5861fd):
  * httpOnly cw_adm_at / cw_adm_rt on /api/v1/admin, readable cw_adm_csrf on /, double-submit CSRF,
@@ -132,6 +138,24 @@ export class FakeApi {
     });
   }
 
+  /**
+   * Credential bodies are strict since backend c3e6775: a key the shared schema does not declare is
+   * a 422 VALIDATION_ERROR, listed the way the API's validation middleware lists it.
+   */
+  private refuseUnknownKeys(route: Route, schema: { shape: object }, body: unknown) {
+    const keys = body && typeof body === 'object' ? Object.keys(body) : [];
+    const unknown = keys.filter((key) => !Object.hasOwn(schema.shape, key));
+    if (unknown.length === 0) return null;
+    return this.fail(route, 422, 'VALIDATION_ERROR', 'Request validation failed', [
+      {
+        location: 'body',
+        path: '',
+        code: 'unrecognized_keys',
+        message: `Unrecognized key(s) in object: ${unknown.map((key) => `'${key}'`).join(', ')}`,
+      },
+    ]);
+  }
+
   private async handle(route: Route): Promise<void> {
     const request = route.request();
     const url = new URL(request.url());
@@ -147,6 +171,8 @@ export class FakeApi {
     switch (key) {
       case 'POST /api/v1/admin/auth/login': {
         const body = request.postDataJSON() as { email: string; password: string };
+        const refused = this.refuseUnknownKeys(route, adminLoginSchema, body);
+        if (refused) return refused;
         const account = this.accounts.find(
           (a) => a.email === body.email && a.password === body.password,
         );
@@ -160,6 +186,8 @@ export class FakeApi {
         });
       }
       case 'POST /api/v1/admin/auth/refresh': {
+        const refused = this.refuseUnknownKeys(route, refreshSchema, request.postDataJSON());
+        if (refused) return refused;
         const presented = /cw_adm_rt=([^;]+)/.exec(cookies)?.[1];
         if (!presented || !this.signedIn || this.refreshFails) {
           await this.clearSession();
@@ -193,6 +221,8 @@ export class FakeApi {
         if (!csrfOk)
           return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
         const body = request.postDataJSON() as { currentPassword: string; newPassword: string };
+        const refused = this.refuseUnknownKeys(route, changePasswordSchema, body);
+        if (refused) return refused;
         if (body.currentPassword !== this.signedIn.password) {
           return this.fail(route, 401, 'INVALID_CREDENTIALS', 'Your current password is incorrect');
         }

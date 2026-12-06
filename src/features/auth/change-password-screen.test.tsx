@@ -71,6 +71,11 @@ describe('ChangePasswordScreen', () => {
     renderWithProviders(<ChangePasswordScreen />);
     await submit('Sheesham-Teak-2026', 'Walnut-Oak-Rosewood-9');
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/system/status'));
+    // Strict credential body (backend c3e6775): the repeated password never leaves the form.
+    expect(callsTo('/api/v1/admin/auth/change-password')[0]!.body).toEqual({
+      currentPassword: 'Sheesham-Teak-2026',
+      newPassword: 'Walnut-Oak-Rosewood-9',
+    });
   });
 
   it('sends a signed-out visitor to sign in', async () => {

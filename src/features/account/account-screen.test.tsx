@@ -53,6 +53,25 @@ describe('AccountScreen', () => {
     );
   });
 
+  it('changes the password with exactly the two passwords the API accepts', async () => {
+    signInAs();
+    renderAccount();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/^current password/i), 'Sheesham-Teak-2026');
+    await user.type(screen.getByLabelText(/^new password/i), 'Walnut-Oak-Rosewood-9');
+    await user.type(screen.getByLabelText(/^repeat new password/i), 'Walnut-Oak-Rosewood-9');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+
+    await vi.waitFor(() =>
+      expect(callsTo('/api/v1/admin/auth/change-password', 'POST')).toHaveLength(1),
+    );
+    // Strict credential body (backend c3e6775): no confirmPassword, no other key.
+    expect(callsTo('/api/v1/admin/auth/change-password', 'POST')[0]!.body).toEqual({
+      currentPassword: 'Sheesham-Teak-2026',
+      newPassword: 'Walnut-Oak-Rosewood-9',
+    });
+  });
+
   it('describes devices without fingerprinting', () => {
     expect(describeDevice({ deviceLabel: 'Front desk PC', userAgent: 'x' })).toBe('Front desk PC');
     expect(

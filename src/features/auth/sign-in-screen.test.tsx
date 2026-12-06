@@ -54,8 +54,10 @@ describe('SignInScreen', () => {
     renderWithProviders(<SignInScreen />);
     await fillAndSubmit('priya@clearwood.test', 'Sheesham-Teak-2026');
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/system/status'));
-    expect(callsTo('/api/v1/admin/auth/login')[0]!.body).toMatchObject({
+    // Credential bodies are strict (backend c3e6775): exactly these keys, nothing else.
+    expect(callsTo('/api/v1/admin/auth/login')[0]!.body).toEqual({
       email: 'priya@clearwood.test',
+      password: 'Sheesham-Teak-2026',
       deviceLabel: expect.stringMatching(/^Admin · /),
     });
   });

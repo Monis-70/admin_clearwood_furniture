@@ -7,6 +7,7 @@
 import { http, HttpResponse, type HttpResponseResolver } from 'msw';
 
 import type { Permission } from '@shared/enums';
+import { adminLoginSchema, changePasswordSchema, refreshSchema } from '@shared/schemas/auth';
 import type { AdminMeDto, AdminUserDto } from '@shared/types/auth';
 
 import { ROLE_PERMISSIONS, type SeededRole } from '../fixtures/roles';
@@ -126,6 +127,33 @@ export function ok<T>(data: T, status = 200, meta: unknown = null) {
   return HttpResponse.json({ success: true, data, meta }, { status });
 }
 
+/**
+ * Credential bodies are strict since backend c3e6775: a key the shared schema does not declare is
+ * a 422 VALIDATION_ERROR, listed the way the validation middleware lists a zod issue. Only that rule
+ * is modelled; each handler keeps its own checks.
+ */
+export function refuseUnknownKeys(schema: { shape: object }, body: unknown) {
+  const keys = body && typeof body === 'object' ? Object.keys(body) : [];
+  const unknown = keys.filter((key) => !Object.hasOwn(schema.shape, key));
+  if (unknown.length === 0) return null;
+  return errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+    {
+      location: 'body',
+      path: '',
+      code: 'unrecognized_keys',
+      message: `Unrecognized key(s) in object: ${unknown.map((key) => `'${key}'`).join(', ')}`,
+    },
+  ]);
+}
+
+async function jsonBody(request: Request): Promise<unknown> {
+  try {
+    return await request.clone().json();
+  } catch {
+    return null;
+  }
+}
+
 function readCookie(name: string): string | null {
   const pair = document.cookie
     .split(';')
@@ -198,14 +226,16 @@ function loginResponse(a: Account) {
 export const handlers = [
   http.post(`${API}/admin/auth/login`, async ({ request }) => {
     await record(request);
-    const body = (await request.json()) as { email?: string; password?: string };
-    const a = backend.accounts.find((x) => x.email === body.email?.trim().toLowerCase());
+    const body = (await jsonBody(request)) as { email?: string; password?: string } | null;
+    const refused = refuseUnknownKeys(adminLoginSchema, body);
+    if (refused) return refused;
+    const a = backend.accounts.find((x) => x.email === body?.email?.trim().toLowerCase());
     if (a?.lockedUntil) {
       return errorBody(401, 'ACCOUNT_LOCKED', 'Too many attempts — this account is locked', {
         lockedUntil: a.lockedUntil,
       });
     }
-    if (!a || a.password !== body.password || a.status !== 'ACTIVE') {
+    if (!a || a.password !== body?.password || a.status !== 'ACTIVE') {
       return errorBody(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
     }
     backend.session = { accountId: a.id, accessValid: true, refreshToken: 'rt-1', used: new Set() };
@@ -215,6 +245,8 @@ export const handlers = [
 
   http.post(`${API}/admin/auth/refresh`, async ({ request }) => {
     await record(request);
+    const refused = refuseUnknownKeys(refreshSchema, await jsonBody(request));
+    if (refused) return refused;
     const session = backend.session;
     if (!session) return errorBody(401, 'NOT_AUTHENTICATED', 'No refresh token supplied');
     const presented = session.refreshToken;
@@ -259,6 +291,8 @@ export const handlers = [
           currentPassword: string;
           newPassword: string;
         };
+        const refused = refuseUnknownKeys(changePasswordSchema, body);
+        if (refused) return refused;
         if (body.currentPassword !== a.password) {
           return errorBody(401, 'INVALID_CREDENTIALS', 'Your current password is incorrect');
         }

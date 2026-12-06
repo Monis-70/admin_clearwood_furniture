@@ -186,3 +186,4 @@ stack belonged to the storefront's 12B session, so no real-backend suite ran.
 | Item | What changed |
 | --- | --- |
 | ADM-01 | Contracts pinned to backend `main` `a143814` (Phases 0–2; still interim): 446 routes (323 admin); the four new admin routes classified, wired by ADM-25 and ADM-38 |
+| `c3e6775` | Admin credential bodies carry only their schema's keys (tests assert the exact bodies); both fakes refuse unknown keys with 422 like the API |
