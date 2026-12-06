@@ -57,6 +57,19 @@ function Frame({
   );
 }
 
+/**
+ * Interim guard (ADM-08): until backend A-030 is on main, the status route can end an order without
+ * releasing its stock or moving money. These closing statuses (exactly the ones A-030 makes the
+ * server refuse) are not offered; cancelling stays on POST /admin/orders/{id}/cancel.
+ */
+const SET_BY_THEIR_OWN_ACTION: ReadonlySet<string> = new Set([
+  'CANCELLED',
+  'EXPIRED',
+  'PAYMENT_FAILED',
+  'REFUNDED',
+  'PARTIALLY_REFUNDED',
+]);
+
 /** Move an order to another status; the server's state machine decides what is allowed. */
 export function OrderStatusDialog({
   order,
@@ -128,7 +141,12 @@ export function OrderStatusDialog({
           >
             <option value="">Choose…</option>
             {Object.entries(ORDER_STATUS)
-              .filter(([value]) => value !== order.status && value !== 'DRAFT')
+              .filter(
+                ([value]) =>
+                  value !== order.status &&
+                  value !== 'DRAFT' &&
+                  !SET_BY_THEIR_OWN_ACTION.has(value),
+              )
               .map(([value, def]) => (
                 <option key={value} value={value}>
                   {def.label}: {def.description}
@@ -136,8 +154,9 @@ export function OrderStatusDialog({
               ))}
           </NativeSelect>
           <p className="text-xs text-muted-foreground">
-            Cancelling has its own button (it returns stock and records the reason). Confirming an
-            unpaid order is refused unless it is cash on delivery.
+            Only fulfilment steps are offered here. To cancel, use Cancel order. Refunded, expired
+            and payment-failed are set by their own actions. Confirming an unpaid order is refused
+            unless it is cash on delivery.
           </p>
         </div>
         <div className="flex flex-col gap-1.5">

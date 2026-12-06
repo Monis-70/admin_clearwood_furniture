@@ -251,6 +251,40 @@ describe('Orders', () => {
     });
   });
 
+  it('offers fulfilment steps only: closing an order or its money has its own actions', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+
+    await user.click(await screen.findByRole('button', { name: 'Change status' }));
+    const dialog = await screen.findByRole('dialog');
+    const offered = within(within(dialog).getByLabelText('New status'))
+      .getAllByRole('option')
+      .map((option) => option.getAttribute('value'));
+    expect(offered).toEqual(
+      expect.arrayContaining(['PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED']),
+    );
+    for (const closing of [
+      'CANCELLED',
+      'EXPIRED',
+      'PAYMENT_FAILED',
+      'REFUNDED',
+      'PARTIALLY_REFUNDED',
+    ]) {
+      expect(offered).not.toContain(closing);
+    }
+    expect(
+      within(dialog).getByText(
+        /Only fulfilment steps are offered here\. To cancel, use Cancel order\. Refunded, expired and payment-failed are set by their own actions\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('offers Cancel only when the server says the order can be cancelled, and says why not', async () => {
     const blocked = (reason: string) => ({
       ...detail,

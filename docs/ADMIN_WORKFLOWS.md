@@ -476,8 +476,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 
 - Permanent banner: *"Online payments, refunds, returns and courier booking are not active. Orders
   here are cash-on-delivery or manual."*
-- Orders list and detail; **Change status** (backend enforces allowed transitions; refusals show the
-  allowed next states from `details.allowed`); **Cancel** (reason, note; typed confirmation),
+- Orders list and detail; **Change status** (fulfilment steps only since the interim guard ADM-08:
+  Cancelled, Expired, Payment failed, Refunded and Partly refunded are set by their own actions; the
+  backend enforces allowed transitions; refusals show the allowed next states from
+  `details.allowed`); **Cancel** (reason, note; typed confirmation),
   enabled only while the server's `order.cancellable` is true, otherwise disabled with the reason
   in words (`cancelBlockedReason`, backend 3fab82c); cancelling returns the order's units to stock,
   shown on the order as "Returned to stock (order cancelled)".
