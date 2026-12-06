@@ -23,7 +23,7 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type AnnouncementRow } from './api';
 import { showingNow } from './display-order';
-import { RowActions } from './kit';
+import { RowActions } from './row-actions';
 import { DEVICE_LABELS, windowLabel } from './model';
 
 const AnnouncementDialog = dynamic(

@@ -168,3 +168,4 @@ real-backend suites (`e2e:real`, `e2e:ratelimit`) were not run in this pass.
 | ADM-17 | Money check in plain words: every check named, rupees or counts as appropriate, "What to do" on failures; unknown names fall back to the raw name |
 | ADM-18 | Cash to collect per parcel on the Shipping tab and the shipment sheet, from a fresh read only; shipments are re-read after create, cancel and tracking number |
 | ADM-10 | `GET /admin/payments/attention` taken off hold (lead decision): read-only **Needs attention** screen and dashboard tile. Routes: 284 admin routes wired; on hold 34 (payments 15, refunds 5, returns 7, courier 3, e-mail 4); internal 1 |
+| ADM-54 | `/content/pages` 275.3 KB (was 279.6 KB, 4.7 KB headroom); `/content/pages/edit` 266.8 KB; shared JS 198.0 KB. Largest pages now `/catalog/products` 278.1 KB and `/catalog/categories` 278.0 KB |

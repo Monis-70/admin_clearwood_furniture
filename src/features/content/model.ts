@@ -1,7 +1,8 @@
-import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
 
-import type { CmsPageRow, HelpCategoryNode, PublishBlocker } from './api';
+import type { HelpCategoryNode, PublishBlocker } from './api';
+
+export { PAGE_STATUS, PAGE_TYPE_LABELS } from './page-labels';
 
 /** Every help category with its nesting level, parents first. */
 export function flattenHelp(
@@ -12,22 +13,6 @@ export function flattenHelp(
     .sort((a, b) => a.position - b.position)
     .flatMap((n) => [{ ...n, level }, ...flattenHelp(n.children ?? [], level + 1)]);
 }
-
-export const PAGE_STATUS: StatusRegistry<CmsPageRow['status']> = {
-  DRAFT: { label: 'Draft', tone: 'neutral', description: 'Not visible on the storefront.' },
-  SCHEDULED: { label: 'Scheduled', tone: 'info', description: 'Publishes at its scheduled time.' },
-  PUBLISHED: { label: 'Published', tone: 'success', description: 'Live on the storefront.' },
-  ARCHIVED: { label: 'Archived', tone: 'warning', description: 'Taken down; kept for reference.' },
-};
-
-export const PAGE_TYPE_LABELS: Record<string, string> = {
-  STANDARD: 'Standard',
-  LANDING: 'Landing page',
-  POLICY: 'Policy',
-  HOME: 'Homepage',
-  CATEGORY_LANDING: 'Category landing',
-  HELP: 'Help',
-};
 
 export const PLACEMENT_LABELS: Record<string, string> = {
   HOME_HERO: 'Homepage hero',

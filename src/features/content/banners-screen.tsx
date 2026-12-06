@@ -22,7 +22,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type BannerListQuery, type BannerRow } from './api';
-import { RowActions } from './kit';
+import { RowActions } from './row-actions';
 import { DEVICE_LABELS, PLACEMENT_LABELS, options, windowLabel } from './model';
 
 const OrderDialog = dynamic(() => import('./banner-panels').then((m) => m.OrderDialog), {

@@ -22,7 +22,8 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { contentApi, contentKeys, type FaqCategoryRow, type FaqRow } from './api';
-import { ReorderList, RowActions } from './kit';
+import { ReorderList } from './kit';
+import { RowActions } from './row-actions';
 import { FAQ_VISIBILITY_LABELS, reorderBody } from './model';
 
 const FaqDialog = dynamic(() => import('./dialogs/faq-dialogs').then((m) => m.FaqDialog), {

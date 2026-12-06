@@ -48,7 +48,8 @@ import {
   type PublishBlocker,
 } from './api';
 import { dateTimeLocal, fromDateTimeLocal } from './dialogs/datetime';
-import { ReorderList, RowActions } from './kit';
+import { ReorderList } from './kit';
+import { RowActions } from './row-actions';
 import {
   DEVICE_LABELS,
   PAGE_STATUS,

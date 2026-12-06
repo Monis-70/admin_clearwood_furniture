@@ -25,9 +25,8 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type CmsPage, type CmsPageRow, type PageListQuery } from './api';
-import { RowActions } from './kit';
-import { PAGE_STATUS, PAGE_TYPE_LABELS, options } from './model';
-import { SitemapCard } from './sitemap-card';
+import { PAGE_STATUS, PAGE_TYPE_LABELS } from './page-labels';
+import { RowActions } from './row-actions';
 
 const NewPageDialog = dynamic(() => import('./dialogs/page-dialogs').then((m) => m.NewPageDialog), {
   ssr: false,
@@ -36,6 +35,9 @@ const DuplicatePageDialog = dynamic(
   () => import('./dialogs/page-dialogs').then((m) => m.DuplicatePageDialog),
   { ssr: false },
 );
+const SitemapCard = dynamic(() => import('./sitemap-card').then((m) => m.SitemapCard), {
+  ssr: false,
+});
 
 const e = contentRoutes;
 export const editorHref = (id: string) => `/content/pages/edit?id=${encodeURIComponent(id)}`;
@@ -200,7 +202,10 @@ function PagesList() {
             <FilterSelect
               label="Type"
               value={params.filters.type}
-              options={options(PAGE_TYPE_LABELS)}
+              options={Object.entries(PAGE_TYPE_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              }))}
               onChange={(v) => params.setFilter('type', v)}
             />
           </div>

@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
 
-import { ReorderList, RowActions } from './kit';
+import { ReorderList } from './kit';
+import { RowActions } from './row-actions';
 
 export interface RecordDialogProps<T> {
   row: T | null;

@@ -25,7 +25,8 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type MenuItemRow } from './api';
-import { ReorderList, RowActions } from './kit';
+import { ReorderList } from './kit';
+import { RowActions } from './row-actions';
 import { ITEM_TYPE_LABELS, reorderBody } from './model';
 
 const MenuItemDialog = dynamic(

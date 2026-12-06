@@ -24,7 +24,8 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { contentApi, contentKeys, type HelpArticleRow, type HelpCategoryNode } from './api';
-import { ReorderList, RowActions } from './kit';
+import { ReorderList } from './kit';
+import { RowActions } from './row-actions';
 import { CONTENT_STATUS_LABELS, flattenHelp, reorderBody } from './model';
 
 const HelpCategoryDialog = dynamic(
