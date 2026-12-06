@@ -398,7 +398,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/navigation/items/{id}` | Delete a menu item | `cms.navigation.update` | yes | /content/navigation?menu= → Delete item | SA AD CO | Irreversible | D | **P7** ✓ |  |
 | POST | `/navigation/{key}/reorder` | Reorder a menu | `cms.navigation.update` | yes | /content/navigation?menu= → Drag to reorder | SA AD CO | — | R | **P7** ✓ |  |
 | GET | `/content/settings` | Site contact, social, SEO and CMS settings | `system.setting.read` | — | /content/site-settings → Settings form | SA AD | — | G | **P7** ✓ |  |
-| PUT | `/content/settings` | Write whitelisted content settings (20 keys) | `system.setting.update` | yes | /content/site-settings → Save settings | SA AD | — | u | **P7** ✓ |  |
+| PUT | `/content/settings` | Write whitelisted content settings (20 keys, plus 2 optional public ones: null removes them) | `system.setting.update` | yes | /content/site-settings → Save settings | SA AD | — | u | **P7** ✓ |  |
 
 ### Enquiries (4)
 

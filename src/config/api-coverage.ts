@@ -2537,7 +2537,7 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     ],
     [
       'PUT /content/settings',
-      'Write whitelisted content settings (20 keys)',
+      'Write whitelisted content settings (20 keys, plus 2 optional public ones: null removes them)',
       '/content/site-settings',
       'Save settings',
       'u',

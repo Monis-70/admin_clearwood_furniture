@@ -3,6 +3,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import { leadFormKeySchema } from '@shared/schemas/catalogAdmin';
+import {
+  TYPICAL_ETA_DAYS_SETTING,
+  typicalEtaDaysSchema,
+  type TypicalEtaDays,
+} from '@shared/schemas/cms';
+
 import { PageHeader } from '@/components/patterns/page-header';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Alert } from '@/components/ui/alert';
@@ -16,6 +23,7 @@ import {
   FieldGrid,
   FormProblem,
   FormSection,
+  NumberField,
   TextAreaField,
   TextField,
 } from '../catalog/form-kit';
@@ -27,8 +35,20 @@ import { UspLinesCard } from './usp-lines-card';
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
 
+/** An optional setting with a shared rule: empty removes it, anything else is checked in the rule's words. */
+const optionalSetting = (rule: z.ZodTypeAny) =>
+  z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      if (value === '') return;
+      const parsed = rule.safeParse(value);
+      if (!parsed.success)
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: parsed.error.issues[0]!.message });
+    });
+
 /** The keys the API lets the content screen write (content.service WRITABLE_SETTINGS). */
-const schema = z.object({
+const settingsShape = {
   site__contact_phone: text(40),
   site__whatsapp_number: text(20),
   site__support_email: text(160),
@@ -48,31 +68,97 @@ const schema = z.object({
   seo__robots_extra: text(2_000),
   seo__google_site_verification: text(200),
   cms__whitelisted_iframe_hosts: text(1_000),
-});
-type Values = z.infer<typeof schema>;
-type Key = keyof Values;
-const KEYS = Object.keys(schema.shape) as Key[];
+  /** BC-35 (OPTIONAL_SETTINGS): `null` removes it. */
+  checkout__assisted_enquiry_form: optionalSetting(leadFormKeySchema),
+};
+type Key = keyof typeof settingsShape;
+const KEYS = Object.keys(settingsShape) as Key[];
 const BOOLEAN_KEYS = new Set<Key>(['site__announcement_enabled', 'site__newsletter_enabled']);
+const NULL_WHEN_EMPTY = new Set<Key>(['checkout__assisted_enquiry_form']);
+
+const WHOLE_DAYS = /^\d+$/;
+type EtaField = 'etaMin' | 'etaMax';
+
+/**
+ * BC-38: "Typical delivery time" is one setting, `{ min, max }`. Both fields empty removes it;
+ * otherwise the shared rule decides, and its own message is shown on the field it names.
+ */
+function readEta(
+  from: string,
+  to: string,
+): { value: TypicalEtaDays | null; issues: { field: EtaField; message: string }[] } {
+  const min = from.trim();
+  const max = to.trim();
+  if (min === '' && max === '') return { value: null, issues: [] };
+  const typed = [
+    ...(min !== '' && !WHOLE_DAYS.test(min) ? [{ field: 'etaMin' as const }] : []),
+    ...(max !== '' && !WHOLE_DAYS.test(max) ? [{ field: 'etaMax' as const }] : []),
+  ];
+  if (typed.length > 0)
+    return {
+      value: null,
+      issues: typed.map(({ field }) => ({ field, message: 'Enter whole days' })),
+    };
+  const parsed = typicalEtaDaysSchema.safeParse({
+    ...(min !== '' ? { min: Number(min) } : {}),
+    ...(max !== '' ? { max: Number(max) } : {}),
+  });
+  if (parsed.success) return { value: parsed.data, issues: [] };
+  return {
+    value: null,
+    issues: parsed.error.issues.map((issue) => ({
+      field: issue.path[0] === 'max' ? 'etaMax' : 'etaMin',
+      message: issue.message,
+    })),
+  };
+}
+
+const schema = z
+  .object({ ...settingsShape, etaMin: z.string(), etaMax: z.string() })
+  .superRefine((values, ctx) => {
+    for (const { field, message } of readEta(values.etaMin, values.etaMax).issues) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message });
+    }
+  });
+type Values = z.infer<typeof schema>;
+
 /** Form field names use "__" because react-hook-form reads dots as nesting. */
 const apiKey = (field: Key) => field.replace(/__/g, '.');
+/** A 422 names the API key; these put its message on the field that edits it. */
+const ALIASES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(KEYS.map((key) => [apiKey(key), key])),
+  [TYPICAL_ETA_DAYS_SETTING]: 'etaMin',
+  [`${TYPICAL_ETA_DAYS_SETTING}.min`]: 'etaMin',
+  [`${TYPICAL_ETA_DAYS_SETTING}.max`]: 'etaMax',
+};
 /** The stored list; a missing or scalar value starts an empty one. */
 const uspLines = (value: SiteSettings[string] | undefined): string[] =>
   Array.isArray(value) ? value.filter((line) => typeof line === 'string') : [];
+/** The stored estimate, or null when it is not set. */
+const storedEta = (settings: SiteSettings): TypicalEtaDays | null => {
+  const parsed = typicalEtaDaysSchema.safeParse(settings[TYPICAL_ETA_DAYS_SETTING]);
+  return parsed.success ? parsed.data : null;
+};
 
 function toForm(settings: SiteSettings): Values {
-  return Object.fromEntries(
-    KEYS.map((key) => {
-      const v = settings[apiKey(key)];
-      return [
-        key,
-        BOOLEAN_KEYS.has(key)
-          ? v === true || v === 'true'
-          : v === null || v === undefined
-            ? ''
-            : String(v),
-      ];
-    }),
-  ) as Values;
+  const eta = storedEta(settings);
+  return {
+    ...(Object.fromEntries(
+      KEYS.map((key) => {
+        const v = settings[apiKey(key)];
+        return [
+          key,
+          BOOLEAN_KEYS.has(key)
+            ? v === true || v === 'true'
+            : v === null || v === undefined || typeof v === 'object'
+              ? ''
+              : String(v),
+        ];
+      }),
+    ) as Omit<Values, EtaField>),
+    etaMin: eta ? String(eta.min) : '',
+    etaMax: eta ? String(eta.max) : '',
+  };
 }
 
 /** Loaded by the site settings screen after the page, so the form stack is not in its first load. */
@@ -102,6 +188,7 @@ export function SiteSettingsForm() {
             key={JSON.stringify(toForm(settings.data))}
             schema={schema}
             defaultValues={toForm(settings.data)}
+            aliases={ALIASES}
             successMessage="Settings saved"
             readOnly={
               canEdit ? undefined : (
@@ -112,12 +199,16 @@ export function SiteSettingsForm() {
             }
             onSubmit={async (values) => {
               const before = toForm(settings.data);
-              const changed = Object.fromEntries(
+              const changed: SiteSettings = Object.fromEntries(
                 KEYS.filter((key) => values[key] !== before[key]).map((key) => [
                   apiKey(key),
-                  values[key],
+                  NULL_WHEN_EMPTY.has(key) && values[key] === '' ? null : values[key],
                 ]),
-              ) as SiteSettings;
+              );
+              const eta = readEta(values.etaMin, values.etaMax).value;
+              if (JSON.stringify(eta) !== JSON.stringify(storedEta(settings.data))) {
+                changed[TYPICAL_ETA_DAYS_SETTING] = eta;
+              }
               if (Object.keys(changed).length === 0) throw new FormProblem(['Nothing changed.']);
               const saved = await contentApi.updateSettings(changed);
               queryClient.setQueryData(contentKeys.settings(), saved);
@@ -158,6 +249,23 @@ export function SiteSettingsForm() {
                   label="Show newsletter sign-up"
                 />
               </FieldGrid>
+            </FormSection>
+            <FormSection title="Checkout and delivery">
+              <TextField<Values>
+                name="checkout__assisted_enquiry_form"
+                label="Assisted-order enquiry form"
+                description="The lead form key the checkout's assisted-order panel offers, for example bulk-order. Leave it empty to remove the setting."
+              />
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">Typical delivery time</legend>
+                <p className="text-sm text-muted-foreground">
+                  Shown until a pincode gives the exact estimate. Leave both empty to remove it.
+                </p>
+                <FieldGrid>
+                  <NumberField<Values> name="etaMin" label="From (days)" />
+                  <NumberField<Values> name="etaMax" label="To (days)" />
+                </FieldGrid>
+              </fieldset>
             </FormSection>
             <FormSection title="Search engines">
               <TextField<Values>

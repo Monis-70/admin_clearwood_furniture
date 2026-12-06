@@ -160,7 +160,8 @@ live progress, recompute popularity), and per-product "What search sees".
 Pages with a block builder generated from `GET /admin/cms/block-types` (22 block types), publish gate,
 scheduling, revisions; banners by placement with impressions/clicks; announcement bars; five
 navigation menus; FAQs and categories; help centre (Markdown); testimonials; store locations; site &
-SEO settings (20 whitelisted keys) and sitemap rebuild. Page statuses: **Draft / Scheduled /
+SEO settings (20 whitelisted keys, plus the assisted-order enquiry form and the typical delivery time,
+which emptying removes) and sitemap rebuild. Page statuses: **Draft / Scheduled /
 Published / Archived**.
 
 ### Customers › Enquiries

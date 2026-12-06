@@ -660,6 +660,127 @@ describe('SiteSettingsScreen', () => {
     });
   });
 
+  /** The API as it stores the optional settings: `null` removes the key (backend 2fb2c74). */
+  function serveOptional(initial: Record<string, unknown>) {
+    let stored: Record<string, unknown> = { 'site.contact_phone': '+91 11111 11111', ...initial };
+    server.use(
+      http.get(
+        `${API}/admin/content/settings`,
+        guarded(() => ok(stored)),
+      ),
+      http.put(
+        `${API}/admin/content/settings`,
+        guarded(
+          async (_a, request) => {
+            const body = (await request.clone().json()) as Record<string, unknown>;
+            stored = Object.fromEntries(
+              Object.entries({ ...stored, ...body }).filter(([, value]) => value !== null),
+            );
+            return ok(stored);
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+  }
+
+  it('sets the assisted-order form and the typical delivery time, and empty removes them', async () => {
+    serveOptional({ 'shipping.typical_eta_days': { min: 3, max: 6 } });
+    const user = userEvent.setup();
+    const { container } = render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+
+    const form = await screen.findByLabelText('Assisted-order enquiry form');
+    expect(form).toHaveValue('');
+    expect(screen.getByLabelText('From (days)')).toHaveValue('3');
+    expect(screen.getByLabelText('To (days)')).toHaveValue('6');
+    expect(screen.getByRole('group', { name: 'Typical delivery time' })).toBeInTheDocument();
+    await user.type(form, 'bulk-order');
+    await user.clear(screen.getByLabelText('To (days)'));
+    await user.type(screen.getByLabelText('To (days)'), '8');
+    await expectNoA11yViolations(container);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(callsTo(`${V1}/content/settings`, 'PUT')).toHaveLength(1));
+    expect(callsTo(`${V1}/content/settings`, 'PUT')[0]!.body).toEqual({
+      'checkout.assisted_enquiry_form': 'bulk-order',
+      'shipping.typical_eta_days': { min: 3, max: 8 },
+    });
+
+    await waitFor(() => expect(screen.getByLabelText('To (days)')).toHaveValue('8'));
+    await user.clear(screen.getByLabelText('Assisted-order enquiry form'));
+    await user.clear(screen.getByLabelText('From (days)'));
+    await user.clear(screen.getByLabelText('To (days)'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(callsTo(`${V1}/content/settings`, 'PUT')).toHaveLength(2));
+    expect(callsTo(`${V1}/content/settings`, 'PUT')[1]!.body).toEqual({
+      'checkout.assisted_enquiry_form': null,
+      'shipping.typical_eta_days': null,
+    });
+  });
+
+  it.each([
+    ['Bulk Order', '', '', 'Assisted-order enquiry form', 'Use lowercase words joined by dashes'],
+    ['', '7', '3', 'To (days)', 'max must be at least min'],
+    ['', '3', '', 'To (days)', 'Required'],
+    ['', '0', '4', 'From (days)', 'Number must be greater than or equal to 1'],
+  ])(
+    'refuses %j / %j–%j in the shared schema’s words, before calling the API',
+    async (formKey, from, to, field, message) => {
+      serveOptional({});
+      const user = userEvent.setup();
+      render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+
+      const key = await screen.findByLabelText('Assisted-order enquiry form');
+      if (formKey) await user.type(key, formKey);
+      if (from) await user.type(screen.getByLabelText('From (days)'), from);
+      if (to) await user.type(screen.getByLabelText('To (days)'), to);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      await waitFor(() =>
+        expect(screen.getByLabelText(field)).toHaveAccessibleDescription(
+          expect.stringContaining(message),
+        ),
+      );
+      expect(callsTo(`${V1}/content/settings`, 'PUT')).toHaveLength(0);
+    },
+  );
+
+  it('shows an API refusal on the field that edits the key it names', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/content/settings`,
+        guarded(() => ok({ 'site.contact_phone': '+91 11111 11111' })),
+      ),
+      http.put(
+        `${API}/admin/content/settings`,
+        guarded(
+          () =>
+            errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+              {
+                location: 'body',
+                path: 'shipping.typical_eta_days.max',
+                code: 'custom',
+                message: 'max must be at least min',
+              },
+            ]),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
+    await user.type(await screen.findByLabelText('From (days)'), '2');
+    await user.type(screen.getByLabelText('To (days)'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('To (days)')).toHaveAccessibleDescription(
+        expect.stringContaining('Max must be at least min'),
+      ),
+    );
+  });
+
   function serveLines(lines: string[], refuse = false) {
     server.use(
       http.get(

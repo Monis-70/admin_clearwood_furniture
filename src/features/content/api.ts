@@ -1,4 +1,5 @@
 import type { BlockCategory, BlockType } from '@shared/enums';
+import type { TypicalEtaDays } from '@shared/schemas/cms';
 
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { contentRoutes } from '@/lib/api/routes/content';
@@ -270,7 +271,10 @@ export interface MenuItemRow {
   openInNewTab: boolean;
 }
 
-export type SiteSettings = Record<string, string | number | boolean | null | string[]>;
+export type SiteSettings = Record<
+  string,
+  string | number | boolean | null | string[] | TypicalEtaDays
+>;
 
 export interface PageListQuery {
   page: number;

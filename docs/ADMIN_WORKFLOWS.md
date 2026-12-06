@@ -448,8 +448,11 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 - **H10 Site & SEO settings** (`system.setting.*`) — the 20 whitelisted keys (contact phone,
   WhatsApp number, support email, address, GSTIN display, five social links, business hours,
   announcement/newsletter toggles, USP lines, title template, default description, default OG image,
-  robots extra, Google site verification, allowed iframe hosts). **Rebuild sitemap** on the Pages
-  toolbar and here.
+  robots extra, Google site verification, allowed iframe hosts) and the two optional public settings
+  (backend 2fb2c74): **Assisted-order enquiry form** (`checkout.assisted_enquiry_form`, a lead form
+  key) and **Typical delivery time**, "From (days)" and "To (days)" (`shipping.typical_eta_days`,
+  `{ min, max }`). Emptying one sends `null`, which removes it; a refusal shows the shared schema's
+  message on its field. **Rebuild sitemap** on the Pages toolbar and here.
 
 ---
 

@@ -146,7 +146,7 @@ handler). The admin shows no export buttons for them. `order.customer.block` gua
 | Admin users | the last active SUPER_ADMIN cannot be disabled, suspended, deleted or demoted (`403 LAST_SUPER_ADMIN`); nobody can delete themselves | destructive options disabled with the reason |
 | Roles | system roles cannot be deactivated or deleted; a role carrying permissions you do not hold cannot be changed (`ROLE_NOT_MANAGEABLE`); you cannot grant what you do not hold (`ROLE_NOT_GRANTABLE`) | editor disables those actions with the reason (P1) |
 | All admin routes except self-service | `403 PASSWORD_CHANGE_REQUIRED` while `mustChangePassword` | forced redirect to `/change-password` |
-| Content settings | only 20 whitelisted keys are writable (`content.service.ts WRITABLE_SETTINGS`) | the form renders exactly those keys |
+| Content settings | only 20 whitelisted keys are writable (`content.service.ts WRITABLE_SETTINGS`), plus the two optional public settings (`OPTIONAL_SETTINGS`: assisted-order form, typical delivery time), which `null` removes | the form renders exactly those keys |
 
 ## 5. Screen visibility (seeded roles)
 
