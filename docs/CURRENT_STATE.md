@@ -197,3 +197,32 @@ stack belonged to the storefront's 12B session, so no real-backend suite ran.
 | ADM-38 | **Customers** (`/customers`, `/customers/view?id=`): search, status filter and the handoff's columns and status words; a closed account reads "Closed account" with no contact; the page links "Orders" (orders list filtered by `customerId`) and opens the live cart on demand; Block… / Unblock… with a required reason and the version the dialog opened with (a re-read while it is open cannot flip the action), re-read after each change, both 409s in the handoff's words. F9 closed. Asks: per-customer addresses, groups, wishlist, status history. Storefront proof (sign-in refused, then allowed): final pass |
 | ADM-55 | Site & SEO settings: **Assisted-order enquiry form** and **Typical delivery time** ("From (days)", "To (days)"); emptying sends `null` (removes the setting); the shared schemas check both first and their messages are shown as written; server refusals now land on the field they name. Storefront proof: final pass |
 | ADM-56 | `local-stack/compose.yaml`: Redis `--maxmemory-policy noeviction`, as production (A-176). Committed, **not applied**: it takes effect at the next `stack.ps1 up` that recreates Redis (which empties the local cache), when no other session uses the stack |
+
+Gates of Pass 2 (6 Dec 2026, code at `76d2b9a`): `npm run verify` green (contracts against
+`a143814`: 29 shared files, 446 routes, 323 admin, all classified, 288 wired and none left at `P10`; coverage;
+both generated docs; typecheck; lint; format; **465 unit and component tests in 69 files**; build;
+bundle budgets); `npx playwright test` (fake API) **23 passed** (19 desktop, 4 phone; axe with colour
+contrast on every new screen), run with one worker because other sessions held the CPU at 100%: in
+parallel runs the cold-start dashboard axe test (unchanged by this pass) ran out of its 30 s during
+browser teardown, and passes alone in 16–18 s; `contracts:check -- --against-backend` green (matches
+the backend working tree at `a143814`). Not run (shared local stack): `npm run e2e:real`,
+`npm run e2e:ratelimit`. Every new test was checked to fail without its change.
+
+Bundle sizes (first-load JS, gzip; budget 280 KB): `/customers` 272.5 KB, `/customers/view` 257.7 KB,
+`/catalog/collections/edit` 262.6 KB, `/content/site-settings` 250.9 KB, `/orders` 277.8 KB (it gained
+the one-customer notice; 2.2 KB headroom), `/orders/view` 265.2 KB, `/orders/attention` 259.0 KB,
+`/content/pages` 275.3 KB, `/content/pages/edit` 266.2 KB; largest `/catalog/products` 278.2 KB;
+shared by every page 198.0 KB.
+
+Asks for the lead (backend register): a customer's addresses, group membership, wishlist and status
+history have no per-customer read (AG-1 follow-up); the membership `PUT` of a manual collection has no
+version (C4); the attention queue has no shared DTO and its order link goes by number; the ledger
+money-check row has no unit; "Run reconciliation" (handoff `5b2b8de`) waits for backend Phase 3.
+
+The final pass still has to: re-pin after backend Phase 8; run `e2e:real` (with the ADM-02
+specifications test) and `e2e:ratelimit`; prove against the real stack that a cancelled one-unit order
+is on sale again (ADM-07), that a blocked customer cannot sign in to the storefront and can again
+once unblocked (ADM-38), that a manual collection's new order shows on the storefront (ADM-25) and
+that the public settings carry the assisted-order form and the typical delivery time (ADM-55); apply
+ADM-56 at its first `stack.ps1 up`; word A-030's error code and re-check the ADM-08 guard; and settle
+every BLOCKED and DECISION item of the catalogue.
