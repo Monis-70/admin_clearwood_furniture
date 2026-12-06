@@ -5,6 +5,7 @@ import {
   request as playwrightRequest,
   test,
   type APIRequestContext,
+  type APIResponse,
   type Page,
 } from '@playwright/test';
 
@@ -230,4 +231,141 @@ test('ADM-07: cancelling a one-unit order in the admin puts the unit back on sal
     type: 'proof',
     description: `ADM-07 ${order.orderNumber}: public read sold out ${soldSeconds} s after the order, back in stock ${backSeconds} s after the cancel; ${storefront}`,
   });
+});
+
+test('ADM-38: a customer blocked in the admin cannot sign in to the storefront; unblocked, they can', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  const customer = {
+    name: `E2E Block ${RUN}`,
+    email: `e2e-block-${RUN}@example.test`,
+    password: `Sheesham-Teak-${RUN}-41`,
+  };
+  // Every sign-in on a fresh context, so no earlier cookie decides the answer.
+  const opened: APIRequestContext[] = [];
+  const shopper = async () => {
+    const client = await playwrightRequest.newContext({ baseURL: testInfo.project.use.baseURL });
+    opened.push(client);
+    return client;
+  };
+  const errorCode = async (response: APIResponse) =>
+    ((await response.json().catch(() => ({}))) as { error?: { code?: string } }).error?.code;
+  const signIn = async () => {
+    const client = await shopper();
+    const response = await client.post('/api/v1/auth/login', {
+      data: { identifier: customer.email, password: customer.password },
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      data?: { tokens?: { accessToken?: string } };
+      error?: { code?: string };
+    };
+    return {
+      client,
+      status: response.status(),
+      code: body.error?.code,
+      bearer: { authorization: `Bearer ${body.data?.tokens?.accessToken ?? ''}` },
+    };
+  };
+  const customerCsrf = async (client: APIRequestContext): Promise<Record<string, string>> => {
+    const cookie = (await client.storageState()).cookies.find((c) => c.name === 'cw_cus_csrf');
+    return cookie ? { 'x-csrf-token': decodeURIComponent(cookie.value) } : {};
+  };
+
+  try {
+    const registered = await (
+      await shopper()
+    ).post('/api/v1/auth/register', {
+      data: { name: customer.name, email: customer.email, password: customer.password },
+    });
+    expect(registered.status(), `register: ${await registered.text()}`).toBeLessThan(300);
+    const before = await signIn();
+    expect(before.status, 'a new customer signs in').toBe(200);
+
+    await signInAsSuperAdmin(page);
+    await page.goto('/customers');
+    await page
+      .getByRole('searchbox', { name: 'Search by name, email or phone' })
+      .fill(customer.email);
+    await page
+      .getByRole('table', { name: 'Customers' })
+      .getByRole('link', { name: customer.name })
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: customer.name })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Block…' }).click();
+    const block = page.getByRole('dialog', { name: `Block ${customer.name}?` });
+    await block.getByLabel('Reason').fill(`E2E proof ${RUN}`);
+    await expectAccessible(page);
+    await block.getByRole('button', { name: 'Block customer' }).click();
+    await expect(page.getByRole('button', { name: 'Unblock…' })).toBeVisible();
+    const blockedAt = Date.now();
+
+    const refused = await signIn();
+    expect([refused.status, refused.code], 'sign-in once blocked').toEqual([
+      403,
+      'ACCOUNT_DISABLED',
+    ]);
+    const me = await before.client.get('/api/v1/auth/me', { headers: before.bearer });
+    expect([me.status(), await errorCode(me)], 'the session from before the block').toEqual([
+      401,
+      'ACCOUNT_DISABLED',
+    ]);
+    const renewed = await before.client.post('/api/v1/auth/refresh', {
+      headers: await customerCsrf(before.client),
+      data: {},
+    });
+    expect(renewed.status(), 'a session from before the block must not renew').toBe(401);
+    const renewCode = await errorCode(renewed);
+    const refusedSeconds = since(blockedAt);
+
+    let storefront = 'storefront not running';
+    const shop = (await storefrontAnswers(request))
+      ? await page.context().browser()!.newPage()
+      : undefined;
+    const signInOnShop = async () => {
+      await shop!.goto(`${STOREFRONT}/account/login`, { timeout: 60_000 });
+      await shop!.getByLabel('Email or mobile number', { exact: true }).fill(customer.email);
+      await shop!.getByLabel('Password', { exact: true }).fill(customer.password);
+      await shop!.getByRole('button', { name: 'Sign in', exact: true }).click();
+    };
+    if (shop) {
+      await signInOnShop();
+      await expect(
+        shop.getByText('This account can’t be used to sign in.', { exact: false }),
+      ).toBeVisible({ timeout: 60_000 });
+      storefront = 'the storefront sign-in page refused it';
+    }
+
+    await page.getByRole('button', { name: 'Unblock…' }).click();
+    const unblock = page.getByRole('dialog', { name: `Unblock ${customer.name}?` });
+    await unblock.getByLabel('Reason').fill(`E2E proof ${RUN} done`);
+    await unblock.getByRole('button', { name: 'Unblock customer' }).click();
+    await expect(page.getByRole('button', { name: 'Block…' })).toBeVisible();
+    const unblockedAt = Date.now();
+    const after = await signIn();
+    expect(after.status, 'signing in works again once unblocked').toBe(200);
+    const signInSeconds = since(unblockedAt);
+    let storefrontAfter = '';
+    if (shop) {
+      await signInOnShop();
+      await expect(shop).toHaveURL(`${STOREFRONT}/account`, { timeout: 60_000 });
+      storefrontAfter = `; the storefront page signed in ${since(unblockedAt)} s after it`;
+      await shop.context().close();
+    }
+    testInfo.annotations.push({
+      type: 'proof',
+      description: `ADM-38: ${refusedSeconds} s after the block sign-in was 403 ACCOUNT_DISABLED, the old session 401 ACCOUNT_DISABLED and its refresh 401 ${renewCode} (${storefront}); sign-in 200 ${signInSeconds} s after the unblock${storefrontAfter}`,
+    });
+
+    // The customer closes their own account: the admin cannot delete customers.
+    const closed = await after.client.post('/api/v1/auth/me/close', {
+      headers: { ...after.bearer, ...(await customerCsrf(after.client)) },
+      data: { confirm: 'CLOSE MY ACCOUNT', password: customer.password },
+    });
+    expect(closed.status(), `closing the test account: ${await closed.text()}`).toBeLessThan(300);
+  } finally {
+    for (const client of opened) await client.dispose();
+  }
 });
