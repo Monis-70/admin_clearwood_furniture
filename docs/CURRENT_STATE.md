@@ -226,3 +226,105 @@ once unblocked (ADM-38), that a manual collection's new order shows on the store
 that the public settings carry the assisted-order form and the typical delivery time (ADM-55); apply
 ADM-56 at its first `stack.ps1 up`; word A-030's error code and re-check the ADM-08 guard; and settle
 every BLOCKED and DECISION item of the catalogue.
+
+### Pass 3: real stack, alignment proofs and bundle headroom (6–7 Dec 2026)
+
+Supersedes the rows above where they differ. Decisions: ADMIN_ARCHITECTURE §23 "Pass 3". The first
+pass with the shared local stack, run after the storefront's 12B finished. 12B's API on `:7181`
+(backend `a143814`, clean, dev outbox on) was used as found, neither started nor stopped;
+`e2e:ratelimit` started and stopped its own on `:7185`. Contracts stay pinned to `a143814` (interim).
+
+| Item | What changed |
+| --- | --- |
+| ADM-58 | `stack.ps1 backend -DevOutbox -SsrToken` (dev outbox; the storefront's SSR token, never printed); `stack.ps1 status` names the API on `:7181` and `:7185` (checkout, commit, clean or not, dev outbox on/off) and the live Redis policy. `Get-BackendEnv` unchanged (same 172 keys) |
+| ADM-56 | Applied live with `CONFIG SET` (1.75 MB of 128 MB in use): `allkeys-lru` → `noeviction`, no restart. A restart would bring the old policy back until `stack.ps1 up` recreates Redis; `status` shows it |
+| ADM-02 | The specifications test ran on the real stack for the first time and passed (baseline and final run) |
+| ADM-07 | Proven on the real stack: a cancelled one-unit COD order puts the unit back on sale in the public read (0.1 s) and on the storefront's product page (out of stock 3.5 s after the sale, in stock 2 s after the cancel) |
+| ADM-38 | Proven: once blocked, sign-in 403 `ACCOUNT_DISABLED`, the earlier session 401 `ACCOUNT_DISABLED`, its refresh 401 `TOKEN_INVALID`, and the storefront's sign-in page refuses; unblocked, sign-in works again, on the storefront page too |
+| ADM-55 | Proven: the public settings carry the assisted-order form and the typical delivery time at once after saving and drop both when cleared |
+| ADM-25 | Proven: a manual collection's new order (by drag, then by "Move … down") is the public order within 0.1 s and the storefront page's order within 4.2 s |
+| ADM-57 | The dropdown menu (behind a same-API facade) and the tooltip's positioned bubble load on first use: every page that was at or above 270 KB lost about 31 KB; the largest page is 256.2 KB (was 278.2). The fake-API axe audits wait for enter animations first |
+
+Gates of Pass 3 (7 Dec 2026, code at `c2fc405`): `npm run verify` green (contracts against `a143814`:
+29 shared files, 446 routes, 323 admin, all classified, 288 wired; coverage; both generated docs;
+typecheck; lint; format; **472 unit and component tests in 72 files**; build; bundle budgets);
+`npx playwright test` (fake API) **23 passed** (19 desktop, 4 phone; one worker); `npm run e2e:real`
+**82 passed** (70 desktop, 12 phone, in 8.9 min with one worker, the four proofs included; the
+baseline on `4c484db`, before this pass's code: **79 passed** in 8.2 min, nothing to classify);
+`npm run e2e:ratelimit` **1 passed**; `contracts:check -- --against-backend` green (matches the
+backend working tree at `a143814`). The new checks were run against the code before their change:
+ADM-58's fail 9 of 11, ADM-56's 3 of 3, ADM-57's fetch-on-first-use tests fail (its behaviour tests
+pass on both, by design), and the customers axe test failed 3 runs in 5 without `settle`. The proofs
+exercise features built in pass 2.
+
+Bundle sizes (first-load JS per page, gzip; budget 280 KB), before and after this pass; shared by
+every page 198.0 KB before, 206.8 KB after (the lighter shell moved common code into chunks every
+page references, including the sign-in pages, which grew by 0.3 KB):
+
+| Route | Before (KB) | After (KB) |
+| --- | --- | --- |
+| `/catalog/products` | 278.2 | 247.0 |
+| `/pricing/price-rules` | 277.9 | 246.8 |
+| `/orders` | 277.8 | 246.6 |
+| `/catalog/categories` | 277.6 | 246.5 |
+| `/orders/shipments` | 276.9 | 245.7 |
+| `/pricing/price-lists` | 276.9 | 256.2 |
+| `/search` | 276.6 | 245.5 |
+| `/search/insights` | 276.6 | 245.5 |
+| `/search/synonyms` | 276.6 | 245.5 |
+| `/catalog/import-export` | 276.3 | 245.1 |
+| `/catalog/attributes` | 276.1 | 244.9 |
+| `/orders/notifications` | 275.9 | 244.7 |
+| `/catalog/inventory` | 275.7 | 244.5 |
+| `/catalog/collections` | 275.5 | 244.3 |
+| `/content/banners` | 275.3 | 244.2 |
+| `/content/pages` | 275.3 | 244.2 |
+| `/pricing/coupons` | 275.3 | 244.2 |
+| `/pricing/discount-rules` | 275.1 | 244.0 |
+| `/carts` | 274.8 | 243.7 |
+| `/system/users` | 274.5 | 243.4 |
+| `/enquiries` | 274.4 | 243.2 |
+| `/catalog/brands` | 274.1 | 242.9 |
+| `/system/audit-log` | 274.0 | 242.9 |
+| `/pricing/tax` | 273.9 | 242.7 |
+| `/customers` | 272.5 | 241.3 |
+| `/content/pages/edit` | 266.2 | 246.5 |
+| `/orders/view` | 265.2 | 234.0 |
+| `/system/roles` | 264.9 | 237.0 |
+| `/` | 264.5 | 233.3 |
+| `/media` | 264.3 | 233.1 |
+| `/pricing/simulator` | 263.9 | 232.7 |
+| `/catalog/products/edit` | 263.5 | 232.4 |
+| `/pricing/delivery` | 261.5 | 240.9 |
+| `/content/navigation` | 261.3 | 230.1 |
+| `/content/help-centre` | 260.9 | 229.8 |
+| `/content/faqs` | 260.7 | 229.6 |
+| `/content/testimonials` | 260.7 | 229.6 |
+| `/content/stores` | 260.7 | 229.6 |
+| `/content/announcements` | 259.0 | 227.8 |
+| `/orders/attention` | 259.0 | 227.8 |
+| `/customers/view` | 257.7 | 226.6 |
+| `/system/status` | 257.0 | 225.8 |
+| `/account` | 256.2 | 225.0 |
+| `/orders/reports` | 255.8 | 224.6 |
+| `/catalog/merchandising` | 255.7 | 224.5 |
+| `/catalog/settings` | 254.1 | 222.9 |
+| `/content/site-settings` | 250.9 | 219.7 |
+| `/catalog/products/new` | 250.9 | 219.7 |
+| `/login` | 248.0 | 248.3 |
+| `/change-password` | 248.0 | 248.3 |
+
+Asks for the lead (backend register): none new. The refresh of a session ended by a block answers
+401 `TOKEN_INVALID` (the sessions contract), every other call 401 `ACCOUNT_DISABLED` (AG-1).
+
+The final pass still has to: re-pin after backend Phase 8 (ADM-01, with ADM-03 and ADM-05); word
+A-030's error code and re-check the ADM-08 guard once A-030 is on `main`; build each BLOCKED item as
+its backend phase lands: P3 (ADM-09 COD money and offline refunds, ADM-12, ADM-13, ADM-15, ADM-50),
+P4 (ADM-21), P5 (ADM-09 returns, ADM-14, ADM-16, ADM-27, ADM-29, ADM-31, ADM-32, ADM-33, ADM-35,
+ADM-36, ADM-39, ADM-40, ADM-44, ADM-45, ADM-48, ADM-49, ADM-52, ADM-53), P6 (ADM-51), P7 (ADM-34,
+ADM-37, ADM-46, ADM-47), P8 (ADM-22, ADM-23, ADM-26, ADM-28, ADM-41), P9 Razorpay (ADM-09 online
+payments, refunds, transfers), P10 Shiprocket (ADM-19, ADM-20); settle the DECISION items (which
+integrations go live: ADM-09, ADM-19, ADM-24 with the SMTP provider; ADM-30, where the owner runs
+the category-attribute backfill; ADM-41 exports or dropping the codes; ADM-42 enquiry quotes;
+ADM-43 assisted orders); finalise the deployment plan (ADM-47) and regenerate this document, the
+capability matrix and the API coverage (ADM-06).
