@@ -59,6 +59,12 @@ volume), `preview`, `backend-test` (backend suite against a local test database)
 `npm run e2e:ratelimit` (after `npm run build`) starts its own test-only API on :7185 with a low upload
 limit (`stack.ps1 backend-ratelimit`) and checks that uploads wait for a real `429 Retry-After`.
 
+Redis runs with `--maxmemory-policy noeviction`, as production does (backend A-176): an evicted
+cache epoch would serve stale pages, and the backend's `npm run preflight` reports any other policy.
+A stack started before this setting keeps `allkeys-lru` until the next `stack.ps1 up` recreates the
+Redis container (compose recreates it because its command changed). That empties the local cache,
+so run it only when no other session is using the stack.
+
 ## Contracts with the backend
 
 The backend is the source of truth. Its `shared/src` (Zod schemas, enums, DTO types) is pinned into

@@ -26,6 +26,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    # noeviction, like production (backend A-176, handoff §7): an evicted cache epoch would serve
+    # stale pages. Changing the command makes the next `stack.ps1 up` recreate this container.
     command:
       [
         'redis-server',
@@ -36,7 +38,7 @@ services:
         '--maxmemory',
         '128mb',
         '--maxmemory-policy',
-        'allkeys-lru',
+        'noeviction',
       ]
     ports:
       - '127.0.0.1:6381:6379'
