@@ -59,6 +59,19 @@ volume), `preview`, `backend-test` (backend suite against a local test database)
 `npm run e2e:ratelimit` (after `npm run build`) starts its own test-only API on :7185 with a low upload
 limit (`stack.ps1 backend-ratelimit`) and checks that uploads wait for a real `429 Retry-After`.
 
+`stack.ps1 backend -DevOutbox -SsrToken` starts the same API with two development switches for that
+process only (either may be used alone): `-DevOutbox` sets `DEV_OUTBOX_ENABLED=true`, so
+`GET /api/v1/dev/outbox` lists the mail and codes the log drivers "sent" (backend BC-28; never on in
+production); `-SsrToken` sets `INTERNAL_SSR_TOKEN` to the storefront's `CLEARWOOD_INTERNAL_TOKEN` from
+`../frontend_clearwood/.env.local` (BC-5), refuses to start without one of 32 characters or more, and
+never prints it. `stack.ps1 status` lists the containers and then, for :7181 and :7185, which API
+answers: its checkout and commit (clean, or how many files are uncommitted) and whether its dev
+outbox is on, for example `API :7181 - ready 200; clearwood-backend-repo @ a143814 (clean); dev
+outbox on`. It reads status codes only, never a response body or an environment value.
+`Get-BackendEnv` is unchanged (backend tooling dot-sources this script);
+`local-stack/stack.test.ps1` checks the switches and the report without starting anything, and runs
+with the unit tests (`scripts/local-stack.test.ts`).
+
 Redis runs with `--maxmemory-policy noeviction`, as production does (backend A-176): an evicted
 cache epoch would serve stale pages, and the backend's `npm run preflight` reports any other policy.
 A stack started before this setting keeps `allkeys-lru` until the next `stack.ps1 up` recreates the

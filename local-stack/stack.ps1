@@ -9,17 +9,25 @@
     .\local-stack\stack.ps1 provision     # promote the seeded bootstrap account to the DEV SUPER_ADMIN
     .\local-stack\stack.ps1 dev-data      # DEV admins + enquiries through the real API (backend running)
     .\local-stack\stack.ps1 backend       # API on http://127.0.0.1:7181 (tsx watch)
+    .\local-stack\stack.ps1 backend -DevOutbox -SsrToken
+                                          # the same API with GET /api/v1/dev/outbox and the storefront's SSR token
     .\local-stack\stack.ps1 backend-ratelimit # test-only API on :7185 with a low upload limit (npm run e2e:ratelimit)
     .\local-stack\stack.ps1 admin         # admin on http://localhost:3000, /api proxied to 7181
     .\local-stack\stack.ps1 preview       # static export on http://localhost:7183, /api proxied to 7181
     .\local-stack\stack.ps1 backend-test  # backend test suite against the local MySQL
     .\local-stack\stack.ps1 status | down | reset
+                                          # status: the containers, and which API answers on :7181 and :7185
+                                          # (its checkout and commit, and whether its dev outbox is on)
 #>
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
   [ValidateSet('init', 'up', 'down', 'reset', 'status', 'migrate', 'seed', 'provision', 'dev-data', 'backend', 'backend-ratelimit', 'admin', 'preview', 'backend-test', 'print-login')]
   [string]$Command = 'status',
+  # backend only: DEV_OUTBOX_ENABLED=true for that process (BC-28: what the log mail and OTP drivers "sent").
+  [switch]$DevOutbox,
+  # backend only: INTERNAL_SSR_TOKEN from the storefront's .env.local CLEARWOOD_INTERNAL_TOKEN (BC-5).
+  [switch]$SsrToken,
   [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
   [string[]]$Rest = @()
 )
@@ -166,6 +174,74 @@ function Wait-Http([string]$Url, [int]$Seconds = 60) {
   return $false
 }
 
+<#
+  ADM-58: what `backend -DevOutbox -SsrToken` adds to that one process. Get-BackendEnv itself never
+  changes (backend Phase 3 dot-sources this script and calls it); this returns a copy.
+#>
+function Add-BackendSwitches([System.Collections.IDictionary]$Vars, [bool]$WithDevOutbox, [bool]$WithSsrToken) {
+  $out = [ordered]@{}
+  foreach ($key in $Vars.Keys) { $out[$key] = $Vars[$key] }
+  if ($WithDevOutbox) { $out['DEV_OUTBOX_ENABLED'] = 'true' }
+  if ($WithSsrToken) {
+    $token = ''
+    if (Test-Path -LiteralPath $StorefrontEnvFile) {
+      $token = [string](Read-EnvFile $StorefrontEnvFile)['CLEARWOOD_INTERNAL_TOKEN']
+    }
+    # The API refuses a token shorter than 32 characters. The value is passed through, never printed.
+    if ($token.Length -lt 32) {
+      throw "-SsrToken needs CLEARWOOD_INTERNAL_TOKEN (32 characters or more) in $StorefrontEnvFile."
+    }
+    $out['INTERNAL_SSR_TOKEN'] = $token
+  }
+  return $out
+}
+
+function Get-HttpStatus([string]$Url) {
+  try { return [int](Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 5).StatusCode }
+  catch {
+    if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }
+    return $null
+  }
+}
+
+<# The checkout a backend process runs from, read from its command line (tsx, dist or src paths). #>
+function Get-BackendCheckout([string]$CommandLine) {
+  if (-not $CommandLine) { return $null }
+  $text = $CommandLine -replace 'file:///', '' -replace '/', '\'
+  $found = [regex]::Match($text, '([A-Za-z]:\\[^"\s]*?)\\(?:node_modules|dist|src)\\')
+  if ($found.Success) { return $found.Groups[1].Value }
+  return $null
+}
+
+function Get-ListenerCommandLine([int]$Port) {
+  $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $listener) { return $null }
+  return [string](Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)").CommandLine
+}
+
+<#
+  ADM-58: which API answers on a port, the checkout and commit it runs, and whether its dev outbox is
+  on. Only status codes are read: never a body, an outbox message or an environment value.
+#>
+function Get-ApiReport([int]$Port) {
+  $origin = "http://127.0.0.1:$Port"
+  $ready = Get-HttpStatus "$origin/ready"
+  if ($null -eq $ready) { return "API :$Port - not running" }
+  $outbox = switch (Get-HttpStatus "$origin/api/v1/dev/outbox?limit=1") { 200 { 'on' } 404 { 'off' } default { 'unknown' } }
+  $runs = 'checkout unknown'
+  $dir = Get-BackendCheckout (Get-ListenerCommandLine $Port)
+  if ($dir -and (Test-Path -LiteralPath $dir)) {
+    $commit = git -C $dir rev-parse --short HEAD 2>$null
+    if ($commit) {
+      $top = Split-Path (git -C $dir rev-parse --show-toplevel 2>$null) -Leaf
+      # --no-optional-locks: a status read never writes to another session's repository.
+      $changes = @(git --no-optional-locks -C $dir status --porcelain 2>$null).Count
+      $runs = "$top @ $commit ($(if ($changes -gt 0) { "$changes uncommitted" } else { 'clean' }))"
+    }
+  }
+  return "API :$Port - ready $ready; $runs; dev outbox $outbox"
+}
+
 switch ($Command) {
   'init' {
     if (Test-Path -LiteralPath $SecretsFile) { Write-Host "secrets.env already exists; keeping it."; break }
@@ -202,6 +278,7 @@ switch ($Command) {
       try { $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3; Write-Host "$url -> $($r.StatusCode) $($r.Content)" }
       catch { Write-Host "$url -> not reachable" }
     }
+    foreach ($port in $ApiPort, $RateLimitApiPort) { Write-Host (Get-ApiReport $port) }
   }
   'migrate' {
     $vars = Get-BackendEnv
@@ -230,7 +307,9 @@ switch ($Command) {
     } finally { Pop-Location }
   }
   'backend' {
-    $vars = Get-BackendEnv
+    $vars = Add-BackendSwitches (Get-BackendEnv) $DevOutbox.IsPresent $SsrToken.IsPresent
+    if ($DevOutbox) { Write-Host 'Dev outbox on: GET /api/v1/dev/outbox lists what the log drivers sent.' }
+    if ($SsrToken) { Write-Host "SSR token: the storefront's CLEARWOOD_INTERNAL_TOKEN (not shown)." }
     Push-Location $BackendRoot
     try { Invoke-WithEnv $vars { npx tsx watch src/server.ts } } finally { Pop-Location }
   }
