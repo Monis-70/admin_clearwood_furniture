@@ -188,6 +188,8 @@ test.describe('customers (ADM-38)', () => {
   });
 
   test('fits a phone @mobile', async ({ page, api }) => {
+    // Two full-page axe audits (list and customer page): allow for a busy machine.
+    test.slow();
     api.accounts = [SUPPORT];
     serveCustomers(api);
     await page.goto('/login?next=%2Fcustomers');
