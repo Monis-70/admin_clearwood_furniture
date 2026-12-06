@@ -43,6 +43,7 @@ describe('HomeScreen', () => {
     ).not.toBeInTheDocument();
     expect(callsTo('/api/v1/admin/catalog/inventory/low-stock')).toHaveLength(0);
     expect(callsTo('/api/v1/admin/audit-logs')).toHaveLength(0);
+    expect(callsTo('/api/v1/admin/payments/attention')).toHaveLength(0);
   });
 
   it('shows real counts from the API and links to the filtered list', async () => {
@@ -111,8 +112,49 @@ describe('HomeScreen', () => {
     )!;
     expect(await within(orders).findByText('No confirmed order is waiting.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Delivery problems' })).toBeInTheDocument();
+    const attention = screen
+      .getByRole('heading', { name: 'Stock and refund problems' })
+      .closest('section')!;
+    expect(
+      await within(attention).findByText('Nothing is waiting for a person.'),
+    ).toBeInTheDocument();
     const call = callsTo('/api/v1/admin/orders')[0]!;
     expect(call).toBeDefined();
+  });
+
+  it("shows the server's stock and refund problems with the total and links to each order", async () => {
+    const hold = (n: number) => ({
+      id: `res_${n}`,
+      orderNumber: `CW-10${n}`,
+      orderStatus: 'CONFIRMED',
+      variantId: 'var_1',
+      qty: 1,
+      status: 'RESERVED',
+      reason: 'The order is confirmed but this stock was never taken off.',
+    });
+    server.use(
+      http.get(`${API}/admin/payments/attention`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { stock: [1, 2, 3, 4, 5, 6, 7].map(hold), refunds: [], reversals: [], total: 7 },
+          meta: null,
+        }),
+      ),
+    );
+    signInAs(account({ role: 'ORDER_MANAGER' }));
+    renderHome();
+    const attention = (
+      await screen.findByRole('heading', { name: 'Stock and refund problems' })
+    ).closest('section')!;
+    expect(await within(attention).findByRole('link', { name: 'CW-101' })).toHaveAttribute(
+      'href',
+      '/orders?q=CW-101',
+    );
+    expect(within(attention).getAllByText('Stock hold')).toHaveLength(5);
+    expect(within(attention).getByRole('link', { name: /See all 7/ })).toHaveAttribute(
+      'href',
+      '/orders/attention',
+    );
   });
 
   it('lists no "being built" areas once every phase is delivered, and offers the new ones', async () => {

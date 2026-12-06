@@ -593,4 +593,8 @@ export const adminDataHandlers = [
     `${API}/admin/ndr`,
     route(['order.order.read'], (request) => paged(request, [])),
   ),
+  http.get(
+    `${API}/admin/payments/attention`,
+    route(['order.refund.read'], () => ok({ refunds: [], reversals: [], stock: [], total: 0 })),
+  ),
 ];

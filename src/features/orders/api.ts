@@ -8,6 +8,7 @@ import type { AdminOrderDetailDto, AdminOrderRowDto, LedgerCheckDto } from '@sha
 
 import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { ordersRoutes } from '@/lib/api/routes/orders';
+import { paymentsRoutes } from '@/lib/api/routes/payments';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
 export interface OrderListQuery {
@@ -57,6 +58,39 @@ export interface ReportTotals {
   totals: Record<string, number>;
 }
 
+/**
+ * `GET /admin/payments/attention`, the fields the admin reads. The shared contracts have no type for
+ * it (its OpenAPI body is "any object"), so this follows `paymentAdminService.needsAttention()` at
+ * the pinned backend. Each list is capped by the server (refunds and reversals 200, stock 2 × 100).
+ */
+export interface AttentionQueue {
+  refunds: {
+    id: string;
+    refundNumber: string;
+    orderNumber: string;
+    status: string;
+    amountPaise: number;
+    reason: string;
+  }[];
+  reversals: {
+    id: string;
+    refundNumber: string | null;
+    status: string;
+    amountPaise: number;
+    error: string | null;
+  }[];
+  stock: {
+    id: string;
+    orderNumber: string;
+    orderStatus: string;
+    variantId: string;
+    qty: number;
+    status: string;
+    reason: string;
+  }[];
+  total: number;
+}
+
 type Body = Record<string, unknown>;
 
 export const orderKeys = {
@@ -70,6 +104,13 @@ export const orderKeys = {
   shipment: (n: string) => [...orderKeys.all, 'shipment', n] as const,
   ndr: (query: SimpleQuery) => [...orderKeys.all, 'ndr', query] as const,
   notifications: (query: SimpleQuery) => [...orderKeys.all, 'notifications', query] as const,
+  attention: () => [...orderKeys.all, 'attention'] as const,
+};
+
+export const attentionApi = {
+  async get(signal?: AbortSignal) {
+    return (await apiRequest(paymentsRoutes.attention, { signal })).data as AttentionQueue;
+  },
 };
 
 export const ordersApi = {

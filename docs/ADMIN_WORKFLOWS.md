@@ -486,6 +486,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   and top products for admins holding `order.order.export`; inventory movement for
   `catalog.inventory.read` (per-kind permissions since b5861fd). Refund and split-payout reports stay
   hidden (on hold).
+- **Needs attention** (`GET /payments/attention`, `order.refund.read`; screen and dashboard tile):
+  read-only. Each entry shows its kind (stock hold, refund, payout reversal), the server's reason and
+  a link to its order (the order list filtered by number). No action is offered: "Run
+  reconciliation" and refund actions wait for backend Phase 3.
 
 ## L. System status (any admin)
 

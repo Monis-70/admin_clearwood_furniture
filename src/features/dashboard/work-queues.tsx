@@ -6,6 +6,7 @@ import {
   Inbox,
   PackageOpen,
   ScrollText,
+  ShieldAlert,
   ShoppingBag,
   TriangleAlert,
   Warehouse,
@@ -19,10 +20,12 @@ import { catalogApi, type ProductListQuery } from '@/features/catalog/api';
 import { STOCK_STATUS } from '@/features/catalog/model';
 import { enquiriesApi } from '@/features/enquiries/api';
 import { ordersApi, shipmentsApi } from '@/features/orders/api';
+import { ATTENTION_KIND, attentionHref, attentionPage } from '@/features/orders/attention';
 import { auditRoutes } from '@/lib/api/routes/audit';
 import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { enquiriesRoutes } from '@/lib/api/routes/enquiries';
 import { ordersRoutes } from '@/lib/api/routes/orders';
+import { paymentsRoutes } from '@/lib/api/routes/payments';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 import { formatNumber, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -116,6 +119,36 @@ export function WorkQueues() {
         )}
         href="/orders/shipments?tab=ndr"
         emptyText="No open delivery problems."
+      />
+    ) : null,
+    canCall(paymentsRoutes.attention) ? (
+      <WorkQueue
+        key="attention"
+        title="Stock and refund problems"
+        description="Entries the server flags for a person, each with its reason."
+        icon={ShieldAlert}
+        tone="danger"
+        queryKey={['dashboard', 'attention', TOP.limit]}
+        load={(signal) => attentionPage(signal, TOP.limit)}
+        rowKey={(row) => row.key}
+        renderRow={(row) => (
+          <>
+            <span className="min-w-0 truncate">
+              <span className="font-medium">{ATTENTION_KIND[row.kind].label}</span>{' '}
+              <span className="text-muted-foreground">{row.reason}</span>
+            </span>
+            {row.orderNumber ? (
+              <Link
+                href={attentionHref(row.orderNumber)}
+                className="shrink-0 text-xs font-medium hover:underline"
+              >
+                {row.orderNumber}
+              </Link>
+            ) : null}
+          </>
+        )}
+        href="/orders/attention"
+        emptyText="Nothing is waiting for a person."
       />
     ) : null,
     canCall(enquiriesRoutes.list) ? (

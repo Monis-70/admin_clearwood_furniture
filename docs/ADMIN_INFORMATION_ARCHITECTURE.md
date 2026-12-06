@@ -59,6 +59,7 @@ the seeded roles); entries appear once their phase is delivered.
 | | Contract work | `/enquiries/contract-work` | `lead.enquiry.read` | P8 |
 | **Orders** *(if approved)* | Orders | `/orders` | `order.order.read` | P9 |
 | | Shipments | `/orders/shipments` | `order.order.read` | P9 |
+| | Needs attention (read-only) | `/orders/attention` | `order.refund.read` | P9 (ADM-10) |
 | | Reports | `/orders/reports` | any of `order.order.export`, `catalog.inventory.read` (per report kind) | P9 |
 | **System** | Status & integrations | `/system/status` | any admin | **P0 (built)** |
 | | Admin users | `/system/users` | `system.user.read` | P1 |
@@ -173,8 +174,9 @@ sweep. There is no customer directory API; customer ids appear here and in order
 ### Orders (P9, only if approved)
 Order list/detail with guarded status changes and cancellation, **manual** shipments (docket number,
 status by hand), failed-delivery decisions, GST invoice issue/download, notification log (read-only),
-reports. A permanent banner states that online payments, refunds, returns and courier booking are on
-hold.
+reports, and **Needs attention**: the server's queue of stock holds and refunds waiting for a person
+(read-only; each entry's kind, reason and order). A permanent banner states that online payments,
+refunds, returns and courier booking are on hold.
 
 ### Settings
 Admin users (create with initial password, roles, suspend/disable/delete), roles (read-only list +
@@ -196,6 +198,7 @@ Loaded lazily when visible, `staleTime` 5 min, manual refresh, no polling.
 | Abandoned carts | `GET /admin/carts/stats` | `order.customer.read` | abandonment rate, average value |
 | Recent imports | `GET /admin/catalog/import/jobs?limit=3` | `catalog.product.import` | status of last jobs |
 | Recent activity | `GET /admin/audit-logs?limit=8` | `system.audit.read` | audit entries |
+| Stock and refund problems | `GET /admin/payments/attention` (one bounded read, not paginated) | `order.refund.read` | the server's total + first five entries (kind, reason, order), linking to Needs attention |
 | System | `GET /ready`, `GET /api/v1/version` | any admin | health + driver badges (on-hold integrations) |
 
 No revenue, order or traffic KPIs: orders are not production-verified and no analytics API exists.

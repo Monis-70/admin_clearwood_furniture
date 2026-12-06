@@ -86,7 +86,7 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `order.order.cancel` |  | ✓ | ✓ |  | ✓ |  | 1 | P9 cancel order |
 | `order.order.fulfil` |  | ✓ | ✓ |  | ✓ |  | 8 | P9 manual shipments, NDR; on-hold courier routes |
 | `order.order.export` | ⚠ | ✓ | ✓ |  | ✓ |  | 0 | no route — no order export exists |
-| `order.refund.read` |  | ✓ | ✓ |  | ✓ |  | 2 | on hold (refunds) |
+| `order.refund.read` |  | ✓ | ✓ |  | ✓ |  | 2 | P9 /orders/attention and its dashboard tile (read-only, ADM-10); the refund routes stay on hold |
 | `order.refund.create` |  | ✓ | ✓ |  | ✓ |  | 2 | on hold (refunds, returns) |
 | `order.refund.approve` | ⚠ | ✓ | ✓ |  |  |  | 3 | on hold (refunds) |
 | `order.customer.read` |  | ✓ | ✓ |  | ✓ |  | 7 | /carts, /pricing/customer-groups |

@@ -2626,6 +2626,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   ...section('Orders (limited verification)', [
     ['GET /orders', 'Browse orders', '/orders', 'Orders table', 'L', '-', 'P9'],
     [
+      'GET /payments/attention',
+      'Stock holds, refunds and payout reversals waiting for a person',
+      '/orders/attention, dashboard',
+      'Needs attention (read-only)',
+      'L',
+      '-',
+      'P9',
+      'Taken off hold (ADM-10): stock-hold entries (A-010) matter while online payments are off. Read-only: "Run reconciliation" and refund actions wait for backend Phase 3',
+    ],
+    [
       'GET /orders/{id}',
       'Order with payments, allocations and ledger check',
       '/orders/view?id=',
@@ -2908,15 +2918,6 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P',
       '-',
       'hold:payments',
-    ],
-    [
-      'GET /payments/attention',
-      'Refunds and reversals needing a decision',
-      '(hidden)',
-      '—',
-      'L',
-      '-',
-      'hold:refunds',
     ],
     ['GET /webhooks', 'Stored provider events', '(hidden)', '—', 'L', '-', 'hold:payments'],
     [

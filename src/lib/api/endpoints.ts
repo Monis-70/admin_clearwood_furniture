@@ -21,6 +21,7 @@ import { contentRoutes } from './routes/content';
 import { enquiriesRoutes } from './routes/enquiries';
 import { cartsRoutes } from './routes/carts';
 import { ordersRoutes } from './routes/orders';
+import { paymentsRoutes } from './routes/payments';
 import { shipmentsRoutes } from './routes/shipments';
 import { systemRoutes } from './routes/system';
 
@@ -57,6 +58,7 @@ export const endpoints = {
   enquiries: enquiriesRoutes,
   carts: cartsRoutes,
   orders: ordersRoutes,
+  payments: paymentsRoutes,
   shipments: shipmentsRoutes,
   system: systemRoutes,
 } as const;

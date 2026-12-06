@@ -11,9 +11,9 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 283 | 6 | 289 |
+| UI required: built | wired in the endpoint registry and used by a screen | 284 | 6 | 290 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 35 | 0 | 35 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 34 | 0 | 34 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 113 | 113 |
 | **Total** | | **319** | **119** | **438** |
@@ -37,7 +37,7 @@ Implemented through phase **P9**.
 | Content · Pages | 19 | 19 | 0 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
 | Media | 22 | 21 | 0 | 0 | 1 | 14 |
-| On hold · Payments | 13 | 0 | 0 | 13 | 0 | 0 |
+| On hold · Payments | 12 | 0 | 0 | 12 | 0 | 0 |
 | Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
 | Pricing · Delivery charges | 13 | 13 | 0 | 0 | 0 | 13 |
 | System · Admin users & roles | 13 | 13 | 0 | 0 | 0 | 7 |
@@ -46,7 +46,7 @@ Implemented through phase **P9**.
 | Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 4 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
-| Orders (limited verification) | 25 | 19 | 0 | 6 | 0 | 0 |
+| Orders (limited verification) | 26 | 20 | 0 | 6 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
@@ -109,7 +109,7 @@ and the password-reset pair, which is on hold).
 | `order.order.update` | ✓ | ✓ |  | ✓ |  | 8 | 2 | 0 | 6 |
 | `order.order.cancel` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `order.order.fulfil` | ✓ | ✓ |  | ✓ |  | 8 | 5 | 0 | 3 |
-| `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 0 | 0 | 2 |
+| `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 0 | 0 | 2 |
 | `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
 | `order.customer.read` | ✓ | ✓ |  | ✓ |  | 7 | 7 | 0 | 0 |

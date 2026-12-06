@@ -423,6 +423,15 @@ export const NAVIGATION: readonly NavGroup[] = [
         description: 'Manual shipments, tracking numbers and delivery problems.',
       },
       {
+        id: 'attention',
+        label: 'Needs attention',
+        href: '/orders/attention',
+        icon: 'TriangleAlert',
+        requires: { all: ['order.refund.read'] },
+        phase: 9,
+        description: 'Stock holds and refunds the server flags for a person.',
+      },
+      {
         id: 'reports',
         label: 'Reports',
         href: '/orders/reports',

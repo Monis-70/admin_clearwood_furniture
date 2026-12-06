@@ -12,6 +12,7 @@ import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders, testQueryClient } from '@/tests/render';
 
 import { orderKeys } from './api';
+import { AttentionScreen } from './attention-screen';
 import { RETURN_STATUS } from './model';
 import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
@@ -468,6 +469,90 @@ describe('Shipments', () => {
       manualCourierName: 'Delhivery',
     });
     expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
+  });
+});
+
+describe('Needs attention', () => {
+  const queue = {
+    stock: [
+      {
+        id: 'res_1',
+        orderNumber: 'CW-1001',
+        orderStatus: 'CONFIRMED',
+        variantId: 'var_1',
+        qty: 2,
+        status: 'RESERVED',
+        reason:
+          'The order is confirmed but this stock was never taken off. The reconciliation sweep retries it; if it keeps failing, check the variant.',
+      },
+    ],
+    refunds: [
+      {
+        id: 'ref_1',
+        refundNumber: 'CW-1002/R01',
+        orderNumber: 'CW-1002',
+        status: 'REQUESTED',
+        amountPaise: 2_499_900,
+        executionAttempt: 0,
+        executionLockedAt: null,
+        providerRefundId: null,
+        capacityHeldPaise: 0,
+        reason: 'The order is closed but still holds this money. Approve and execute the refund.',
+        canRetry: false,
+      },
+    ],
+    reversals: [
+      {
+        id: 'rev_1',
+        refundNumber: null,
+        status: 'FAILED',
+        amountPaise: 50_000,
+        error: null,
+        canRetry: true,
+      },
+    ],
+    total: 3,
+  };
+
+  it("lists each entry with its kind, the server's reason and its order, and acts on none", async () => {
+    server.use(
+      http.get(
+        `${API}/admin/payments/attention`,
+        guarded(() => ok(queue)),
+      ),
+    );
+    const { container } = render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
+
+    const rows = within(await screen.findByRole('list', { name: 'Entries' })).getAllByRole(
+      'listitem',
+    );
+    expect(screen.getByRole('heading', { name: '3 entries' })).toBeInTheDocument();
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Stock hold');
+    expect(rows[0]).toHaveTextContent('2 units · still on hold · order confirmed');
+    expect(rows[0]).toHaveTextContent('this stock was never taken off');
+    expect(within(rows[0]!).getByRole('link', { name: 'Order CW-1001' })).toHaveAttribute(
+      'href',
+      '/orders?q=CW-1001',
+    );
+    expect(rows[1]).toHaveTextContent(/Refund.*₹\s?24,999 · CW-1002\/R01 · requested/);
+    expect(rows[1]).toHaveTextContent('still holds this money');
+    expect(rows[2]).toHaveTextContent('Payout reversal');
+    expect(rows[2]).toHaveTextContent('The payment provider refused this payout reversal.');
+    expect(within(rows[2]!).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /reconcil|retry|approve|execute|refund/i }),
+    ).not.toBeInTheDocument();
+    await expectNoA11yViolations(container);
+  });
+
+  it('is refused to roles that cannot read refunds', async () => {
+    render(<AttentionScreen />, 'CONTENT_MANAGER', '/orders/attention');
+    expect(
+      await screen.findByText("You don't have access to the attention queue"),
+    ).toBeInTheDocument();
+    expect(callsTo(`${V1}/payments/attention`)).toHaveLength(0);
   });
 });
 
