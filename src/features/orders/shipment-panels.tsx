@@ -26,7 +26,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, shipmentsApi } from './api';
-import { SHIPMENT_STATUS, codToCollect, isFreshRead, viewHref } from './model';
+import { SHIPMENT_STATUS, codToCollect, shipmentRead, viewHref } from './model';
 
 const AwbDialog = dynamic(() => import('./shipment-dialogs').then((m) => m.AwbDialog), {
   ssr: false,
@@ -68,7 +68,7 @@ export function ShipmentSheet({
     void queryClient.invalidateQueries({ queryKey: orderKeys.all });
   };
   const s = shipment.data;
-  const fresh = isFreshRead(shipment);
+  const read = shipmentRead(shipment);
   const canFulfil = canCall(shipmentsRoutes.setStatus);
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -126,7 +126,24 @@ export function ShipmentSheet({
                       (s.providerCode === 'MANUAL' ? 'Manual' : s.providerCode),
                   },
                   { label: 'Tracking number', value: s.awbNumber ?? '—' },
-                  { label: 'Cash on delivery', value: codToCollect(s, fresh) },
+                  {
+                    label: 'Cash on delivery',
+                    value:
+                      read === 'failed' && s.isCod ? (
+                        <span className="flex flex-wrap items-center gap-2">
+                          {codToCollect(s, read)}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void shipment.refetch()}
+                          >
+                            Check the amount again
+                          </Button>
+                        </span>
+                      ) : (
+                        codToCollect(s, read)
+                      ),
+                  },
                   { label: 'Boxes', value: s.package.packageCount },
                   { label: 'Weight', value: `${s.package.weightGrams} g` },
                   ...(s.deliveredAt

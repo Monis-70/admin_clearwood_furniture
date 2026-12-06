@@ -42,7 +42,7 @@ import {
   PAYMENT_STATUS,
   SHIPMENT_STATUS,
   codToCollect,
-  isFreshRead,
+  shipmentRead,
   viewHref,
 } from './model';
 
@@ -376,7 +376,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
     queryFn: ({ signal }) => ordersApi.shipmentsFor(order.orderNumber, signal),
     ...cachePolicy.live,
   });
-  const fresh = isFreshRead(shipments);
+  const read = shipmentRead(shipments);
   return (
     <section aria-label="Shipping" className="flex flex-col gap-3">
       <OnHoldNotice domain="shipping" />
@@ -414,7 +414,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
                   ? ` · ${s.providerCourierName ?? 'Courier'} ${s.awbNumber}`
                   : ' · no tracking number yet'}
               </span>
-              {s.isCod ? <span>Cash on delivery: {codToCollect(s, fresh)}</span> : null}
+              {s.isCod ? <span>Cash on delivery: {codToCollect(s, read)}</span> : null}
               <span className="ml-auto text-muted-foreground">{formatDateTime(s.createdAt)}</span>
             </li>
           ))}

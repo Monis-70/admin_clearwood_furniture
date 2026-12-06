@@ -341,6 +341,48 @@ describe('Orders', () => {
     await expectNoA11yViolations(container);
   });
 
+  it("words each parcel's cash on delivery by where the parcel is, with the server's amounts", async () => {
+    const parcel = (n: number, status: string, codAmountPaise: number) => ({
+      ...shipment,
+      id: `sh_${n}`,
+      shipmentNumber: `SH-${n}`,
+      status,
+      codAmountPaise,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() =>
+          ok({
+            shipments: [
+              parcel(1, 'READY', 2_499_900),
+              parcel(2, 'DRAFT', 0),
+              parcel(3, 'DELIVERED', 1_000_000),
+              parcel(4, 'RTO_INITIATED', 500_000),
+            ],
+          }),
+        ),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=fulfilment');
+
+    const list = await screen.findByRole('list', { name: 'Shipments' });
+    expect(
+      await within(list).findByText(/^Cash on delivery: ₹\s?24,999 to collect$/),
+    ).toBeInTheDocument();
+    expect(within(list).getByText('Cash on delivery: Nothing to collect')).toBeInTheDocument();
+    expect(
+      within(list).getByText(/^Cash on delivery: ₹\s?10,000 was due on delivery$/),
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByText(/^Cash on delivery: ₹\s?5,000, not collected: coming back to us$/),
+    ).toBeInTheDocument();
+  });
+
   it('creates a manual shipment with an idempotency key, re-reads the parcels and issues the invoice once', async () => {
     const keys: (string | null)[] = [];
     let created = false;
@@ -429,6 +471,8 @@ describe('Shipments', () => {
             await held;
             return ok(shipment);
           }
+          // The re-read after the tracking number fails once (an overloaded API, say).
+          if (reads === 2) return errorBody(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong');
           // The tracking number moved the amount: another parcel of the order now collects part.
           return ok({
             ...shipment,
@@ -468,6 +512,10 @@ describe('Shipments', () => {
       manualAwb: 'DL123456',
       manualCourierName: 'Delhivery',
     });
+    // A failed re-read never falls back to the amount read before the write.
+    expect(await within(sheet).findByText("Couldn't check the amount")).toBeInTheDocument();
+    expect(within(sheet).queryByText(/₹\s?24,999/)).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Check the amount again' }));
     expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
   });
 });

@@ -166,13 +166,13 @@ real-backend suites (`e2e:real`, `e2e:ratelimit`) were not run in this pass.
 | ADM-04 | Words for `IDEMPOTENCY_IN_PROGRESS`, `RETURN_ALREADY_COMPLETING`, `REFUND_LINE_EXCEEDED`, `ORDER_CHANGED`, `CAPABILITY_OFF` |
 | ADM-11 | Return status registry with `COMPLETING` → "Completing…" (no screen shows returns yet: on hold) |
 | ADM-17 | Money check in plain words: every check named, rupees or counts as appropriate, "What to do" on failures; unknown names fall back to the raw name |
-| ADM-18 | Cash to collect per parcel on the Shipping tab and the shipment sheet, from a fresh read only; shipments are re-read after create, cancel and tracking number |
+| ADM-18 | Cash on delivery per parcel on the Shipping tab and the shipment sheet, from a successful fresh read only (a failed read says so and offers a retry); words by parcel state (to collect, nothing to collect, was due on delivery, not collected while returning); shipments are re-read after create, cancel and tracking number |
 | ADM-10 | `GET /admin/payments/attention` taken off hold (lead decision): read-only **Needs attention** screen and dashboard tile. Routes: 284 admin routes wired; on hold 34 (payments 15, refunds 5, returns 7, courier 3, e-mail 4); internal 1 |
 | ADM-54 | `/content/pages` 275.3 KB (was 279.6 KB, 4.7 KB headroom); `/content/pages/edit` 266.8 KB; shared JS 198.0 KB. Largest pages now `/catalog/products` 278.1 KB and `/catalog/categories` 278.0 KB |
 | ADM-02 | The specifications real-stack test follows backend `524633b` (a stored value stays editable after its attribute is unlinked; adding a new unlinked one is a 422). Committed, **not run**: it needs the shared local stack (final pass). C11 now reads: stored values outside the category save, but block publishing; a new one is refused (the tab's copy says so) |
 
 Gates of this pass (6 Dec 2026): `npm run verify` green (contracts against `dcd74fa`, coverage, both
-generated docs, typecheck, lint, format, **435 unit and component tests in 66 files**, build,
+generated docs, typecheck, lint, format, **436 unit and component tests in 66 files**, build,
 bundle budgets); `npx playwright test` (fake API) **16 passed** (14 before this pass, plus Needs
 attention on desktop and phone with axe including colour contrast); `contracts:check --
 --against-backend` green. Not run (shared local stack in use by another agent): `npm run e2e:real`,

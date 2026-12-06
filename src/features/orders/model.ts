@@ -150,22 +150,42 @@ export const DOCUMENT_LABELS: Record<string, string> = {
   POD: 'Proof of delivery',
 };
 
+/** Where the latest read of a shipment stands: made on this screen and succeeded, under way, or failed. */
+export type ShipmentRead = 'fresh' | 'checking' | 'failed';
+
 /**
- * What the courier collects on a parcel. The amount moves when another parcel of the order is
- * created, cancelled or gets a tracking number (backend A-007), so it is shown only from a read
- * made while it is on screen (`fresh`), never from the cache.
+ * Only a read made while the shipment is on screen, finished and successful, is `fresh`. A failed
+ * read keeps the earlier data in the cache, and `isFetchedAfterMount` is true after an error too, so
+ * an error never counts as fresh.
  */
-export function codToCollect(
-  shipment: Pick<ShipmentDto, 'isCod' | 'codAmountPaise'>,
-  fresh: boolean,
-): string {
-  if (!shipment.isCod) return 'No';
-  return fresh ? `${formatRupees(shipment.codAmountPaise)} to collect` : 'Checking the amount…';
+export function shipmentRead(query: {
+  isFetchedAfterMount: boolean;
+  isFetching: boolean;
+  isError: boolean;
+}): ShipmentRead {
+  if (query.isFetching || !query.isFetchedAfterMount) return 'checking';
+  return query.isError ? 'failed' : 'fresh';
 }
 
-/** A shipment read made while it is on screen and not being read again. */
-export const isFreshRead = (query: { isFetchedAfterMount: boolean; isFetching: boolean }) =>
-  query.isFetchedAfterMount && !query.isFetching;
+/**
+ * A parcel's cash on delivery, in words. The amount moves when another parcel of the order is
+ * created, cancelled or gets a tracking number (backend A-007), so it is shown only from a fresh
+ * read, never from the cache. A delivered or returning parcel keeps its amount and the server
+ * records no collection yet (A-038), so neither is said to be collected or still to collect.
+ */
+export function codToCollect(
+  shipment: Pick<ShipmentDto, 'isCod' | 'codAmountPaise' | 'status'>,
+  read: ShipmentRead,
+): string {
+  if (!shipment.isCod) return 'No';
+  if (read === 'checking') return 'Checking the amount…';
+  if (read === 'failed') return "Couldn't check the amount";
+  if (shipment.codAmountPaise === 0) return 'Nothing to collect';
+  const amount = formatRupees(shipment.codAmountPaise);
+  if (shipment.status === 'DELIVERED') return `${amount} was due on delivery`;
+  if (shipment.status === 'RTO_INITIATED') return `${amount}, not collected: coming back to us`;
+  return `${amount} to collect`;
+}
 
 /** `details.allowed` of a refused order or shipment transition, when the server sends it. */
 export function allowedFrom(error: unknown): string[] | null {
