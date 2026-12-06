@@ -466,8 +466,21 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 - Copy: *"Enquiries are requests, not orders — nothing is priced, reserved or charged. Email alerts
   are not active yet, so check this queue regularly."*
 
-## J. Carts & wishlists (`order.customer.*`)
+## J. Customers, carts & wishlists (`order.customer.*`)
 
+- **Customers** (`/customers`, AG-1): search by the start of a name, email or phone (from the 2nd
+  character), filter by status; columns Name, Email, Phone, Status, Joined, Last sign-in. A closed
+  account reads "Closed account" and shows no contact details.
+- **Customer page** (`/customers/view?id=`): contact with verified badges, consent, last sign-in,
+  the last status change and its reason; **Orders** (the orders list filtered to this customer) and
+  **Live cart** (read when opened).
+- **Block…** / **Unblock…** (`POST /customers/{id}/status`, `order.customer.block`; not on a
+  closed account) — confirm with a required reason: "Block {name}?" – "They are signed out
+  everywhere at once and can’t sign in or check out until you unblock them." / "Unblock {name}?" –
+  "They can sign in and check out again." The version last read goes with it; `409 STALE_RESOURCE`
+  "Someone else changed this customer. Reload to see the latest, then try again.", `409
+  CUSTOMER_CLOSED` "This customer closed their account, so it can’t be blocked or unblocked."; the
+  customer is read again after every outcome.
 - Carts table with filters (status, has customer, abandoned, minimum value, updated since, search);
   stats header; cart drawer with event timeline and a live re-quote (current prices, not the stored
   snapshot); customer cart lookup by id; wishlist insights.

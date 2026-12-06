@@ -14,8 +14,8 @@ the seeded roles); entries appear once their phase is delivered.
    description, a status legend where statuses exist, and contextual next steps.
 3. **Permission-aware**: a navigation entry appears only if the signed-in admin holds its read
    permission; actions inside follow their own permissions (hide / disable-with-reason / read-only).
-4. **No empty areas**: sections without an admin API (customer directory, payments, returns) do not
-   exist in the navigation. On-hold integrations are explained once, on System status.
+4. **No empty areas**: sections without an admin API (payments, returns) do not exist in the
+   navigation. On-hold integrations are explained once, on System status.
 
 ## 2. Navigation
 
@@ -54,7 +54,8 @@ the seeded roles); entries appear once their phase is delivered.
 | | Stores | `/content/stores` | `cms.page.read` | P7 |
 | | Navigation menus | `/content/navigation` | `cms.navigation.read` | P7 |
 | | Site & SEO settings | `/content/site-settings` | `system.setting.read` | P7 |
-| **Customers** | Carts & wishlists | `/customers/carts` | `order.customer.read` | P8 |
+| **Customers** | Customers | `/customers` (one customer: `/customers/view?id=`) | `order.customer.read` | P8 (ADM-38) |
+| | Carts & wishlists | `/carts` | `order.customer.read` | P8 |
 | **Enquiries** | All enquiries | `/enquiries` | `lead.enquiry.read` | P8 |
 | | Contract work | `/enquiries/contract-work` | `lead.enquiry.read` | P8 |
 | **Orders** *(if approved)* | Orders | `/orders` | `order.order.read` | P9 |
@@ -167,9 +168,16 @@ Published / Archived**.
 Closed**, or **Spam**. *Do*: filter, assign, add internal notes, move status. Email notification is
 on hold (SMTP), so the queue is the only place enquiries appear.
 
+### Customers › Customers
+*What*: everyone with an account (AG-1). *Statuses*: **Active**, **Blocked**, **Closed**, **Guest**,
+**Not verified**. *Do*: search by the start of a name, email or phone; open a customer (contact,
+consent, last sign-in, the last status change and its reason); open their orders or live cart;
+**Block…** (signs them out everywhere; they can't sign in or check out) or **Unblock…**, each with a
+reason. A closed account reads "Closed account" and shows no contact details.
+
 ### Customers › Carts & wishlists
 Abandonment stats, cart timeline with a live re-quote, most-wishlisted products, and the cleanup
-sweep. There is no customer directory API; customer ids appear here and in orders.
+sweep. A customer's live cart also opens from their page.
 
 ### Orders (P9, only if approved)
 Order list/detail with guarded status changes and cancellation, **manual** shipments (docket number,

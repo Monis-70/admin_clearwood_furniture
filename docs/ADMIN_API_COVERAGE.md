@@ -24,9 +24,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P5 | Pricing, coupons, customer groups, tax & GST, delivery charges | 46 |
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
-| P8 | Enquiries, carts & wishlists | 10 |
+| P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 20 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 3 |
 | **Total** | | **323** |
 
 ## 2. Legend
@@ -414,9 +413,9 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
-| GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers?id= → Customer detail | SA AD OM | — | G | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
-| POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers?id= → Block / Unblock | SA AD OM | Reversible | U | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
+| GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
+| GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers/view?id= → Customer page | SA AD OM | — | G | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
+| POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers/view?id= → Block… / Unblock… | SA AD OM | Reversible | U | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 (reason required, version last read) |
 
 ### Carts & wishlists (6)
 
@@ -426,7 +425,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/carts/stats` | Abandonment rate, average value, top abandoned products | `order.customer.read` | — | /carts → Stats header | SA AD OM | — | G | **P8** ✓ |  |
 | GET | `/carts/{id}` | Cart with event timeline and live re-quote | `order.customer.read` | — | /carts?id= → Cart drawer | SA AD OM | — | G | **P8** ✓ |  |
 | POST | `/carts/cleanup` | Mark abandoned and expire stale carts | `order.customer.update` | yes | /carts → Run cart cleanup | SA AD OM | Irreversible | A | **P8** ✓ |  |
-| GET | `/customers/{id}/cart` | A customer's active cart | `order.customer.read` | — | /carts?customer= → Customer cart | SA AD OM | — | G | **P8** ✓ |  |
+| GET | `/customers/{id}/cart` | A customer's active cart | `order.customer.read` | — | /carts?customer=, /customers/view?id= → Customer cart | SA AD OM | — | G | **P8** ✓ |  |
 | GET | `/wishlists/stats` | Most-wishlisted products and price-drop candidates | `order.customer.read` | — | /carts?tab=wishlists → Wishlist insights | SA AD OM | — | G | **P8** ✓ |  |
 
 ### Orders (limited verification) (26)

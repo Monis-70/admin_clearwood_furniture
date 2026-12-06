@@ -1,0 +1,217 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Ban, ClipboardList, ShieldCheck, ShoppingCart } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+
+import { KeyValueList } from '@/components/patterns/key-value-list';
+import { PageHeader } from '@/components/patterns/page-header';
+import {
+  ErrorState,
+  NotFoundState,
+  PermissionNotice,
+  SectionLoader,
+} from '@/components/patterns/states';
+import { StatusBadge } from '@/components/patterns/status-badge';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/surface';
+import { hasCode } from '@/lib/api/errors';
+import { cartsRoutes } from '@/lib/api/routes/carts';
+import { customersRoutes } from '@/lib/api/routes/customers';
+import { ordersRoutes } from '@/lib/api/routes/orders';
+import { formatDateTime } from '@/lib/format/datetime';
+import { usePermissions } from '@/lib/permissions/use-permissions';
+import { cachePolicy } from '@/lib/query/policies';
+
+import { customerKeys, customersApi } from './api';
+import { CUSTOMER_STATUS, contactOf, customerName, ordersHref } from './model';
+
+const CustomerStatusDialog = dynamic(
+  () => import('./status-dialog').then((m) => m.CustomerStatusDialog),
+  { ssr: false },
+);
+const CartDetailSheet = dynamic(
+  () => import('../carts/cart-detail-sheet').then((m) => m.CartDetailSheet),
+  { ssr: false },
+);
+
+const BACK = { backHref: '/customers', backLabel: 'Back to customers' };
+
+export function CustomerViewScreen() {
+  const { canCall } = usePermissions();
+  const id = useSearchParams().get('id');
+  if (!canCall(customersRoutes.get))
+    return <PermissionNotice area="customers" all={['order.customer.read']} />;
+  if (!id) return <NotFoundState title="No customer chosen" {...BACK} />;
+  return <CustomerView id={id} />;
+}
+
+function Contact({ value, verified }: { value: string | null; verified: boolean }) {
+  if (!value) return <>—</>;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="break-all">{value}</span>
+      <Badge tone={verified ? 'success' : 'neutral'}>
+        {verified ? 'Verified' : 'Not verified'}
+      </Badge>
+    </span>
+  );
+}
+
+function CustomerView({ id }: { id: string }) {
+  const { canCall } = usePermissions();
+  const queryClient = useQueryClient();
+  const [dialog, setDialog] = useState<'status' | 'cart' | null>(null);
+  const customer = useQuery({
+    queryKey: customerKeys.detail(id),
+    queryFn: ({ signal }) => customersApi.get(id, signal),
+    ...cachePolicy.detail,
+  });
+
+  if (customer.isPending) return <SectionLoader label="Loading customer…" />;
+  if (customer.error) {
+    return hasCode(customer.error, 'NOT_FOUND') ? (
+      <NotFoundState title="Customer not found" {...BACK} />
+    ) : (
+      <ErrorState error={customer.error} onRetry={() => void customer.refetch()} />
+    );
+  }
+  const c = customer.data;
+  const name = customerName(c);
+  const contact = contactOf(c);
+  const closed = c.status === 'CLOSED';
+  const canChange = !closed && canCall(customersRoutes.setStatus);
+  const showOrders = canCall(ordersRoutes.list);
+  const showCart = canCall(cartsRoutes.customerCart);
+  /** Every change is followed by a fresh read of the customer and of the list. */
+  const reread = () => {
+    setDialog(null);
+    void queryClient.invalidateQueries({ queryKey: customerKeys.all });
+  };
+
+  return (
+    <>
+      <Link
+        href="/customers"
+        className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        Customers
+      </Link>
+      <PageHeader
+        title={name}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={c.status} registry={CUSTOMER_STATUS} />
+            <span>Joined {formatDateTime(c.createdAt)}</span>
+          </span>
+        }
+        actions={
+          canChange ? (
+            c.status === 'BLOCKED' ? (
+              <Button variant="outline" onClick={() => setDialog('status')}>
+                <ShieldCheck aria-hidden />
+                Unblock…
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="text-destructive"
+                onClick={() => setDialog('status')}
+              >
+                <Ban aria-hidden />
+                Block…
+              </Button>
+            )
+          ) : null
+        }
+      />
+      {closed ? (
+        <Alert tone="neutral" title="Closed account" className="mb-4">
+          The customer closed this account
+          {c.closedAt ? ` on ${formatDateTime(c.closedAt)}` : ''}. Its name and contact details were
+          removed and it can’t be used to sign in again; its orders are kept.
+        </Alert>
+      ) : c.status === 'BLOCKED' ? (
+        <Alert tone="warning" title="Blocked" className="mb-4">
+          They can’t sign in or check out until someone unblocks them.
+        </Alert>
+      ) : null}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Account</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <KeyValueList
+              items={[
+                {
+                  label: 'Email',
+                  value: <Contact value={contact.email} verified={c.emailVerified} />,
+                },
+                {
+                  label: 'Phone',
+                  value: <Contact value={contact.phone} verified={c.phoneVerified} />,
+                },
+                { label: 'Marketing e-mails', value: c.marketingOptIn ? 'Yes' : 'No' },
+                { label: 'WhatsApp updates', value: c.acceptsWhatsapp ? 'Yes' : 'No' },
+                {
+                  label: 'Last sign-in',
+                  value: c.lastLoginAt ? formatDateTime(c.lastLoginAt) : 'Never',
+                },
+                ...(c.lockedUntil && new Date(c.lockedUntil).getTime() > customer.dataUpdatedAt
+                  ? [
+                      {
+                        label: 'Sign-in locked until',
+                        value: formatDateTime(c.lockedUntil),
+                        hint: 'After too many failed sign-in attempts.',
+                      },
+                    ]
+                  : []),
+                {
+                  label: 'Last status change',
+                  value: c.statusChangedAt ? formatDateTime(c.statusChangedAt) : 'Never changed',
+                  hint: c.statusReason ? `Reason: ${c.statusReason}` : undefined,
+                },
+              ]}
+            />
+          </CardContent>
+        </Card>
+        {showOrders || showCart ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Shopping</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col items-start gap-2">
+              {showOrders ? (
+                <Button asChild variant="outline">
+                  <Link href={ordersHref(c.id)}>
+                    <ClipboardList aria-hidden />
+                    Orders
+                  </Link>
+                </Button>
+              ) : null}
+              {showCart ? (
+                <Button variant="outline" onClick={() => setDialog('cart')}>
+                  <ShoppingCart aria-hidden />
+                  Live cart
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+      {dialog === 'status' ? (
+        <CustomerStatusDialog customer={c} onClose={() => setDialog(null)} onChanged={reread} />
+      ) : null}
+      {dialog === 'cart' ? (
+        <CartDetailSheet customerId={c.id} onClose={() => setDialog(null)} />
+      ) : null}
+    </>
+  );
+}

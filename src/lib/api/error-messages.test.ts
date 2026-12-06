@@ -113,6 +113,11 @@ describe('describeError', () => {
       'This order changed while you were working on it. Reload it and try again.',
     ],
     [404, 'CAPABILITY_OFF', "This isn't switched on for this shop yet."],
+    [
+      409,
+      'CUSTOMER_CLOSED',
+      'This customer closed their account, so it can’t be blocked or unblocked.',
+    ],
   ])('explains %i %s in the agreed words, not the server sentence', (status, code, text) => {
     const result = describeError(error(status, code, 'Server sentence.'));
     expect(result.message).toBe(text);

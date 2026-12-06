@@ -223,10 +223,11 @@ export const MISSING_BACKEND_CAPABILITIES: readonly {
 }[] = [
   {
     area: 'Customers',
-    capability: 'Customer directory and search (F9)',
+    capability: "A customer's addresses, group membership, wishlist and status history",
     today:
-      'customer groups add and remove members by customer id; a cart is read by customer id (GET /customers/{id}/cart)',
-    needs: 'an admin customer list/search endpoint behind order.customer.read',
+      'GET /customers/{id} gives contact, verification, consent and the last status change with its reason; the live cart is read per customer (GET /customers/{id}/cart)',
+    needs:
+      'per-customer reads of addresses, groups, wishlist and status history; the admin never assembles them from other lists',
   },
   {
     area: 'Business enquiries',
@@ -2593,28 +2594,28 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Customers table',
       'L',
       '-',
-      'P10',
-      'New at backend fc5f5e2; classified in the re-pin, wired by ADM-38',
+      'P8',
+      'New at backend fc5f5e2; wired by ADM-38',
     ],
     [
       'GET /customers/{id}',
       'One customer: contact, verification, consent, status and its last reason',
-      '/customers?id=',
-      'Customer detail',
+      '/customers/view?id=',
+      'Customer page',
       'G',
       '-',
-      'P10',
-      'New at backend fc5f5e2; classified in the re-pin, wired by ADM-38',
+      'P8',
+      'New at backend fc5f5e2; wired by ADM-38',
     ],
     [
       'POST /customers/{id}/status',
       'Block or unblock a customer (blocking ends every session)',
-      '/customers?id=',
-      'Block / Unblock',
+      '/customers/view?id=',
+      'Block… / Unblock…',
       'U',
       'R',
-      'P10',
-      'New at backend fc5f5e2; classified in the re-pin, wired by ADM-38',
+      'P8',
+      'New at backend fc5f5e2; wired by ADM-38 (reason required, version last read)',
     ],
   ]),
   ...section('Carts & wishlists', [
@@ -2649,7 +2650,7 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'GET /customers/{id}/cart',
       "A customer's active cart",
-      '/carts?customer=',
+      '/carts?customer=, /customers/view?id=',
       'Customer cart',
       'G',
       '-',

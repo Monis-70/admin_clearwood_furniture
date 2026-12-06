@@ -213,6 +213,31 @@ describe('Orders', () => {
     expect(await screen.findByText("You don't have access to orders")).toBeInTheDocument();
   });
 
+  it("lists one customer's orders when the customer page links here, and says so", async () => {
+    const searches: string[] = [];
+    server.use(
+      http.get(
+        `${API}/admin/orders`,
+        guarded((_, request) => {
+          searches.push(new URL(request.url).search);
+          return ok([row], 200, meta(1));
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrdersScreen />, 'ORDER_MANAGER', '/orders', 'customerId=cus_1');
+    expect(await screen.findByText('Only this customer’s orders are listed.')).toBeInTheDocument();
+    expect(new URLSearchParams(searches[0]).get('customerId')).toBe('cus_1');
+    expect(screen.getByRole('link', { name: 'Open the customer' })).toHaveAttribute(
+      'href',
+      '/customers/view?id=cus_1',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Show all orders' }));
+    await waitFor(() => expect(new URLSearchParams(searches.at(-1)).has('customerId')).toBe(false));
+    expect(screen.queryByText('Only this customer’s orders are listed.')).not.toBeInTheDocument();
+  });
+
   it('shows what the server allows when a status change is refused', async () => {
     server.use(
       http.get(

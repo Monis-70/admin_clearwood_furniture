@@ -20,6 +20,7 @@ import { mediaRoutes } from './routes/media';
 import { contentRoutes } from './routes/content';
 import { enquiriesRoutes } from './routes/enquiries';
 import { cartsRoutes } from './routes/carts';
+import { customersRoutes } from './routes/customers';
 import { ordersRoutes } from './routes/orders';
 import { paymentsRoutes } from './routes/payments';
 import { shipmentsRoutes } from './routes/shipments';
@@ -57,6 +58,7 @@ export const endpoints = {
   content: contentRoutes,
   enquiries: enquiriesRoutes,
   carts: cartsRoutes,
+  customers: customersRoutes,
   orders: ordersRoutes,
   payments: paymentsRoutes,
   shipments: shipmentsRoutes,

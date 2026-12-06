@@ -19,6 +19,7 @@ export interface OrderListQuery {
   q?: string;
   status?: string;
   paymentStatus?: string;
+  customerId?: string;
   from?: string;
   to?: string;
 }

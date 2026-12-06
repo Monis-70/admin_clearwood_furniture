@@ -14,8 +14,10 @@ import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { customersRoutes } from '@/lib/api/routes/customers';
 import { ordersRoutes } from '@/lib/api/routes/orders';
 import { formatDateTime, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -34,10 +36,12 @@ export function OrdersScreen() {
 }
 
 function Orders() {
-  const params = useListParams<'status' | 'paymentStatus'>({
-    filters: ['status', 'paymentStatus'],
+  const { canCall } = usePermissions();
+  const params = useListParams<'status' | 'paymentStatus' | 'customerId'>({
+    filters: ['status', 'paymentStatus', 'customerId'],
     defaultSort: 'createdAt',
   });
+  const customerId = params.filters.customerId;
   const query: OrderListQuery = {
     page: params.page,
     limit: params.limit,
@@ -46,6 +50,7 @@ function Orders() {
     ...(params.q ? { q: params.q } : {}),
     ...(params.filters.status ? { status: params.filters.status } : {}),
     ...(params.filters.paymentStatus ? { paymentStatus: params.filters.paymentStatus } : {}),
+    ...(customerId ? { customerId } : {}),
   };
   const rows = useQuery({
     queryKey: orderKeys.list(query),
@@ -135,6 +140,25 @@ function Orders() {
         description="Every order placed on the storefront. Open one to confirm it, move it along, ship it or cancel it."
       />
       <OnHoldNotice domain="payments" className="mb-4" />
+      {customerId ? (
+        <Alert tone="info" title="One customer’s orders" className="mb-4">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            Only this customer’s orders are listed.
+            {canCall(customersRoutes.get) ? (
+              <Link href={`/customers/view?id=${encodeURIComponent(customerId)}`}>
+                Open the customer
+              </Link>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => params.setFilter('customerId', null)}
+            >
+              Show all orders
+            </Button>
+          </span>
+        </Alert>
+      ) : null}
       <DataTable
         label="Orders"
         columns={columns}
@@ -182,14 +206,22 @@ function Orders() {
           />
         }
         emptyFiltered={
-          <EmptyState
-            title="No order matches these filters"
-            action={
-              <Button variant="outline" onClick={params.clearAll}>
-                Clear filters
-              </Button>
-            }
-          />
+          customerId && params.activeFilterCount === 1 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title="No orders from this customer"
+              description="Their orders appear here once they check out."
+            />
+          ) : (
+            <EmptyState
+              title="No order matches these filters"
+              action={
+                <Button variant="outline" onClick={params.clearAll}>
+                  Clear filters
+                </Button>
+              }
+            />
+          )
         }
       />
     </>

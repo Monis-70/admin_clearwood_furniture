@@ -59,7 +59,8 @@ the pinned route inventory plus the vendored shared types, so this is documentat
 | Search | insights, synonyms (with a live storefront try), index jobs and rebuilds, popularity, per-product search document | reindex runs in the request (C6) |
 | Content | pages with a generated block builder, banners, announcements, FAQs, help centre, testimonials, stores, navigation, site settings, sitemap | publish blockers from `422 PAGE_NOT_PUBLISHABLE` |
 | Enquiries | list, detail, status, assignment, internal note (versioned) | E1 |
-| Carts | stats, carts, a customer's cart, wishlists, clean-up | F9 |
+| Customers | directory (search, status filter), customer page (contact, consent, last status change, orders, live cart), block and unblock with a reason | AG-1 (ADM-38) |
+| Carts | stats, carts, a customer's cart, wishlists, clean-up | |
 | Orders | list, view, status (server-allowed steps), cancel (typed confirmation), manual shipments, AWB, invoice, documents, money check, shipments + NDR, notification log, reports (CSV) | E2 |
 | System | admin users, roles and permissions, audit log, entity history on records, status and integrations, maintenance (storage report, collection re-evaluation), own account | |
 | Dashboard | work queues: orders to prepare, delivery problems, new enquiries, low stock, not published yet, missing images, missing information, recent admin activity | links to the filtered lists |
@@ -71,10 +72,10 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 | # | Risk | Status | Evidence / reason |
 | --- | --- | --- | --- |
 | F1–F8, F10–F13, F14, M1–M3, R1–R6, G1, G2 | Earlier findings | FIXED | see ADMIN_ARCHITECTURE §12 and §21 |
-| F9 | No admin customer directory or search | NEEDS PRODUCT DECISION | missing backend capability; groups and carts work by customer id; nothing is faked |
+| F9 | No admin customer directory or search | FIXED | AG-1 (backend `fc5f5e2`); the Customers screen (ADM-38). Per-customer addresses, groups, wishlist and status history are asks (no API) |
 | F14-db | Databases seeded before `127dd5d` keep the old category links, so those products stay blocked | NEEDS PRODUCT DECISION | fix in the admin (link attributes on the categories) or a reviewed one-off data migration |
 | M4–M8, S1, T1 | Accepted media, import and E2E behaviours | INTENTIONALLY ACCEPTED | unchanged from the pre-final closure |
-| S2 | Four permission codes have no endpoint (`order.customer.block`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`) | NEEDS PRODUCT DECISION | roles may hold them; no UI is built for them |
+| S2 | Three permission codes have no endpoint (`order.customer.export`, `lead.enquiry.export`, `system.audit.export`); `order.customer.block` guards the customer status route since AG-1 | NEEDS PRODUCT DECISION | roles may hold them; no UI is built for them |
 | S3 | OpenAPI debt (172 routes) | OUT OF SCOPE | backend ratchet |
 | B1 | Bundle budget broken since P5 (all routes and icons on every page) | FIXED | per-domain route modules, lazy icons and dialogs; every page within 280 KB, largest 278.1 KB (`/content/pages`). Headroom is small; the gate fails the build on growth |
 | E1 | Business enquiries have no quote, no discussion history and no link to the resulting order | NEEDS PRODUCT DECISION | missing backend capabilities; flow today: enquiry → assign → status + one note → customer orders on the storefront |
@@ -99,7 +100,7 @@ Status values: FIXED · STILL OPEN · INTENTIONALLY ACCEPTED · OUT OF SCOPE · 
 | Class | Items |
 | --- | --- |
 | BLOCKER | none |
-| PRODUCT DECISION | F9 customer directory; E1 enquiry quote/history/order link; E2 orders go-live while payments, refunds and courier are on hold; admin-created orders (missing capability); S2 permissions without endpoints; F14-db for databases seeded earlier |
+| PRODUCT DECISION | E1 enquiry quote/history/order link; E2 orders go-live while payments, refunds and courier are on hold; admin-created orders (missing capability); S2 permissions without endpoints; F14-db for databases seeded earlier |
 | OPTIONAL (backend hardening) | C4, C5, C7, C8; background reindex (C6); presigned uploads; OpenAPI debt (S3) |
 | OUT OF SCOPE | the 35 on-hold integration routes; deployment and production configuration (D1); review and push of the three backend commits by the owner |
 
@@ -193,3 +194,4 @@ stack belonged to the storefront's 12B session, so no real-backend suite ran.
 | ADM-07 | "Cancel order" follows `order.cancellable` (disabled with the reason in words when false); the order lists its stock holds, a cancelled sale as "Returned to stock (order cancelled)". Real-stack proof: final pass |
 | ADM-08 | Interim guard: "Change status" offers fulfilment steps only (no Cancelled, Expired, Payment failed, Refunded, Partly refunded) until backend A-030 is on `main`; O1 now reads: order statuses are a guarded subset, shipment statuses are all offered |
 | ADM-25 | Collection Products tab reads the collection's own order (`GET …/products`). Manual: drag or move buttons, **Save this order** sends only changed positions; add and remove keep places (new ones at the end); re-read after every write; read whole up to 1,000, editing off beyond. Automatic: read-only, paged. Storefront proof: final pass |
+| ADM-38 | **Customers** (`/customers`, `/customers/view?id=`): search, status filter and the handoff's columns and status words; a closed account reads "Closed account" with no contact; the page links "Orders" (orders list filtered by `customerId`) and opens the live cart on demand; Block… / Unblock… with a required reason and the version last read, re-read after each change, both 409s in the handoff's words. F9 closed. Asks: per-customer addresses, groups, wishlist, status history. Storefront proof (sign-in refused, then allowed): final pass |

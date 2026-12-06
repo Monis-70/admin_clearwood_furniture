@@ -40,6 +40,7 @@ import {
   Truck,
   Upload,
   UserCog,
+  UserRound,
   Users,
   Warehouse,
   type LucideIcon,
@@ -92,6 +93,7 @@ export const NAV_ICONS = {
   Truck,
   Upload,
   UserCog,
+  UserRound,
   Users,
   Warehouse,
 } satisfies Record<string, LucideIcon>;

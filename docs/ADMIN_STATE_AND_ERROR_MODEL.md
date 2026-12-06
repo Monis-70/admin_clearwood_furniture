@@ -59,6 +59,7 @@ and 502/503/504 only, never for 4xx or 429; mutations `retry: 0`. Queries pause 
 | Banners/announcements/FAQs/help/testimonials/stores/menus | their list; reorder is optimistic |
 | Content settings | settings query |
 | Enquiry update | enquiry detail (from response); queue |
+| Customer block / unblock | customer detail and customers list, read again after success and after a 409 |
 | Admin user changes | users list; if it is the current user → `/auth/me` |
 | Sign-out / session lost | `queryClient.clear()` |
 
@@ -70,6 +71,8 @@ and 502/503/504 only, never for 4xx or 429; mutations `retry: 0`. Queries pause 
 - **Versioned entities**: send `version`; on `409 STALE_RESOURCE {yourVersion, currentVersion}`
   open `VersionConflictDialog` ("Someone else changed this record") with **Reload latest**,
   **Compare** (your values beside the saved ones, changed fields only) and **Cancel**; never auto-merge.
+  A customer's block or unblock has no fields to compare (only a reason): its dialog shows "Someone
+  else changed this customer. Reload to see the latest, then try again." with **Reload customer**.
 - **Idempotency**: for the 18 routes that support it, a UUID `Idempotency-Key` is created when the
   user starts the action and reused for retries of the same attempt. `Idempotent-Replay: true`
   (readable same-origin) is treated as success. `409 IDEMPOTENCY_IN_PROGRESS` → "This change is

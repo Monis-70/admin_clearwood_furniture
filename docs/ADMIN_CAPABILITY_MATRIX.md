@@ -11,8 +11,8 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 285 | 6 | 291 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 3 | 0 | 3 |
+| UI required: built | wired in the endpoint registry and used by a screen | 288 | 6 | 294 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 34 | 0 | 34 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 117 | 117 |
@@ -46,23 +46,15 @@ Implemented through phase **P9**.
 | Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 4 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
-| Customers | 3 | 0 | 3 | 0 | 0 | 0 |
+| Customers | 3 | 3 | 0 | 0 | 0 | 0 |
 | Orders (limited verification) | 26 | 20 | 0 | 6 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (3 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (0 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
-
-### Customers (3)
-
-| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
-| --- | --- | --- | --- | --- | --- | --- |
-| P10 | GET | `/customers` | Find customers by name, email or phone (AG-1) | /customers → Customers table | `order.customer.read` | — |
-| P10 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | /customers?id= → Customer detail | `order.customer.read` | — |
-| P10 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | /customers?id= → Block / Unblock | `order.customer.block` | reversible |
 
 ## 4. Permission matrix
 
@@ -121,9 +113,9 @@ and the password-reset pair, which is on hold).
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 0 | 0 | 2 |
 | `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
-| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 9 | 7 | 2 | 0 |
+| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 9 | 9 | 0 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
-| `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 0 | 1 | 0 |
+| `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 0 | 0 | 2 |
 | `payment.settings.update` | ✓ |  |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.read` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
@@ -376,7 +368,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/collections/{id}/evaluate` | A | - | `catalog.collection.update` | yes | params: idParamSchema | — | — | UI required: built |
 | POST | `/collections/evaluate-all` | A | - | `catalog.collection.update` | yes | — | — | — | UI required: built |
 | POST | `/collections/rules/preview` | P | - | `catalog.collection.update` | yes | body: collectionRulePreviewSchema | — | — | UI required: built |
-| POST | `/customers/{id}/status` | U | R | `order.customer.block` | yes | params: idParamSchema; body: customerStatusChangeSchema | — | — | UI required: final UI phase |
+| POST | `/customers/{id}/status` | U | R | `order.customer.block` | yes | params: idParamSchema; body: customerStatusChangeSchema | — | — | UI required: built |
 | POST | `/media-folders` | C | - | `media.asset.update` | yes | body: mediaFolderCreateSchema | — | — | UI required: built |
 | POST | `/media/{id}/replace` | UP | - | `media.asset.update` | yes | params: idParamSchema | — | media-replace | UI required: built |
 | POST | `/media/{id}/reprocess` | A | - | `media.asset.update` | yes | params: idParamSchema | — | — | UI required: built |
@@ -454,7 +446,7 @@ Not offered by the API at `a143814`. The admin shows none of them and imitates n
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
-| Customers | Customer directory and search (F9) | customer groups add and remove members by customer id; a cart is read by customer id (GET /customers/{id}/cart) | an admin customer list/search endpoint behind order.customer.read |
+| Customers | A customer's addresses, group membership, wishlist and status history | GET /customers/{id} gives contact, verification, consent and the last status change with its reason; the live cart is read per customer (GET /customers/{id}/cart) | per-customer reads of addresses, groups, wishlist and status history; the admin never assembles them from other lists |
 | Business enquiries | A quote (amount or document) on an enquiry | status QUOTED plus one admin note; the customer then places a normal order on the storefront | a quote field or entity, and a decision on who issues quotes |
 | Business enquiries | Discussion history on an enquiry | one admin note (adminNote), replaced on each save | an enquiry notes or messages endpoint |
 | Business enquiries | Link an enquiry to the order it became | no reference between an enquiry and an order | an order reference on the enquiry, or a conversion endpoint |

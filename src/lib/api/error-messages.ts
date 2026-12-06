@@ -215,6 +215,12 @@ const BY_CODE: Record<string, Rule> = {
     action: 'reload',
     tone: 'warning',
   },
+  CUSTOMER_CLOSED: {
+    title: 'Account closed',
+    message: 'This customer closed their account, so it can’t be blocked or unblocked.',
+    action: 'reload',
+    tone: 'warning',
+  },
   WRITE_CONFLICT: {
     title: 'Another change landed first',
     message: 'Try again: nothing was saved.',

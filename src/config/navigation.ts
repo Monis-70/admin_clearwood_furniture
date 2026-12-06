@@ -364,6 +364,15 @@ export const NAVIGATION: readonly NavGroup[] = [
     label: 'Customers',
     items: [
       {
+        id: 'customers',
+        label: 'Customers',
+        href: '/customers',
+        icon: 'UserRound',
+        requires: { all: ['order.customer.read'] },
+        phase: 8,
+        description: 'Find a customer, see their orders, block or unblock them.',
+      },
+      {
         id: 'carts',
         label: 'Carts & wishlists',
         href: '/carts',
