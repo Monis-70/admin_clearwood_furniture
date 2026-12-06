@@ -239,22 +239,23 @@ pass with the shared local stack, run after the storefront's 12B finished. 12B's
 | ADM-58 | `stack.ps1 backend -DevOutbox -SsrToken` (dev outbox; the storefront's SSR token, never printed); `stack.ps1 status` names the API on `:7181` and `:7185` (checkout, commit, clean or not, dev outbox on/off) and the live Redis policy. `Get-BackendEnv` unchanged (same 172 keys) |
 | ADM-56 | Applied live with `CONFIG SET` (1.75 MB of 128 MB in use): `allkeys-lru` → `noeviction`, no restart. A restart would bring the old policy back until `stack.ps1 up` recreates Redis; `status` shows it |
 | ADM-02 | The specifications test ran on the real stack for the first time and passed (baseline and final run) |
-| ADM-07 | Proven on the real stack: a cancelled one-unit COD order puts the unit back on sale in the public read (0.1 s) and on the storefront's product page (out of stock 3.5 s after the sale, in stock 2 s after the cancel) |
+| ADM-07 | Proven on the real stack: a cancelled one-unit COD order puts the unit back on sale in the public read (0.1 s) and on the storefront's product page (out of stock 3.2 s after the sale, in stock 1.9 s after the cancel) |
 | ADM-38 | Proven: once blocked, sign-in 403 `ACCOUNT_DISABLED`, the earlier session 401 `ACCOUNT_DISABLED`, its refresh 401 `TOKEN_INVALID`, and the storefront's sign-in page refuses; unblocked, sign-in works again, on the storefront page too |
 | ADM-55 | Proven: the public settings carry the assisted-order form and the typical delivery time at once after saving and drop both when cleared |
-| ADM-25 | Proven: a manual collection's new order (by drag, then by "Move … down") is the public order within 0.1 s and the storefront page's order within 4.2 s |
-| ADM-57 | The dropdown menu (behind a same-API facade) and the tooltip's positioned bubble load on first use: every page that was at or above 270 KB lost about 31 KB; the largest page is 256.2 KB (was 278.2). The fake-API axe audits wait for enter animations first |
+| ADM-25 | Proven: a manual collection's new order (by drag, then by "Move … down") is the public order within 0.1 s and the storefront page's order within 4 s |
+| ADM-57 | The dropdown menu (behind a same-API facade) and the tooltip's positioned bubble load on first use: every page that was at or above 270 KB lost 20.5–31.1 KB; the largest page is 256.4 KB (was 278.2). A press made while the code is still on its way can be taken back (Escape, a press or focus elsewhere), as on an open menu. The fake-API axe audits wait for enter animations first |
 
-Gates of Pass 3 (7 Dec 2026, code at `c2fc405`): `npm run verify` green (contracts against `a143814`:
+Gates of Pass 3 (7 Dec 2026, code at `8a62fd0`): `npm run verify` green (contracts against `a143814`:
 29 shared files, 446 routes, 323 admin, all classified, 288 wired; coverage; both generated docs;
-typecheck; lint; format; **472 unit and component tests in 72 files**; build; bundle budgets);
+typecheck; lint; format; **475 unit and component tests in 72 files**; build; bundle budgets);
 `npx playwright test` (fake API) **23 passed** (19 desktop, 4 phone; one worker); `npm run e2e:real`
-**82 passed** (70 desktop, 12 phone, in 8.9 min with one worker, the four proofs included; the
+**82 passed** (70 desktop, 12 phone, in 8.8 min with one worker, the four proofs included; the
 baseline on `4c484db`, before this pass's code: **79 passed** in 8.2 min, nothing to classify);
 `npm run e2e:ratelimit` **1 passed**; `contracts:check -- --against-backend` green (matches the
 backend working tree at `a143814`). The new checks were run against the code before their change:
 ADM-58's fail 9 of 11, ADM-56's 3 of 3, ADM-57's fetch-on-first-use tests fail (its behaviour tests
-pass on both, by design), and the customers axe test failed 3 runs in 5 without `settle`. The proofs
+pass on both, by design), the review fix's three fail on `c2fc405`, and the customers axe test
+failed 3 runs in 5 without `settle`. The proofs
 exercise features built in pass 2.
 
 Bundle sizes (first-load JS per page, gzip; budget 280 KB), before and after this pass; shared by
@@ -263,54 +264,54 @@ page references, including the sign-in pages, which grew by 0.3 KB):
 
 | Route | Before (KB) | After (KB) |
 | --- | --- | --- |
-| `/catalog/products` | 278.2 | 247.0 |
-| `/pricing/price-rules` | 277.9 | 246.8 |
-| `/orders` | 277.8 | 246.6 |
-| `/catalog/categories` | 277.6 | 246.5 |
-| `/orders/shipments` | 276.9 | 245.7 |
-| `/pricing/price-lists` | 276.9 | 256.2 |
-| `/search` | 276.6 | 245.5 |
-| `/search/insights` | 276.6 | 245.5 |
-| `/search/synonyms` | 276.6 | 245.5 |
-| `/catalog/import-export` | 276.3 | 245.1 |
-| `/catalog/attributes` | 276.1 | 244.9 |
-| `/orders/notifications` | 275.9 | 244.7 |
-| `/catalog/inventory` | 275.7 | 244.5 |
-| `/catalog/collections` | 275.5 | 244.3 |
-| `/content/banners` | 275.3 | 244.2 |
-| `/content/pages` | 275.3 | 244.2 |
-| `/pricing/coupons` | 275.3 | 244.2 |
-| `/pricing/discount-rules` | 275.1 | 244.0 |
-| `/carts` | 274.8 | 243.7 |
-| `/system/users` | 274.5 | 243.4 |
-| `/enquiries` | 274.4 | 243.2 |
-| `/catalog/brands` | 274.1 | 242.9 |
-| `/system/audit-log` | 274.0 | 242.9 |
-| `/pricing/tax` | 273.9 | 242.7 |
-| `/customers` | 272.5 | 241.3 |
-| `/content/pages/edit` | 266.2 | 246.5 |
-| `/orders/view` | 265.2 | 234.0 |
-| `/system/roles` | 264.9 | 237.0 |
-| `/` | 264.5 | 233.3 |
-| `/media` | 264.3 | 233.1 |
-| `/pricing/simulator` | 263.9 | 232.7 |
-| `/catalog/products/edit` | 263.5 | 232.4 |
-| `/pricing/delivery` | 261.5 | 240.9 |
-| `/content/navigation` | 261.3 | 230.1 |
-| `/content/help-centre` | 260.9 | 229.8 |
-| `/content/faqs` | 260.7 | 229.6 |
-| `/content/testimonials` | 260.7 | 229.6 |
-| `/content/stores` | 260.7 | 229.6 |
-| `/content/announcements` | 259.0 | 227.8 |
-| `/orders/attention` | 259.0 | 227.8 |
-| `/customers/view` | 257.7 | 226.6 |
-| `/system/status` | 257.0 | 225.8 |
-| `/account` | 256.2 | 225.0 |
-| `/orders/reports` | 255.8 | 224.6 |
-| `/catalog/merchandising` | 255.7 | 224.5 |
-| `/catalog/settings` | 254.1 | 222.9 |
-| `/content/site-settings` | 250.9 | 219.7 |
-| `/catalog/products/new` | 250.9 | 219.7 |
+| `/catalog/products` | 278.2 | 247.2 |
+| `/pricing/price-rules` | 277.9 | 246.9 |
+| `/orders` | 277.8 | 246.8 |
+| `/catalog/categories` | 277.6 | 246.6 |
+| `/orders/shipments` | 276.9 | 245.9 |
+| `/pricing/price-lists` | 276.9 | 256.4 |
+| `/search` | 276.6 | 245.6 |
+| `/search/insights` | 276.6 | 245.6 |
+| `/search/synonyms` | 276.6 | 245.6 |
+| `/catalog/import-export` | 276.3 | 245.2 |
+| `/catalog/attributes` | 276.1 | 245.1 |
+| `/orders/notifications` | 275.9 | 244.8 |
+| `/catalog/inventory` | 275.7 | 244.7 |
+| `/catalog/collections` | 275.5 | 244.5 |
+| `/content/banners` | 275.3 | 244.3 |
+| `/content/pages` | 275.3 | 244.3 |
+| `/pricing/coupons` | 275.3 | 244.3 |
+| `/pricing/discount-rules` | 275.1 | 244.1 |
+| `/carts` | 274.8 | 243.8 |
+| `/system/users` | 274.5 | 243.5 |
+| `/enquiries` | 274.4 | 243.4 |
+| `/catalog/brands` | 274.1 | 243.1 |
+| `/system/audit-log` | 274.0 | 243.0 |
+| `/pricing/tax` | 273.9 | 242.9 |
+| `/customers` | 272.5 | 241.5 |
+| `/content/pages/edit` | 266.2 | 246.6 |
+| `/orders/view` | 265.2 | 234.1 |
+| `/system/roles` | 264.9 | 237.2 |
+| `/` | 264.5 | 233.5 |
+| `/media` | 264.3 | 233.3 |
+| `/pricing/simulator` | 263.9 | 232.8 |
+| `/catalog/products/edit` | 263.5 | 232.5 |
+| `/pricing/delivery` | 261.5 | 241.0 |
+| `/content/navigation` | 261.3 | 230.3 |
+| `/content/help-centre` | 260.9 | 229.9 |
+| `/content/faqs` | 260.7 | 229.7 |
+| `/content/testimonials` | 260.7 | 229.7 |
+| `/content/stores` | 260.7 | 229.7 |
+| `/content/announcements` | 259.0 | 228.0 |
+| `/orders/attention` | 259.0 | 227.9 |
+| `/customers/view` | 257.7 | 226.7 |
+| `/system/status` | 257.0 | 226.0 |
+| `/account` | 256.2 | 225.2 |
+| `/orders/reports` | 255.8 | 224.7 |
+| `/catalog/merchandising` | 255.7 | 224.6 |
+| `/catalog/settings` | 254.1 | 223.1 |
+| `/content/site-settings` | 250.9 | 219.9 |
+| `/catalog/products/new` | 250.9 | 219.8 |
 | `/login` | 248.0 | 248.3 |
 | `/change-password` | 248.0 | 248.3 |
 
