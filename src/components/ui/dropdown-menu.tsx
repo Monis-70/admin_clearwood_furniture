@@ -3,6 +3,7 @@
 import { Slot } from 'radix-ui';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -34,7 +35,7 @@ const menuCode = lazyModule<MenuParts>(() => import('./dropdown-menu-impl'));
 interface MenuState {
   /** The Radix parts, once this menu has opened for the first time. */
   parts: MenuParts | undefined;
-  press(keyboard: boolean): void;
+  press(keyboard: boolean, trigger: HTMLElement): void;
   /** True once, right after a keyboard press opened the menu. */
   takeKeyboardOpen(): boolean;
 }
@@ -57,10 +58,20 @@ function DropdownMenu({ children, ...props }: ComponentProps<MenuParts['Dropdown
   const [pressed, setPressed] = useState(false);
   const [parts, setParts] = useState<MenuParts | undefined>(undefined);
   const keyboardOpen = useRef(false);
+  const pressedOn = useRef<HTMLElement | null>(null);
   const wanted = pressed || props.open === true || props.defaultOpen === true;
+  const loading = wanted && !parts;
+  const { onOpenChange } = props;
+
+  /** Takes back an open that is still loading, as the open menu would have been dismissed. */
+  const cancel = useCallback(() => {
+    keyboardOpen.current = false;
+    setPressed(false);
+    onOpenChange?.(false);
+  }, [onOpenChange]);
 
   useEffect(() => {
-    if (!wanted || parts) return;
+    if (!loading) return;
     let active = true;
     menuCode.load().then(
       (loaded) => {
@@ -68,20 +79,42 @@ function DropdownMenu({ children, ...props }: ComponentProps<MenuParts['Dropdown
       },
       (error: unknown) => {
         if (!active) return;
-        setPressed(false);
+        cancel();
         notifyError(error, 'Could not open the menu');
       },
     );
+    // Until the code arrives: Escape, a press or focus anywhere but this trigger (another menu's
+    // too), cancels, so a late menu never opens over what the user did next.
+    const elsewhere = (target: EventTarget | null) =>
+      !(target instanceof Node && pressedOn.current?.contains(target));
+    const dismissIfElsewhere = (event: Event) => {
+      if (elsewhere(event.target)) cancel();
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') cancel();
+    };
+    document.addEventListener('pointerdown', dismissIfElsewhere, true);
+    document.addEventListener('focusin', dismissIfElsewhere, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
       active = false;
+      document.removeEventListener('pointerdown', dismissIfElsewhere, true);
+      document.removeEventListener('focusin', dismissIfElsewhere, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [wanted, parts]);
+  }, [loading, cancel]);
 
   const menu: MenuState = {
     parts,
-    press(keyboard) {
+    press(keyboard, trigger) {
+      // A second press while it loads takes it back, as a press on an open menu closes it.
+      if (loading) {
+        cancel();
+        return;
+      }
       keyboardOpen.current = keyboard;
-      props.onOpenChange?.(true);
+      pressedOn.current = trigger;
+      onOpenChange?.(true);
       // A controlled menu opens when its owner says so; the effect above then loads it.
       if (props.open !== undefined) return;
       setPressed(true);
@@ -98,7 +131,7 @@ function DropdownMenu({ children, ...props }: ComponentProps<MenuParts['Dropdown
   return (
     <MenuContext.Provider value={menu}>
       {Root ? (
-        <Root {...props} defaultOpen={props.defaultOpen ?? pressed}>
+        <Root {...props} defaultOpen={pressed || props.defaultOpen === true}>
           {children}
         </Root>
       ) : (
@@ -157,7 +190,7 @@ function DropdownMenuTrigger({
         if (event.defaultPrevented || disabled || event.button !== 0 || event.ctrlKey) return;
         // Keeps focus off the trigger so the menu can take it, as the Radix trigger does.
         event.preventDefault();
-        menu.press(false);
+        menu.press(false, event.currentTarget);
       }}
       onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
         onKeyDown?.(event);
@@ -165,7 +198,7 @@ function DropdownMenuTrigger({
         if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
           // Also stops the browser turning Enter or Space into a click.
           event.preventDefault();
-          menu.press(true);
+          menu.press(true, event.currentTarget);
         }
       }}
     />

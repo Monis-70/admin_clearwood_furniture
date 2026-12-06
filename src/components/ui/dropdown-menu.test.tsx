@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,18 +9,38 @@ import type * as Menu from './dropdown-menu';
 const menuCode = { fetched: 0 };
 let ui: typeof Menu;
 
-beforeEach(async () => {
-  // A fresh copy of the facade per test, so each starts with the menu code not yet fetched.
+/** A fresh copy of the facade, so a test starts with the menu code not yet fetched. */
+async function loadFacade(arrival?: Promise<void>) {
   vi.resetModules();
   menuCode.fetched = 0;
   vi.doMock('./dropdown-menu-impl', async (importOriginal) => {
     menuCode.fetched += 1;
+    await arrival;
     return importOriginal();
   });
   ui = await import('./dropdown-menu');
-});
+}
 
-function RowMenu({ onEdit = () => undefined }: { onEdit?: () => void }) {
+/** The menu code arrives only when the test says so. */
+async function loadFacadeHeldBack() {
+  let arrive = () => {};
+  await loadFacade(
+    new Promise<void>((resolve) => {
+      arrive = resolve;
+    }),
+  );
+  return () => act(async () => arrive());
+}
+
+beforeEach(() => loadFacade());
+
+function RowMenu({
+  product = 'Oak sofa',
+  onEdit = () => undefined,
+}: {
+  product?: string;
+  onEdit?: () => void;
+}) {
   const {
     DropdownMenu,
     DropdownMenuContent,
@@ -31,7 +51,7 @@ function RowMenu({ onEdit = () => undefined }: { onEdit?: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Actions for Oak sofa">
+        <button type="button" aria-label={`Actions for ${product}`}>
           …
         </button>
       </DropdownMenuTrigger>
@@ -113,5 +133,58 @@ describe('DropdownMenu loads on first use (ADM-57)', () => {
       'aria-expanded',
       'true',
     );
+  });
+
+  it('a press on a menu whose defaultOpen is false opens it', async () => {
+    const { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } = ui;
+    const user = userEvent.setup();
+    render(
+      <DropdownMenu defaultOpen={false}>
+        <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+  });
+});
+
+describe('DropdownMenu pressed while its code is on the way', () => {
+  it('never opens once Escape took the press back', async () => {
+    const arrive = await loadFacadeHeldBack();
+    const user = userEvent.setup();
+    render(<RowMenu />);
+    await user.click(trigger());
+    await user.keyboard('{Escape}');
+    await arrive();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('menu', { hidden: true })).not.toBeInTheDocument();
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+
+    // The code is here now: the next press opens at once.
+    await user.click(trigger());
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+  });
+
+  it('opens only the menu pressed last', async () => {
+    const arrive = await loadFacadeHeldBack();
+    const user = userEvent.setup();
+    render(
+      <>
+        <RowMenu />
+        <RowMenu product="Teak bed" />
+      </>,
+    );
+    await user.click(trigger());
+    await user.click(screen.getByRole('button', { name: 'Actions for Teak bed' }));
+    await arrive();
+    await screen.findByRole('menu');
+    expect(screen.getAllByRole('menu', { hidden: true })).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: 'Actions for Teak bed', hidden: true }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger(true)).toHaveAttribute('aria-expanded', 'false');
   });
 });
