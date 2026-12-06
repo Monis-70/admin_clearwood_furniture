@@ -4,6 +4,7 @@ import { NAVIGATION_MENU_COLUMN_MAX } from '../constants';
 import {
   BANNER_PLACEMENTS,
   BLOCK_TYPES,
+  CONTENT_DEVICES,
   CONTENT_STATUSES,
   DEVICE_KINDS,
   DEVICE_VISIBILITIES,
@@ -12,6 +13,7 @@ import {
   PAGE_TYPES,
 } from '../enums';
 import { booleanQuerySchema, listQuerySchema } from './common';
+import { leadFormKeySchema } from './catalogAdmin';
 
 /* ------------------------------------------------------------------ pages */
 
@@ -408,9 +410,18 @@ export type StoreUpdateInput = z.infer<typeof storeUpdateSchema>;
 /* ------------------------------------------------------- public rendering */
 
 export const contentPageQuerySchema = z
-  .object({ device: z.enum(DEVICE_KINDS).optional(), preview: z.coerce.boolean().optional() })
+  .object({ device: z.enum(CONTENT_DEVICES).optional(), preview: z.coerce.boolean().optional() })
   .strict();
 export type ContentPageQuery = z.infer<typeof contentPageQuerySchema>;
+
+/**
+ * BC-8: the announcement bar for one device; absent, read from the User-Agent. Not strict: this
+ * route never validated its query, so anything else a client sends is still ignored.
+ */
+export const contentAnnouncementQuerySchema = z.object({
+  device: z.enum(DEVICE_KINDS).optional(),
+});
+export type ContentAnnouncementQuery = z.infer<typeof contentAnnouncementQuerySchema>;
 
 export const cmsSlugParamSchema = z.object({ slug });
 export const categorySlugParamSchema = z.object({ categorySlug: slug });
@@ -444,14 +455,67 @@ export type NavigationItemUpdateInput = z.infer<typeof navigationItemUpdateSchem
 
 /* ----------------------------------------------------------- site settings */
 
-/** A value may be a scalar or a list of short lines (`site.usp_lines`). Objects stay unsupported. */
-export const contentSettingsSchema = z.record(
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(z.string().trim().min(1).max(200)).max(20),
-  ]),
-);
+/**
+ * BC-35: the lead form the checkout's assisted-order panel offers (a lead form key). Absent from
+ * `GET /settings/public` until an admin sets it; while set, enquiries under that key are accepted.
+ */
+export const ASSISTED_ENQUIRY_FORM_SETTING = 'checkout.assisted_enquiry_form';
+
+/** BC-38: the shop-wide delivery estimate, shown until a pincode gives the exact one. */
+export const TYPICAL_ETA_DAYS_SETTING = 'shipping.typical_eta_days';
+
+/** BC-38: whole days, `min <= max` ("Usually delivered in 3–6 days"). */
+export const typicalEtaDaysSchema = z
+  .object({
+    min: z.number().int().min(1).max(365),
+    max: z.number().int().min(1).max(365),
+  })
+  .strict()
+  .refine((value) => value.min <= value.max, {
+    message: 'max must be at least min',
+    path: ['max'],
+  });
+export type TypicalEtaDays = z.infer<typeof typicalEtaDaysSchema>;
+
+/** Keys with a value shape of their own; `null` removes the setting, so it is absent again. */
+const SETTING_VALUE_RULES: Readonly<Record<string, z.ZodTypeAny>> = {
+  [ASSISTED_ENQUIRY_FORM_SETTING]: leadFormKeySchema.nullable(),
+  [TYPICAL_ETA_DAYS_SETTING]: typicalEtaDaysSchema.nullable(),
+};
+
+/**
+ * A value may be a scalar or a list of short lines (`site.usp_lines`). Only
+ * `shipping.typical_eta_days` takes an object, and the keys in `SETTING_VALUE_RULES` must match
+ * their own shape.
+ */
+export const contentSettingsSchema = z
+  .record(
+    z.union([
+      z.string(),
+      z.number(),
+      z.boolean(),
+      z.null(),
+      z.array(z.string().trim().min(1).max(200)).max(20),
+      z.object({ min: z.number(), max: z.number() }).strict(),
+    ]),
+  )
+  .superRefine((input, ctx) => {
+    for (const [key, value] of Object.entries(input)) {
+      const rule = SETTING_VALUE_RULES[key];
+      if (rule) {
+        const parsed = rule.safeParse(value);
+        if (!parsed.success) {
+          for (const issue of parsed.error.issues) {
+            ctx.addIssue({ ...issue, path: [key, ...issue.path] });
+          }
+        }
+      } else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `Only ${TYPICAL_ETA_DAYS_SETTING} takes an object`,
+        });
+      }
+    }
+  });
 export type ContentSettingsInput = z.infer<typeof contentSettingsSchema>;

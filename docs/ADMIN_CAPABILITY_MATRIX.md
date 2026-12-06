@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `dcd74fa`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `a143814`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -12,22 +12,22 @@ Implemented through phase **P9**.
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 284 | 6 | 290 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 4 | 0 | 4 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 34 | 0 | 34 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
-| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 113 | 113 |
-| **Total** | | **319** | **119** | **438** |
+| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 117 | 117 |
+| **Total** | | **323** | **123** | **446** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
 
 | Module | Routes | Built | Final UI phase | On hold | Internal | Not in OpenAPI |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Access · Session | 10 | 8 | 0 | 2 | 0 | 6 |
+| Access · Session | 10 | 8 | 0 | 2 | 0 | 3 |
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
 | Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
-| Catalog · Collections | 11 | 11 | 0 | 0 | 0 | 8 |
+| Catalog · Collections | 12 | 11 | 1 | 0 | 0 | 6 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
 | Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 4 |
@@ -46,14 +46,29 @@ Implemented through phase **P9**.
 | Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 4 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
+| Customers | 3 | 0 | 3 | 0 | 0 | 0 |
 | Orders (limited verification) | 26 | 20 | 0 | 6 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (0 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (4 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
+
+### Catalog · Collections (1)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/catalog/collections/{id}/products` | A MANUAL collection's members in its own order (A-059) | /catalog/collections/edit?id=&tab=products → Products tab | `catalog.collection.read` | — |
+
+### Customers (3)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/customers` | Find customers by name, email or phone (AG-1) | /customers → Customers table | `order.customer.read` | — |
+| P10 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | /customers?id= → Customer detail | `order.customer.read` | — |
+| P10 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | /customers?id= → Block / Unblock | `order.customer.block` | reversible |
 
 ## 4. Permission matrix
 
@@ -85,7 +100,7 @@ and the password-reset pair, which is on hold).
 | `catalog.variant.create` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.variant.update` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.variant.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
-| `catalog.collection.read` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
+| `catalog.collection.read` | ✓ | ✓ | ✓ |  |  | 3 | 2 | 1 | 0 |
 | `catalog.collection.create` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
 | `catalog.collection.update` | ✓ | ✓ | ✓ |  |  | 7 | 7 | 0 | 0 |
 | `catalog.collection.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
@@ -112,8 +127,9 @@ and the password-reset pair, which is on hold).
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 0 | 0 | 2 |
 | `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
-| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 7 | 7 | 0 | 0 |
+| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 9 | 7 | 2 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
+| `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 0 | 1 | 0 |
 | `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 0 | 0 | 2 |
 | `payment.settings.update` | ✓ |  |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.read` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
@@ -147,20 +163,20 @@ and the password-reset pair, which is on hold).
 | `system.setting.update` | ✓ | ✓ |  |  |  | 2 | 1 | 0 | 1 |
 | `system.audit.read` | ✓ | ✓ |  |  |  | 1 | 1 | 0 | 0 |
 
-Permissions that guard no admin route (5): `order.order.export`, `order.customer.block`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`.
+Permissions that guard no admin route (4): `order.order.export`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`.
 
-## 5. Admin mutations: security and data integrity (211)
+## 5. Admin mutations: security and data integrity (212)
 
 | Property | Mutations | Of |
 | --- | ---: | ---: |
-| CSRF token required (double submit) | 207 | 211 |
-| Permission guard on the route, computed per request, or checked in the handler | 203 | 211 |
-| Request validated by a schema (body, params or query) | 202 | 211 |
-| POST/PUT/PATCH with a validated body | 141 | 171 |
-| Idempotency-Key honoured | 18 | 211 |
-| Rate limited | 16 | 211 |
-| Versioned update (409 on a stale version) | 25 | 211 |
-| Destructive: reversible / irreversible | 20 / 43 | 211 |
+| CSRF token required (double submit) | 208 | 212 |
+| Permission guard on the route, computed per request, or checked in the handler | 204 | 212 |
+| Request validated by a schema (body, params or query) | 203 | 212 |
+| POST/PUT/PATCH with a validated body | 142 | 172 |
+| Idempotency-Key honoured | 18 | 212 |
+| Rate limited | 17 | 212 |
+| Versioned update (409 on a stale version) | 26 | 212 |
+| Destructive: reversible / irreversible | 21 / 43 | 212 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -172,7 +188,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 **Without a permission guard (8)** — act only on the caller's own session or account:
 
 - `DELETE /auth/sessions/{id}` — End one of own sessions
-- `POST /auth/change-password` — Change own password (clears mustChangePassword; other devices signed out)
+- `POST /auth/change-password`, rate limit `admin-change-password` — Change own password (clears mustChangePassword; other devices signed out)
 - `POST /auth/forgot-password` (public), rate limit `admin-forgot` — Email a reset token
 - `POST /auth/login` (public), rate limit `admin-login` — Sign in; sets httpOnly session cookies + readable CSRF cookie
 - `POST /auth/logout` — End this session and clear cookies
@@ -301,7 +317,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 | PATCH | `/roles/{id}` | u | - | `system.role.update` | yes | params: idParamSchema; body: roleUpdateSchema | — | — | UI required: built |
 | PATCH | `/search/synonyms/{term}` | u | - | `catalog.product.update` | yes | params: synonymTermParamSchema; body: synonymUpdateSchema | — | — | UI required: built |
 | PATCH | `/users/{id}` | u | R | `system.user.update` | yes | params: idParamSchema; body: adminUserUpdateSchema | — | — | UI required: built |
-| POST | `/auth/change-password` | AU | - | own session | yes | body: changePasswordSchema | — | — | UI required: built |
+| POST | `/auth/change-password` | AU | - | own session | yes | body: changePasswordSchema | — | admin-change-password | UI required: built |
 | POST | `/auth/forgot-password` | AU | - | public | **no** | body: forgotPasswordSchema | — | admin-forgot | On hold (integration) |
 | POST | `/auth/login` | AU | - | public | **no** | body: adminLoginSchema | — | admin-login | UI required: built |
 | POST | `/auth/logout` | AU | - | own session | yes | — | — | — | UI required: built |
@@ -366,6 +382,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 | POST | `/collections/{id}/evaluate` | A | - | `catalog.collection.update` | yes | params: idParamSchema | — | — | UI required: built |
 | POST | `/collections/evaluate-all` | A | - | `catalog.collection.update` | yes | — | — | — | UI required: built |
 | POST | `/collections/rules/preview` | P | - | `catalog.collection.update` | yes | body: collectionRulePreviewSchema | — | — | UI required: built |
+| POST | `/customers/{id}/status` | U | R | `order.customer.block` | yes | params: idParamSchema; body: customerStatusChangeSchema | — | — | UI required: final UI phase |
 | POST | `/media-folders` | C | - | `media.asset.update` | yes | body: mediaFolderCreateSchema | — | — | UI required: built |
 | POST | `/media/{id}/replace` | UP | - | `media.asset.update` | yes | params: idParamSchema | — | media-replace | UI required: built |
 | POST | `/media/{id}/reprocess` | A | - | `media.asset.update` | yes | params: idParamSchema | — | — | UI required: built |
@@ -439,7 +456,7 @@ Permissions that guard no admin route (5): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `dcd74fa`. The admin shows none of them and imitates none of them.
+Not offered by the API at `a143814`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -452,7 +469,7 @@ Not offered by the API at `dcd74fa`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 171 of 438 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 142 of 319 admin routes, of which
-139 are already used by the admin. The admin's contract is the pinned route inventory and the
+The backend's OpenAPI document does not describe 139 of 446 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 137 of 323 admin routes, of which
+136 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

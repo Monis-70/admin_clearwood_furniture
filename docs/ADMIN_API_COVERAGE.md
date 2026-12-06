@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `dcd74fa`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `a143814`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-319 admin routes are mounted under `/api/v1/admin`; every one is classified. 284 have a screen, 35 are deliberately screen-less (§4).
+323 admin routes are mounted under `/api/v1/admin`; every one is classified. 288 have a screen, 35 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -26,7 +26,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 10 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 20 |
-| **Total** | | **319** |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 4 |
+| **Total** | | **323** |
 
 ## 2. Legend
 
@@ -46,7 +47,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/auth/logout` | End this session and clear cookies | — (own account) | yes | User menu → Sign out | any admin | — | AU | **P0** ✓ |  |
 | POST | `/auth/logout-all` | End every session of the signed-in admin | — (own account) | yes | /account → Sign out everywhere | any admin | Irreversible | AU | **P1** ✓ |  |
 | GET | `/auth/me` | Who am I: user, roles, effective permissions, mustChangePassword | — (own account) | — | (Session provider) → Bootstrap / revalidate | any admin | — | AU | **P0** ✓ |  |
-| POST | `/auth/change-password` | Change own password (clears mustChangePassword; other devices signed out) | — (own account) | yes | /change-password (forced; /account adds the voluntary change in P1) → Change password | any admin | — | AU | **P0** ✓ | 401 INVALID_CREDENTIALS here is a form error, not a session loss |
+| POST | `/auth/change-password` | Change own password (clears mustChangePassword; other devices signed out) | — (own account) | yes | /change-password (forced; /account adds the voluntary change in P1) → Change password | any admin | — | AU | **P0** ✓ | 401 INVALID_CREDENTIALS here is a form error, not a session loss; rate limit: admin-change-password |
 | GET | `/auth/sessions` | List own active sessions | — (own account) | — | /account → Sessions table | any admin | — | L | **P1** ✓ |  |
 | DELETE | `/auth/sessions/{id}` | End one of own sessions | — (own account) | yes | /account → End session | any admin | Irreversible | A | **P1** ✓ |  |
 | POST | `/auth/forgot-password` | Email a reset token | — (public) | — | (none) → Forgot password | anyone | — | AU | **hold:email** | MAIL_DRIVER=log: the token is never delivered in production; rate limit: admin-forgot |
@@ -208,7 +209,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/catalog/inventory/bulk-adjust` | Adjust up to 1,000 variants by id or SKU | `catalog.inventory.update` | yes | /catalog/inventory → Bulk adjust | SA AD CM OM | — | A | **P2** ✓ | Rate limited (inventory-bulk); Idempotency-Key; rate limit: inventory-bulk; Idempotency-Key |
 | GET | `/catalog/inventory/low-stock` | Variants at or below threshold | `catalog.inventory.read` | — | /catalog/inventory → Low-stock table | SA AD CM OM | — | L | **P2** ✓ | Also: Dashboard widget. Made-to-order products are not listed; rows name the product and variant |
 
-### Catalog · Collections (11)
+### Catalog · Collections (12)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -219,6 +220,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/catalog/collections/{id}` | Soft-delete a collection | `catalog.collection.delete` | yes | /catalog/collections/edit?id= → Delete collection | SA AD CM | Reversible | D | **P2** ✓ |  |
 | POST | `/catalog/collections/{id}/restore` | Restore (AUTOMATIC ones re-evaluated) | `catalog.collection.update` | yes | /catalog/collections (Trash) → Restore | SA AD CM | — | A | **P2** ✓ |  |
 | PUT | `/catalog/collections/{id}/products` | Replace a MANUAL collection's products | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=products → Save products | SA AD CM | — | A | **P2** ✓ |  |
+| GET | `/catalog/collections/{id}/products` | A MANUAL collection's members in its own order (A-059) | `catalog.collection.read` | — | /catalog/collections/edit?id=&tab=products → Products tab | SA AD CM | — | L | **P10** | New at backend a6fd326; classified in the re-pin, wired by ADM-25 |
 | POST | `/catalog/collections/{id}/products/reorder` | Reorder collection products | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=products → Drag to reorder | SA AD CM | — | R | **P2** ✓ |  |
 | POST | `/collections/rules/preview` | Dry-run an AUTOMATIC rule tree | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Preview matches | SA AD CM | — | P | **P2** ✓ |  |
 | POST | `/collections/{id}/evaluate` | Materialise an AUTOMATIC collection now | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Refresh membership | SA AD CM | — | A | **P2** ✓ |  |
@@ -407,6 +409,14 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/enquiries/assignees` | Admins an enquiry can be assigned to (id and name only) | `lead.enquiry.assign` | — | /enquiries?id= → Assignee picker | SA AD CO | — | L | **P8** ✓ | Requires lead.enquiry.assign; the same rule PATCH applies to assignedToId |
 | GET | `/enquiries/{id}` | One enquiry with details and context | `lead.enquiry.read` | — | /enquiries?id= → Enquiry drawer | SA AD OM CO | — | G | **P8** ✓ |  |
 | PATCH | `/enquiries/{id}` | Move status, assign, add note (version) | `lead.enquiry.update` | yes | /enquiries?id= → Update status / Assign / Note | SA AD CO | — | U | **P8** ✓ | Changing the assignee needs lead.enquiry.assign; pick from GET /enquiries/assignees (eligible admins only, else 422) |
+
+### Customers (3)
+
+| Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
+| GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers?id= → Customer detail | SA AD OM | — | G | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
+| POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers?id= → Block / Unblock | SA AD OM | Reversible | U | **P10** | New at backend fc5f5e2; classified in the re-pin, wired by ADM-38 |
 
 ### Carts & wishlists (6)
 

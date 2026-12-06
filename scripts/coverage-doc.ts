@@ -114,6 +114,7 @@ const STATUS_MEANING: Record<string, string> = {
   P7: 'Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings)',
   P8: 'Enquiries, carts & wishlists',
   P9: 'Orders in limited (cash-on-delivery, manual shipping) mode',
+  P10: 'Classified for a screen at the latest re-pin, not wired yet',
 };
 
 let md = `# ClearWood Admin — API Coverage

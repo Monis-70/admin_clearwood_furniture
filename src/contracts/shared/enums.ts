@@ -78,6 +78,19 @@ export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 export const PaymentProvider = enumFrom(PAYMENT_PROVIDERS);
 export const isPaymentProvider = guard(PAYMENT_PROVIDERS);
 
+/**
+ * BC-37: why a checkout payment method is not offered. DISABLED - cash on delivery is switched off
+ * for the shop; PINCODE - not offered at this delivery pincode; LIMIT - the order is above the cash
+ * on delivery limit; ONLINE_UNAVAILABLE - online payment is not available.
+ */
+export const CHECKOUT_UNAVAILABLE_CODES = [
+  'DISABLED',
+  'PINCODE',
+  'LIMIT',
+  'ONLINE_UNAVAILABLE',
+] as const;
+export type CheckoutUnavailableCode = (typeof CHECKOUT_UNAVAILABLE_CODES)[number];
+
 export const PAYMENT_METHOD_TYPES = [
   'CARD',
   'NETBANKING',
@@ -175,10 +188,36 @@ export const WebhookStatus = enumFrom(WEBHOOK_STATUSES);
 export const isWebhookStatus = guard(WEBHOOK_STATUSES);
 
 /** A hold on stock. Every RESERVED row has an expiry and an owner — see L5. */
-export const RESERVATION_STATUSES = ['RESERVED', 'CONSUMED', 'RELEASED', 'EXPIRED'] as const;
+export const RESERVATION_STATUSES = [
+  'RESERVED',
+  'CONSUMED',
+  'RELEASED',
+  'EXPIRED',
+  /** A-039: a sold hold whose units went back on sale because its order was cancelled. */
+  'RETURNED',
+] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 export const ReservationStatus = enumFrom(RESERVATION_STATUSES);
 export const isReservationStatus = guard(RESERVATION_STATUSES);
+
+/**
+ * BC-9: why an order cannot be cancelled online (`OrderDto.cancelBlockedReason`), from the one
+ * rule the cancel endpoint enforces. NOT_PLACED: a draft. PAYMENT_FAILED: it closes by itself.
+ * DISPATCHED: packed for the courier, or some of it already handed over. DELIVERED: delivered or
+ * being returned. REFUNDED, CANCELLED, EXPIRED: closed already.
+ */
+export const CANCEL_BLOCKED_REASONS = [
+  'NOT_PLACED',
+  'PAYMENT_FAILED',
+  'DISPATCHED',
+  'DELIVERED',
+  'REFUNDED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type CancelBlockedReason = (typeof CANCEL_BLOCKED_REASONS)[number];
+export const CancelBlockedReason = enumFrom(CANCEL_BLOCKED_REASONS);
+export const isCancelBlockedReason = guard(CANCEL_BLOCKED_REASONS);
 
 export const CHECKOUT_STEPS = ['CART', 'ADDRESS', 'REVIEW', 'PAYMENT', 'COMPLETE'] as const;
 export type CheckoutStep = (typeof CHECKOUT_STEPS)[number];
@@ -1255,7 +1294,14 @@ export type AdminUserStatus = (typeof ADMIN_USER_STATUSES)[number];
 export const AdminUserStatus = enumFrom(ADMIN_USER_STATUSES);
 export const isAdminUserStatus = guard(ADMIN_USER_STATUSES);
 
-export const CUSTOMER_STATUSES = ['ACTIVE', 'GUEST', 'BLOCKED', 'PENDING_VERIFICATION'] as const;
+/** CLOSED (BC-29): the customer closed the account; it is anonymised and can never sign in. */
+export const CUSTOMER_STATUSES = [
+  'ACTIVE',
+  'GUEST',
+  'BLOCKED',
+  'PENDING_VERIFICATION',
+  'CLOSED',
+] as const;
 export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
 export const CustomerStatus = enumFrom(CUSTOMER_STATUSES);
 export const isCustomerStatus = guard(CUSTOMER_STATUSES);
@@ -1268,6 +1314,8 @@ export const OTP_PURPOSES = [
   'ORDER_CONFIRM',
   /** Proves a NEW email or phone number before `PATCH /auth/me` stores it; never signs in. */
   'CONTACT_CHANGE',
+  /** BC-29: proves it is the owner closing the account (`POST /auth/me/close`); never signs in. */
+  'ACCOUNT_CLOSE',
 ] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 export const OtpPurpose = enumFrom(OTP_PURPOSES);
@@ -1530,3 +1578,12 @@ export const DEVICE_KINDS = ['DESKTOP', 'MOBILE'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export const DeviceKind = enumFrom(DEVICE_KINDS);
 export const isDeviceKind = guard(DEVICE_KINDS);
+
+/**
+ * BC-8: what a page read may ask for - one device, or `ALL`: every block, each with its
+ * `deviceVisibility`, so one cached page serves every device and the client hides by CSS.
+ */
+export const CONTENT_DEVICES = [...DEVICE_KINDS, 'ALL'] as const;
+export type ContentDevice = (typeof CONTENT_DEVICES)[number];
+export const ContentDevice = enumFrom(CONTENT_DEVICES);
+export const isContentDevice = guard(CONTENT_DEVICES);

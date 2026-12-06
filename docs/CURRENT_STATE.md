@@ -177,3 +177,12 @@ bundle budgets); `npx playwright test` (fake API) **16 passed** (14 before this 
 attention on desktop and phone with axe including colour contrast); `contracts:check --
 --against-backend` green. Not run (shared local stack in use by another agent): `npm run e2e:real`,
 `npm run e2e:ratelimit`.
+
+### Pass 2: backend Phase 2 adopted (6 Dec 2026)
+
+Supersedes the rows above where they differ. Decisions: ADMIN_ARCHITECTURE §23 "Pass 2". The local
+stack belonged to the storefront's 12B session, so no real-backend suite ran.
+
+| Item | What changed |
+| --- | --- |
+| ADM-01 | Contracts pinned to backend `main` `a143814` (Phases 0–2; still interim): 446 routes (323 admin); the four new admin routes classified, wired by ADM-25 and ADM-38 |

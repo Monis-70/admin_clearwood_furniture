@@ -78,35 +78,117 @@ export const roleCodeSchema = z
 
 /* ----------------------------------------------------------- admin realm */
 
-export const adminLoginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
-  deviceLabel: z.string().trim().max(80).optional(),
-});
+/**
+ * A-019 - every credential schema is `.strict()`: an unknown key is refused (422) rather than
+ * stripped, so a decoy field can never steer anything keyed on the body.
+ */
+export const adminLoginSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    deviceLabel: z.string().trim().max(80).optional(),
+  })
+  .strict();
 export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
 
-export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
-  newPassword: passwordSchema,
-});
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    newPassword: passwordSchema,
+  })
+  .strict();
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
-export const forgotPasswordSchema = z.object({ email: emailSchema });
+/** BC-29: what a customer types to confirm closing their account (any case, spaces trimmed). */
+export const ACCOUNT_CLOSE_CONFIRMATION = 'CLOSE MY ACCOUNT';
+
+/**
+ * BC-29: closing an account needs the typed confirmation and re-authentication - the password,
+ * or a fresh one-time code (purpose `ACCOUNT_CLOSE`) with the account's own email or phone it was
+ * sent to. Never both.
+ */
+export const closeAccountSchema = z
+  .object({
+    confirm: z
+      .string()
+      .trim()
+      .max(40)
+      .refine((value) => value.toUpperCase() === ACCOUNT_CLOSE_CONFIRMATION, {
+        message: `Type ${ACCOUNT_CLOSE_CONFIRMATION} to confirm`,
+      }),
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
+    destination: z.string().trim().min(3).max(200).optional(),
+    code: otpCodeSchema.optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.password === undefined && value.code === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['password'],
+        message: 'Give your password, or a one-time code',
+      });
+    }
+    if (value.password !== undefined && value.code !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['code'],
+        message: 'Give your password or a one-time code, not both',
+      });
+    }
+    if (value.code !== undefined && value.destination === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['destination'],
+        message: 'Say which email address or phone number the code was sent to',
+      });
+    }
+  });
+export type CloseAccountInput = z.infer<typeof closeAccountSchema>;
+
+/**
+ * AG-1: the admin's customer directory, paginated (R5). `q` is matched from the start: the email
+ * when it holds an @, the phone when it is digits (with or without 91), else the name or the
+ * email - each on an index. Results follow that field unless `sort` says otherwise; with no `q`,
+ * newest first.
+ */
+export const adminCustomerListQuerySchema = listQuerySchema.extend({
+  q: z.string().trim().min(2).max(120).optional(),
+  status: z.enum(CUSTOMER_STATUSES).optional(),
+  sort: z.enum(['createdAt', 'name', 'email', 'phone']).optional(),
+});
+export type AdminCustomerListQuery = z.infer<typeof adminCustomerListQuerySchema>;
+
+/** AG-1: block or unblock. `version` is the one last read; a stale one is 409 STALE_RESOURCE. */
+export const customerStatusChangeSchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'BLOCKED']),
+    reason: z.string().trim().min(3).max(500),
+    version: z.number().int().min(0),
+  })
+  .strict();
+export type CustomerStatusChangeInput = z.infer<typeof customerStatusChangeSchema>;
+
+export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
-export const resetPasswordSchema = z.object({
-  token: opaqueTokenSchema,
-  newPassword: passwordSchema,
-});
+export const resetPasswordSchema = z
+  .object({
+    token: opaqueTokenSchema,
+    newPassword: passwordSchema,
+  })
+  .strict();
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
 /**
  * Browsers must use the httpOnly refresh cookie. The optional body field exists only for REST
  * Client / automated tests and is rejected outright in production.
  */
-export const refreshSchema = z.object({
-  refreshToken: z.string().trim().min(20).max(200).optional(),
-});
+export const refreshSchema = z
+  .object({
+    refreshToken: z.string().trim().min(20).max(200).optional(),
+  })
+  .strict();
 export type RefreshInput = z.infer<typeof refreshSchema>;
 
 /* ------------------------------------------------ admin user + role admin */
@@ -189,6 +271,7 @@ export const customerRegisterSchema = z
     marketingOptIn: z.boolean().default(false),
     acceptsWhatsapp: z.boolean().default(true),
   })
+  .strict()
   .refine((value) => Boolean(value.email ?? value.phone), {
     message: 'an email address or a phone number is required',
     path: ['email'],
@@ -200,11 +283,13 @@ export const customerRegisterSchema = z
 export type CustomerRegisterInput = z.infer<typeof customerRegisterSchema>;
 
 /** Email or phone — the service resolves which. */
-export const customerLoginSchema = z.object({
-  identifier: z.string().trim().min(3).max(200),
-  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
-  deviceLabel: z.string().trim().max(80).optional(),
-});
+export const customerLoginSchema = z
+  .object({
+    identifier: z.string().trim().min(3).max(200),
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    deviceLabel: z.string().trim().max(80).optional(),
+  })
+  .strict();
 export type CustomerLoginInput = z.infer<typeof customerLoginSchema>;
 
 export const otpRequestSchema = z
@@ -214,19 +299,22 @@ export const otpRequestSchema = z
     purpose: otpPurposeSchema.default('LOGIN'),
     channel: otpChannelSchema.optional(),
   })
+  .strict()
   .refine((value) => Boolean(value.email ?? value.phone), {
     message: 'an email address or a phone number is required',
     path: ['phone'],
   });
 export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
 
-export const otpVerifySchema = z.object({
-  destination: z.string().trim().min(3).max(200),
-  code: otpCodeSchema,
-  purpose: otpPurposeSchema.default('LOGIN'),
-  name: displayNameSchema.optional(),
-  deviceLabel: z.string().trim().max(80).optional(),
-});
+export const otpVerifySchema = z
+  .object({
+    destination: z.string().trim().min(3).max(200),
+    code: otpCodeSchema,
+    purpose: otpPurposeSchema.default('LOGIN'),
+    name: displayNameSchema.optional(),
+    deviceLabel: z.string().trim().max(80).optional(),
+  })
+  .strict();
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
 
 export const customerProfileUpdateSchema = z
@@ -244,12 +332,22 @@ export const customerProfileUpdateSchema = z
   .refine((value) => Object.keys(value).length > 0, 'nothing to update');
 export type CustomerProfileUpdateInput = z.infer<typeof customerProfileUpdateSchema>;
 
-export const customerForgotPasswordSchema = z.object({ email: emailSchema });
+export const customerForgotPasswordSchema = z.object({ email: emailSchema }).strict();
 
 export const emailVerifyRequestSchema = z.object({ email: emailSchema.optional() });
-export const emailVerifySchema = z.object({ token: opaqueTokenSchema });
+export const emailVerifySchema = z.object({ token: opaqueTokenSchema }).strict();
 
 export const sessionListQuerySchema = z.object({
   includeExpired: booleanQuerySchema.default(false),
 });
 export type SessionListQuery = z.infer<typeof sessionListQuerySchema>;
+
+/**
+ * BC-27: the customer's own sessions, paginated (R5). Sorted by the latest renewal
+ * (`lastUsedAt`, a session that never renewed counts from its sign-in) unless `sort=createdAt`.
+ */
+export const customerSessionListQuerySchema = listQuerySchema.extend({
+  sort: z.enum(['lastUsedAt', 'createdAt']).optional(),
+  includeExpired: booleanQuerySchema.default(false),
+});
+export type CustomerSessionListQuery = z.infer<typeof customerSessionListQuerySchema>;

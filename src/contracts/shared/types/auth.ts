@@ -7,6 +7,7 @@ import type {
   Permission,
   PrincipalType,
 } from '../enums';
+import type { CartMergeReportDto } from './cart';
 
 /** Auth DTOs — the exact shapes the API returns and both frontends consume. */
 
@@ -71,6 +72,47 @@ export interface CustomerMeDto {
   customer: CustomerDto;
 }
 
+/** AG-1: one row of the admin's customer directory. A CLOSED account has no name or contact. */
+export interface AdminCustomerSummaryDto {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: CustomerStatus;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * AG-1: one customer as the admin sees them. Their orders are `GET /admin/orders?customerId={id}`;
+ * `version` goes back with a status change.
+ */
+export interface AdminCustomerDto extends AdminCustomerSummaryDto {
+  marketingOptIn: boolean;
+  acceptsWhatsapp: boolean;
+  lockedUntil: string | null;
+  /** Why an admin last blocked or unblocked the account, and when. */
+  statusReason: string | null;
+  statusChangedAt: string | null;
+  /** When the customer closed the account (status CLOSED, BC-29). */
+  closedAt: string | null;
+  version: number;
+}
+
+/**
+ * One signed-in device: a refresh-token family (`id` = `familyId`). For the customer's own list
+ * (BC-27): `createdAt` is the sign-in, `lastUsedAt` the session's latest renewal (null until it has
+ * renewed once), `expiresAt` when it ends unless it renews again, and ip / userAgent / deviceLabel
+ * are from the latest renewal. The admin list still reports the latest renewal as `createdAt` and
+ * `lastUsedAt` as null (AUDIT A-178).
+ *
+ * Ending a session (`DELETE /auth/sessions/{id}`, `POST /auth/sessions/revoke-others`, logout)
+ * revokes its refresh token at once, so it can never renew; an access token it already holds stays
+ * valid until it expires (`CUSTOMER_ACCESS_TOKEN_TTL` / `ADMIN_ACCESS_TOKEN_TTL`, 15 minutes by
+ * default). That is AUDIT A-061, Phase 7.
+ */
 export interface SessionDto {
   id: string;
   familyId: string;
@@ -81,6 +123,11 @@ export interface SessionDto {
   expiresAt: string;
   lastUsedAt: string | null;
   isCurrent: boolean;
+}
+
+/** BC-27: `POST /auth/sessions/revoke-others` - how many other sessions were ended. */
+export interface SessionsRevokedDto {
+  sessionsRevoked: number;
 }
 
 export interface AuditLogDto {
@@ -121,6 +168,19 @@ export interface CustomerLoginResponse extends CustomerMeDto {
    * other session was signed out and the password and any unproven contact detail were removed.
    */
   claimed?: boolean;
+}
+
+/**
+ * BC-26: what `POST /auth/login`, `POST /auth/register` and `POST /auth/otp/verify` answer. The
+ * refresh answer is a `CustomerLoginResponse` without the report.
+ */
+export interface CustomerSignInResponse extends CustomerLoginResponse {
+  /**
+   * What became of the guest cart the request's cart cookie named (that cookie is then cleared).
+   * Null when no guest cart cookie was sent, or when the merge could not run: the sign-in succeeds
+   * either way, and that guest cart stays on its cookie for the next sign-in.
+   */
+  mergeReport: CartMergeReportDto | null;
 }
 
 export interface OtpRequestResponse {

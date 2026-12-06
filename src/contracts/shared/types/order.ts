@@ -1,5 +1,7 @@
 import type {
+  CancelBlockedReason,
   CheckoutStep,
+  CheckoutUnavailableCode,
   FulfillmentStatus,
   OrderChannel,
   OrderStatus,
@@ -141,7 +143,15 @@ export interface OrderDto {
   placedAt: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
+  /** Why the order WAS cancelled (a refund reason code), once it is. */
   cancelReason: string | null;
+  /**
+   * BC-9: whether `POST /me/orders/{orderNumber}/cancel` would accept this order now - the same
+   * rule the endpoint enforces. A hint: a change in between still answers 409.
+   */
+  cancellable: boolean;
+  /** BC-9: why not, when `cancellable` is false; null when it is true. */
+  cancelBlockedReason: CancelBlockedReason | null;
   expiresAt: string | null;
   createdAt: string;
   version: number;
@@ -182,6 +192,8 @@ export interface CheckoutPaymentMethodDto {
   label: string;
   isAvailable: boolean;
   unavailableReason: string | null;
+  /** BC-37: why the method is not offered, as a code; null when it is available. */
+  unavailableCode: CheckoutUnavailableCode | null;
 }
 
 export interface CheckoutSessionDto {
@@ -189,8 +201,12 @@ export interface CheckoutSessionDto {
   step: CheckoutStep;
   cartId: string;
   orderId: string | null;
+  /** BC-30: the number of the order this session placed; null until it places one. */
+  orderNumber: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  /** BC-36: the shopper's note, from init, PATCH or place; the order copies it. */
+  customerNote: string | null;
   shippingAddress: OrderAddressDto | null;
   billingAddress: OrderAddressDto | null;
   sameAsShipping: boolean;
