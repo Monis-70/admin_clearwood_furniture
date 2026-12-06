@@ -1,6 +1,13 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
+import {
+  API_FRESHNESS,
+  STOREFRONT,
+  STOREFRONT_FRESHNESS,
+  since,
+  storefrontAnswers,
+} from './proof-helpers';
 import { RUN, signInAsSuperAdmin } from './stack';
 
 /**
@@ -326,10 +333,11 @@ test('a category created in the admin joins the storefront tree with its banner,
   await expect(toast(page, `${name} deleted`)).toBeVisible();
 });
 
-test('a collection curated in the admin is the collection the storefront lists', async ({
+test('a collection curated in the admin is the collection the storefront lists, in its order', async ({
   page,
   request,
-}) => {
+}, testInfo) => {
+  test.setTimeout(600_000);
   await signInAsSuperAdmin(page);
   const name = `E2E Sync Collection ${RUN}`;
   await page.goto('/catalog/collections/new');
@@ -366,6 +374,74 @@ test('a collection curated in the admin is the collection the storefront lists',
   const shown = detail.products.items.map((p) => p.name);
   expect(shown.some((n) => n.includes('Trikon'))).toBe(true);
   expect(shown.some((n) => n.includes('Amber'))).toBe(true);
+
+  // ADM-25: the order set in the admin is the order the storefront lists, by drag and by button.
+  const publicOrder = async () =>
+    (
+      await publicJson<{ products: { items: { name: string }[] } }>(
+        request,
+        `/catalog/collections/${mine!.slug}`,
+      )
+    ).products.items.map((p) => p.name);
+  const adminOrder = async () =>
+    (await list.getByRole('listitem').allInnerTexts()).map(
+      (text) => shown.find((product) => text.includes(product)) ?? text,
+    );
+  expect(await adminOrder()).toEqual(shown);
+  const reversed = [...shown].reverse();
+  const saveOrder = async () => {
+    await page.getByRole('button', { name: 'Save this order' }).click();
+    await expect(page.getByRole('button', { name: 'Save this order' })).toBeHidden();
+  };
+
+  await page.getByTestId('drag-handle-2').dragTo(list.getByRole('listitem').first());
+  await expect.poll(adminOrder).toEqual(reversed);
+  await saveOrder();
+  await expect(toast(page, 'Order saved')).toBeVisible();
+  const draggedAt = Date.now();
+  await expect
+    .poll(publicOrder, {
+      timeout: API_FRESHNESS,
+      message: 'the public collection does not follow the drag',
+    })
+    .toEqual(reversed);
+  const dragSeconds = since(draggedAt);
+
+  let storefront = 'storefront not running';
+  if (await storefrontAnswers(request)) {
+    const shop = await page.context().newPage();
+    await expect
+      .poll(
+        async () => {
+          await shop.goto(`${STOREFRONT}/collections/${mine!.slug}`, { timeout: 60_000 });
+          const text = await shop.locator('main').innerText();
+          const [first, second] = reversed.map((product) => text.indexOf(product));
+          return first! >= 0 && first! < second!;
+        },
+        {
+          timeout: STOREFRONT_FRESHNESS,
+          message: 'the storefront collection page does not show the new order',
+        },
+      )
+      .toBe(true);
+    storefront = `storefront page in the new order ${since(draggedAt)} s after the save`;
+    await shop.close();
+  }
+
+  await page.getByRole('button', { name: `Move ${reversed[0]} down` }).click();
+  await expect.poll(adminOrder).toEqual(shown);
+  await saveOrder();
+  const movedAt = Date.now();
+  await expect
+    .poll(publicOrder, {
+      timeout: API_FRESHNESS,
+      message: 'the public collection does not follow the move',
+    })
+    .toEqual(shown);
+  testInfo.annotations.push({
+    type: 'proof',
+    description: `ADM-25: the public order followed a drag in ${dragSeconds} s and a move in ${since(movedAt)} s; ${storefront}`,
+  });
 
   const workbench = page.getByRole('complementary', { name: 'Collection workbench' });
   await workbench.getByRole('button', { name: /^Delete/ }).click();
