@@ -272,8 +272,11 @@ describe('Orders', () => {
     const user = userEvent.setup();
     render(<OrdersScreen />, 'ORDER_MANAGER', '/orders', 'customerId=cus_1');
     expect(await screen.findByText('Only this customer’s orders are listed.')).toBeInTheDocument();
-    // Any request of this screen, not only the first: a list left over from a test before may land here.
-    expect(searches.map((s) => new URLSearchParams(s).get('customerId'))).toContain('cus_1');
+    // Any request of this screen, not only the first: a list left over from a test before may land
+    // here. The notice comes from the URL at once; the request may still be on its way.
+    await waitFor(() =>
+      expect(searches.map((s) => new URLSearchParams(s).get('customerId'))).toContain('cus_1'),
+    );
     expect(screen.getByRole('link', { name: 'Open the customer' })).toHaveAttribute(
       'href',
       '/customers/view?id=cus_1',
