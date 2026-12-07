@@ -1,5 +1,6 @@
 import type { CollectionRules } from '@shared/schemas/catalogAdmin';
 
+import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { formatDate } from '@/lib/format/datetime';
 
 import { formatRupees } from '../model';
@@ -8,13 +9,43 @@ import { PRODUCT_TYPE_LABELS } from '../products/model';
 export const collectionHref = (id: string, tab?: string) =>
   `/catalog/collections/edit?id=${encodeURIComponent(id)}${tab ? `&tab=${tab}` : ''}`;
 
-export function scheduleText(row: { startsAt: string | null; endsAt: string | null }): string {
+export function scheduleText(row: {
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive?: boolean;
+}): string {
+  if (row.isActive === false) return 'Not shown: switched off';
   if (!row.startsAt && !row.endsAt) return 'Always';
   return `${row.startsAt ? formatDate(row.startsAt) : 'Now'} – ${row.endsAt ? formatDate(row.endsAt) : 'no end'}`;
 }
 
 export function hasEnded(endsAt: string | null, now = Date.now()): boolean {
   return endsAt ? Date.parse(endsAt) <= now : false;
+}
+
+export const COLLECTION_STATE: StatusRegistry<string> = {
+  ACTIVE: { label: 'Active', tone: 'success', description: 'Shown on the storefront.' },
+  SCHEDULED: { label: 'Scheduled', tone: 'info', description: 'Shown from its start date.' },
+  ENDED: { label: 'Ended', tone: 'neutral', description: 'Its end date has passed.' },
+  INACTIVE: { label: 'Inactive', tone: 'warning', description: 'Switched off: not shown.' },
+  DELETED: { label: 'Deleted', tone: 'danger', description: 'In the trash.' },
+};
+
+/** Display state from the collection's own switch and dates, so an ended one never reads "Active". */
+export function collectionState(
+  row: {
+    deletedAt: string | null;
+    isActive: boolean;
+    startsAt: string | null;
+    endsAt: string | null;
+  },
+  now = Date.now(),
+): string {
+  if (row.deletedAt) return 'DELETED';
+  if (!row.isActive) return 'INACTIVE';
+  if (hasEnded(row.endsAt, now)) return 'ENDED';
+  if (row.startsAt && Date.parse(row.startsAt) > now) return 'SCHEDULED';
+  return 'ACTIVE';
 }
 
 export const COLLECTION_TABS = ['details', 'products', 'rules', 'history'] as const;

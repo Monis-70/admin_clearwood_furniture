@@ -11,6 +11,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,7 +32,7 @@ import { catalogKeys } from '../api';
 
 import { collectionKeys, collectionsApi, type CollectionDetail } from './api';
 
-import { collectionHref, scheduleText } from './model';
+import { COLLECTION_STATE, collectionHref, collectionState, scheduleText } from './model';
 
 const FILTERS = ['includeDeleted'] as const;
 
@@ -104,14 +105,9 @@ function CollectionsList() {
       id: 'status',
       meta: { label: 'Status', mobile: 'detail' },
       header: 'Status',
-      cell: ({ row }) =>
-        row.original.deletedAt ? (
-          <Badge tone="danger">Deleted</Badge>
-        ) : row.original.isActive ? (
-          <Badge tone="success">Active</Badge>
-        ) : (
-          <Badge tone="warning">Inactive</Badge>
-        ),
+      cell: ({ row }) => (
+        <StatusBadge status={collectionState(row.original)} registry={COLLECTION_STATE} />
+      ),
     },
     {
       id: 'products',

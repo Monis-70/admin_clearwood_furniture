@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { DetailErrorState, NotFoundState, PermissionNotice } from '@/components/patterns/states';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Workbench, type WorkbenchIssue } from '@/components/patterns/workbench';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -26,8 +27,10 @@ import { catalogKeys } from '../api';
 import { collectionKeys, collectionsApi, parseRules, type CollectionDetail } from './api';
 
 import {
+  COLLECTION_STATE,
   COLLECTION_TABS,
   collectionHref,
+  collectionState,
   hasEnded,
   scheduleText,
   type CollectionTab,
@@ -227,11 +230,7 @@ export function CollectionWorkbench({
         className={className}
         status={
           <>
-            <Badge
-              tone={collection.deletedAt ? 'danger' : collection.isActive ? 'success' : 'warning'}
-            >
-              {collection.deletedAt ? 'Deleted' : collection.isActive ? 'Active' : 'Inactive'}
-            </Badge>
+            <StatusBadge status={collectionState(collection)} registry={COLLECTION_STATE} />
             <Badge tone={automatic ? 'info' : 'neutral'}>
               {automatic ? 'Automatic' : 'Manual'}
             </Badge>

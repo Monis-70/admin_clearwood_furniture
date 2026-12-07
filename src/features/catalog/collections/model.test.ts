@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { blankRule, coerceValue, describeRules, hasEnded, type NameLookup } from './model';
+import {
+  blankRule,
+  coerceValue,
+  collectionState,
+  describeRules,
+  hasEnded,
+  scheduleText,
+  type NameLookup,
+} from './model';
 
 const names: NameLookup = {
   category: (id) => ({ cat_sofas: 'Sofas' })[id],
@@ -66,10 +74,17 @@ describe('collection rule helpers', () => {
     expect(blankRule('isFeatured').value).toBe(true);
   });
 
-  it('treats only a past end date as ended', () => {
+  it('treats only a past end date as ended, and tells a scheduled or switched-off one apart', () => {
     const now = Date.parse('2026-05-10T00:00:00Z');
     expect(hasEnded(null, now)).toBe(false);
     expect(hasEnded('2026-05-09T00:00:00Z', now)).toBe(true);
     expect(hasEnded('2026-05-11T00:00:00Z', now)).toBe(false);
+    const row = { deletedAt: null, isActive: true, startsAt: null, endsAt: null };
+    expect(collectionState({ ...row, endsAt: '2026-05-09T00:00:00Z' }, now)).toBe('ENDED');
+    expect(collectionState({ ...row, startsAt: '2026-06-01T00:00:00Z' }, now)).toBe('SCHEDULED');
+    expect(collectionState({ ...row, isActive: false }, now)).toBe('INACTIVE');
+    expect(collectionState(row, now)).toBe('ACTIVE');
+    expect(scheduleText({ ...row, isActive: false })).toBe('Not shown: switched off');
+    expect(scheduleText(row)).toBe('Always');
   });
 });
