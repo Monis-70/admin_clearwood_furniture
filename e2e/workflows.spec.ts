@@ -1,0 +1,498 @@
+import { crc32, deflateSync } from 'node:zlib';
+
+import type { Locator, Page } from '@playwright/test';
+
+import { expect, signIn, superAdmin, test, type FakeApi } from './fake-api';
+import { NOW } from './fixtures/kit';
+
+/*
+ * The top workflows end to end (Pass 4, U5), on the fake API's fixture world (a fresh world per
+ * test). Every operator action is one recorded step: a click, a field filled, an option chosen.
+ * The count is asserted, so a change that adds a step fails here, and the steps are attached to
+ * the report. The order flow is also done with the keyboard only (Tab, Enter, arrows, typing).
+ */
+
+class Steps {
+  readonly done: string[] = [];
+
+  async run(what: string, action: () => Promise<unknown>) {
+    this.done.push(what);
+    await action();
+  }
+
+  report(expected: number) {
+    test.info().annotations.push({
+      type: 'steps',
+      description: `${this.done.length}: ${this.done.join(' → ')}`,
+    });
+    expect(this.done, this.done.join(' → ')).toHaveLength(expected);
+  }
+}
+
+async function start(page: Page, api: FakeApi) {
+  const admin = superAdmin();
+  api.accounts = [admin];
+  await page.clock.setFixedTime(NOW);
+  await page.goto('/login');
+  await signIn(page, admin.email, admin.password);
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  return admin;
+}
+
+/** Moves focus with Tab until `target` has it: proof that it is reachable by keyboard. */
+async function tabTo(page: Page, target: Locator, max = 150) {
+  await target.waitFor();
+  for (let i = 0; i < max; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${target.toString()}`);
+}
+
+async function pressKey(page: Page, target: Locator) {
+  await tabTo(page, target);
+  await page.keyboard.press('Enter');
+}
+
+async function typeKey(page: Page, target: Locator, text: string) {
+  await tabTo(page, target);
+  await page.keyboard.type(text);
+}
+
+/** A native select changed with the arrow keys only. */
+async function chooseKey(page: Page, select: Locator, label: string) {
+  await tabTo(page, select);
+  const labels = await select.locator('option').allTextContents();
+  const want = labels.indexOf(label);
+  expect(want, `option "${label}"`).toBeGreaterThanOrEqual(0);
+  for (let guard = 0; guard < labels.length + 1; guard += 1) {
+    const now = await select.evaluate((el: HTMLSelectElement) => el.selectedIndex);
+    if (now === want) return;
+    await page.keyboard.press(now < want ? 'ArrowDown' : 'ArrowUp');
+  }
+  throw new Error(`could not choose "${label}"`);
+}
+
+/** A plain PNG of `size`×`size` pixels: big enough for the 1000 px product-image minimum. */
+function png(size: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  const row = Buffer.alloc(1 + size * 3, 0xb0); // filter 0, a warm grey
+  row[0] = 0;
+  const pixels = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixels)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const ORDER = 'CW/2026-27/000038';
+
+test.describe('top workflows (Pass 4)', () => {
+  test('an order from new to delivered with a manual shipment', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Orders', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Orders', exact: true }).click(),
+    );
+    await steps.run('Open the order', () => page.getByRole('link', { name: ORDER }).click());
+    await steps.run('Ship items', () => page.getByRole('button', { name: 'Ship items' }).click());
+    const ship = page.getByRole('dialog', { name: `Ship items from ${ORDER}` });
+    await expect(ship.getByLabel(/^Quantity of /).first()).toHaveValue(/^[1-9]/);
+    await steps.run('Create the shipment', () =>
+      ship.getByRole('button', { name: 'Create shipment' }).click(),
+    );
+    await expect(ship).toBeHidden();
+    const parcels = page.getByRole('list', { name: 'Shipments' });
+    await steps.run('Open the shipment', () => parcels.getByRole('link').first().click());
+    const sheet = page.getByRole('dialog').first();
+    await steps.run('Add tracking number', () =>
+      sheet.getByRole('button', { name: 'Add tracking number' }).click(),
+    );
+    const awb = page.getByRole('dialog', { name: /^Tracking number for / });
+    await steps.run('Courier', () => awb.getByLabel('Courier').fill('Safexpress'));
+    await steps.run('Tracking number', () =>
+      awb.getByLabel('Tracking (AWB) number').fill('SFX778812'),
+    );
+    await steps.run('Save tracking number', () =>
+      awb.getByRole('button', { name: 'Save tracking number' }).click(),
+    );
+    await expect(awb).toBeHidden();
+    for (const status of ['Picked up', 'Delivered']) {
+      await steps.run('Update status', () =>
+        sheet.getByRole('button', { name: 'Update status' }).click(),
+      );
+      const update = page.getByRole('dialog', { name: /^Update / });
+      await steps.run(`Choose ${status}`, () =>
+        update.getByLabel('New status').selectOption({ label: status }),
+      );
+      await steps.run('Save update', () =>
+        update.getByRole('button', { name: 'Save update' }).click(),
+      );
+      await expect(update).toBeHidden();
+    }
+    await expect(sheet.getByText('Delivered', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: ORDER }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: `Order ${ORDER}` })).toBeVisible();
+    await expect(page.getByText('Delivered', { exact: true }).first()).toBeVisible();
+    steps.report(15);
+  });
+
+  test('the same order flow with the keyboard only', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Orders', () =>
+      pressKey(
+        page,
+        page.getByRole('navigation').getByRole('link', { name: 'Orders', exact: true }),
+      ),
+    );
+    await steps.run('Open the order', () =>
+      pressKey(page, page.getByRole('link', { name: ORDER })),
+    );
+    await steps.run('Ship items', () =>
+      pressKey(page, page.getByRole('button', { name: 'Ship items' })),
+    );
+    const ship = page.getByRole('dialog', { name: `Ship items from ${ORDER}` });
+    await steps.run('Create the shipment', () =>
+      pressKey(page, ship.getByRole('button', { name: 'Create shipment' })),
+    );
+    await expect(ship).toBeHidden();
+    const parcels = page.getByRole('list', { name: 'Shipments' });
+    await steps.run('Open the shipment', () => pressKey(page, parcels.getByRole('link').first()));
+    const sheet = page.getByRole('dialog').first();
+    await steps.run('Add tracking number', () =>
+      pressKey(page, sheet.getByRole('button', { name: 'Add tracking number' })),
+    );
+    const awb = page.getByRole('dialog', { name: /^Tracking number for / });
+    await steps.run('Courier', () => typeKey(page, awb.getByLabel('Courier'), 'Safexpress'));
+    await steps.run('Tracking number', () =>
+      typeKey(page, awb.getByLabel('Tracking (AWB) number'), 'SFX778812'),
+    );
+    await steps.run('Save tracking number', () =>
+      pressKey(page, awb.getByRole('button', { name: 'Save tracking number' })),
+    );
+    await expect(awb).toBeHidden();
+    for (const status of ['Picked up', 'Delivered']) {
+      await steps.run('Update status', () =>
+        pressKey(page, sheet.getByRole('button', { name: 'Update status' })),
+      );
+      const update = page.getByRole('dialog', { name: /^Update / });
+      await steps.run(`Choose ${status}`, () =>
+        chooseKey(page, update.getByLabel('New status'), status),
+      );
+      await steps.run('Save update', () =>
+        pressKey(page, update.getByRole('button', { name: 'Save update' })),
+      );
+      await expect(update).toBeHidden();
+    }
+    await expect(sheet.getByText('Delivered', { exact: true }).first()).toBeVisible();
+    steps.report(15);
+  });
+
+  test('an order cancelled with typed confirmation', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Orders', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Orders', exact: true }).click(),
+    );
+    await steps.run('Open the order', () => page.getByRole('link', { name: ORDER }).click());
+    await steps.run('Cancel order', () =>
+      page.getByRole('button', { name: 'Cancel order' }).click(),
+    );
+    const dialog = page.getByRole('dialog', { name: `Cancel ${ORDER}?` });
+    await steps.run('Type the order number', () =>
+      dialog.getByLabel(`Type ${ORDER} to confirm`).fill(ORDER),
+    );
+    await steps.run('Confirm', () => dialog.getByRole('button', { name: 'Cancel order' }).click());
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
+    expect(api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/cancel'))).toHaveLength(
+      1,
+    );
+    steps.report(5);
+  });
+
+  test('a customer blocked with a reason, then unblocked', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Customers', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Customers', exact: true }).click(),
+    );
+    await steps.run('Search "Aarav"', () =>
+      page.getByPlaceholder('Search by name, email or phone').fill('Aarav'),
+    );
+    await steps.run('Open the customer', () =>
+      page.getByRole('link', { name: 'Aarav Mehta' }).first().click(),
+    );
+    await steps.run('Block…', () => page.getByRole('button', { name: 'Block…' }).click());
+    const block = page.getByRole('dialog', { name: 'Block Aarav Mehta?' });
+    await steps.run('Reason', () =>
+      block.getByLabel('Reason').fill('Repeated cash-on-delivery refusals'),
+    );
+    await steps.run('Block customer', () =>
+      block.getByRole('button', { name: 'Block customer' }).click(),
+    );
+    await expect(block).toBeHidden();
+    await expect(page.getByText('Blocked', { exact: true }).first()).toBeVisible();
+    await steps.run('Unblock…', () => page.getByRole('button', { name: 'Unblock…' }).click());
+    const unblock = page.getByRole('dialog', { name: 'Unblock Aarav Mehta?' });
+    await steps.run('Reason', () => unblock.getByLabel('Reason').fill('Cleared with the customer'));
+    await steps.run('Unblock customer', () =>
+      unblock.getByRole('button', { name: 'Unblock customer' }).click(),
+    );
+    await expect(unblock).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Block…' })).toBeVisible();
+    steps.report(9);
+  });
+
+  test('a price rule for one product, seen on its Pricing tab', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Price rules', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Price rules', exact: true }).click(),
+    );
+    await steps.run('New price rule', () =>
+      page.getByRole('button', { name: 'New price rule' }).click(),
+    );
+    const dialog = page.getByRole('dialog', { name: 'New price rule' });
+    await steps.run('Name', () => dialog.getByLabel(/^Name/).fill('Kaveri launch week'));
+    await steps.run('Applies to: one product', () =>
+      dialog.getByLabel(/^Applies to/).selectOption({ label: 'One product' }),
+    );
+    await steps.run('Search the product', () => dialog.getByLabel(/^Product/).fill('Kaveri'));
+    await steps.run('Choose the product', () =>
+      dialog
+        .getByRole('button', { name: /Kaveri Sheesham Three-Seater Sofa/ })
+        .first()
+        .click(),
+    );
+    await steps.run('Percent', () => dialog.getByLabel(/^Percent/).fill('7'));
+    await steps.run('Create rule', () =>
+      dialog.getByRole('button', { name: 'Create rule' }).click(),
+    );
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('cell', { name: /Kaveri launch week/ }).first()).toBeVisible();
+    steps.report(8);
+
+    await page.goto('/catalog/products/edit?id=prd_1&tab=pricing');
+    await expect(
+      page
+        .getByRole('region', { name: 'Price rules for this product' })
+        .getByText('Kaveri launch week'),
+    ).toBeVisible();
+  });
+  test('a new product published with an image, a variant and its specifications', async ({
+    page,
+    api,
+  }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    const sections = page.getByRole('navigation', { name: 'Product sections' });
+    await steps.run('Open Products', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Products', exact: true }).click(),
+    );
+    await steps.run('New product', () =>
+      page.getByRole('link', { name: 'New product' }).first().click(),
+    );
+    await steps.run('Product name', () =>
+      page.getByLabel(/^Product name/).fill('Kaveri Teak Two-Seater Sofa'),
+    );
+    await steps.run('SKU', () => page.getByLabel(/^SKU/).fill('CW-SOF-K2S'));
+    await steps.run('Base price', () => page.getByLabel(/^Base price/).fill('64999'));
+    await steps.run('Primary category', () =>
+      page.getByLabel(/^Primary category/).selectOption('cat_sofas'),
+    );
+    await steps.run('Create draft', () =>
+      page.getByRole('button', { name: 'Create draft' }).click(),
+    );
+    await page.waitForURL(/\/catalog\/products\/edit\?id=prd_65/);
+
+    await steps.run('Pricing', () => sections.getByRole('link', { name: /^Pricing/ }).click());
+    await steps.run('Tax class', () => page.getByLabel(/^Tax class/).selectOption('tax_gst18'));
+    await steps.run('Save pricing', () =>
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    );
+    await expect(page.getByText('Pricing saved').first()).toBeVisible();
+    await steps.run('Variants', () => sections.getByRole('link', { name: /^Variants/ }).click());
+    await steps.run('Add variant', () => page.getByRole('button', { name: 'Add variant' }).click());
+    const variant = page.getByRole('dialog', { name: 'Add a variant' });
+    await steps.run('Save the variant', () =>
+      variant.getByRole('button', { name: 'Add variant' }).click(),
+    );
+    await expect(variant).toBeHidden();
+
+    await steps.run('Media', () => sections.getByRole('link', { name: /^Media/ }).click());
+    await steps.run('Upload an image', () =>
+      page.getByLabel('Upload images').setInputFiles({
+        name: 'kaveri-two-seater.png',
+        mimeType: 'image/png',
+        buffer: png(1200),
+      }),
+    );
+    await expect(page.getByText('Primary', { exact: true }).first()).toBeVisible();
+
+    await steps.run('Specifications', () =>
+      sections.getByRole('link', { name: /^Specifications/ }).click(),
+    );
+    await steps.run('Primary material', () =>
+      page.getByLabel(/^Primary material/).selectOption({ label: 'Solid teak' }),
+    );
+    await steps.run('Upholstery fabric', () =>
+      page.getByLabel(/^Upholstery fabric/).selectOption({ label: 'Linen blend' }),
+    );
+    await steps.run('Seating capacity', () => page.getByLabel(/^Seating capacity/).fill('2'));
+    await steps.run('Save specifications', () =>
+      page.getByRole('button', { name: 'Save specifications' }).click(),
+    );
+    await expect(page.getByText('Specifications saved').first()).toBeVisible();
+
+    await steps.run('Publishing', () =>
+      sections.getByRole('link', { name: /^Publishing/ }).click(),
+    );
+    await steps.run('Publish now', () =>
+      page.getByRole('button', { name: 'Publish now' }).first().click(),
+    );
+    await expect(page.getByText('Product published').first()).toBeVisible();
+    steps.report(22);
+  });
+
+  test('a hand-picked collection: created, two products added, reordered, one removed', async ({
+    page,
+    api,
+  }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Collections', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Collections', exact: true }).click(),
+    );
+    await steps.run('New collection', () =>
+      page.getByRole('link', { name: 'New collection' }).first().click(),
+    );
+    await steps.run('Name', () => page.getByLabel(/^Name/).fill('Monsoon living room'));
+    await steps.run('Create collection', () =>
+      page.getByRole('button', { name: 'Create collection' }).click(),
+    );
+    await page.waitForURL(/\/catalog\/collections\/edit\?id=col_30/);
+    const search = page.getByLabel(/^Add a product/);
+    for (const [query, name] of [
+      ['Three-Seater', 'Kaveri Sheesham Three-Seater Sofa'],
+      ['Bookshelf', 'Kaveri Sheesham Five-Shelf Bookshelf'],
+    ] as const) {
+      await steps.run(`Search "${query}"`, () => search.fill(query));
+      await steps.run(`Add ${name}`, () =>
+        page
+          .getByRole('button', { name: new RegExp(name) })
+          .first()
+          .click(),
+      );
+      await expect(page.getByText(/Collection products saved/).first()).toBeVisible();
+    }
+    await steps.run('Move the bookshelf up', () =>
+      page.getByRole('button', { name: 'Move Kaveri Sheesham Five-Shelf Bookshelf up' }).click(),
+    );
+    await steps.run('Save this order', () =>
+      page.getByRole('button', { name: 'Save this order' }).click(),
+    );
+    await expect(page.getByText('Order saved').first()).toBeVisible();
+    await steps.run('Remove the sofa', () =>
+      page
+        .getByRole('button', {
+          name: 'Remove Kaveri Sheesham Three-Seater Sofa from the collection',
+        })
+        .click(),
+    );
+    await expect(
+      page.getByRole('button', {
+        name: 'Remove Kaveri Sheesham Three-Seater Sofa from the collection',
+      }),
+    ).toBeHidden();
+    steps.report(11);
+  });
+
+  test('a page built from blocks and published', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Pages', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Pages', exact: true }).click(),
+    );
+    await steps.run('New page', () => page.getByRole('button', { name: 'New page' }).click());
+    const create = page.getByRole('dialog', { name: 'New page' });
+    await steps.run('Title', () => create.getByLabel(/^Title/).fill('New Year sale 2027'));
+    await steps.run('URL slug', () => create.getByLabel(/^URL slug/).fill('new-year-sale-2027'));
+    await steps.run('Create page', () =>
+      create.getByRole('button', { name: 'Create page' }).click(),
+    );
+    await page.waitForURL(/\/content\/pages\/edit\?id=pg_37/);
+
+    await steps.run('Add block', () => page.getByRole('button', { name: 'Add block' }).click());
+    await steps.run('Hero slider', () =>
+      page
+        .getByRole('dialog', { name: 'Add a block' })
+        .getByRole('button', { name: /Hero slider/ })
+        .click(),
+    );
+    const hero = page.getByRole('dialog', { name: 'Add hero slider' });
+    await steps.run('Add slide', () => hero.getByRole('button', { name: 'Add slide' }).click());
+    await steps.run('Choose from library', () =>
+      hero.getByRole('button', { name: 'Choose from library' }).first().click(),
+    );
+    const library = page.getByRole('dialog', { name: 'Choose the image' });
+    await steps.run('Pick the image', () =>
+      library
+        .getByRole('button', { name: /kaveri-sheesham-three-seater-sofa-lifestyle\.jpg/ })
+        .first()
+        .click(),
+    );
+    await steps.run('Use image', () => library.getByRole('button', { name: 'Use image' }).click());
+    await steps.run('Headline', () => hero.getByLabel(/^Headline/).fill('Begin 2027 in teak'));
+    await steps.run('Save the hero', () => hero.getByRole('button', { name: 'Add block' }).click());
+    await expect(hero).toBeHidden();
+
+    await steps.run('Add block', () => page.getByRole('button', { name: 'Add block' }).click());
+    await steps.run('Product grid', () =>
+      page
+        .getByRole('dialog', { name: 'Add a block' })
+        .getByRole('button', { name: /Product grid/ })
+        .click(),
+    );
+    const grid = page.getByRole('dialog', { name: 'Add product grid' });
+    await steps.run('Find the product', () =>
+      grid.getByLabel(/Find a product by name or SKU/).fill('Kaveri Sheesham'),
+    );
+    await steps.run('Add the sofa', () =>
+      grid.getByRole('button', { name: 'Add Kaveri Sheesham Three-Seater Sofa' }).click(),
+    );
+    await steps.run('Save the grid', () => grid.getByRole('button', { name: 'Add block' }).click());
+    await expect(grid).toBeHidden();
+
+    await steps.run('Publish', () =>
+      page.getByRole('button', { name: 'Publish', exact: true }).click(),
+    );
+    await steps.run('Publish now', () =>
+      page.getByRole('alertdialog').getByRole('button', { name: 'Publish now' }).click(),
+    );
+    await expect(page.getByText('Page published').first()).toBeVisible();
+    steps.report(20);
+  });
+});
