@@ -10,6 +10,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +27,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { describeAction } from './discount-model';
+import { SCHEDULE_STATE, scheduleState } from './model';
 import { parseActions, rulesApi, rulesKeys, type DiscountRuleRow } from './rules-api';
 
 const DiscountRuleDialog = dynamic(
@@ -114,9 +116,7 @@ function DiscountRules() {
       header: 'Status',
       cell: ({ row }) => (
         <span className="flex flex-wrap gap-1">
-          <Badge tone={row.original.isActive ? 'success' : 'neutral'}>
-            {row.original.isActive ? 'Active' : 'Off'}
-          </Badge>
+          <StatusBadge status={scheduleState(row.original)} registry={SCHEDULE_STATE} />
           {row.original.stopFurtherRules ? <Badge tone="info">Stops later rules</Badge> : null}
         </span>
       ),

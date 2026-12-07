@@ -10,7 +10,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -33,6 +33,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { CHANNEL_LABELS, useCustomerGroupOptions } from './lookups';
+import { SCHEDULE_STATE, scheduleState } from './model';
 import { rulesApi, rulesKeys, type PriceListRow } from './rules-api';
 
 const PriceListDialog = dynamic(
@@ -124,9 +125,7 @@ function PriceLists() {
       meta: { label: 'Status', mobile: 'detail' },
       header: 'Status',
       cell: ({ row }) => (
-        <Badge tone={row.original.isActive ? 'success' : 'neutral'}>
-          {row.original.isActive ? 'Active' : 'Off'}
-        </Badge>
+        <StatusBadge status={scheduleState(row.original)} registry={SCHEDULE_STATE} />
       ),
     },
     {

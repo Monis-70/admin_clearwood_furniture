@@ -184,6 +184,50 @@ describe('SimulatorScreen', () => {
 });
 
 describe('DiscountRulesScreen', () => {
+  it('says when a rule has ended, has not started or is used up, never just "Active"', async () => {
+    const rule = (id: string, extra: object) => ({
+      id,
+      code: id.toUpperCase(),
+      name: `Rule ${id}`,
+      scope: 'CART',
+      priority: 1,
+      stopFurtherRules: false,
+      conditionsJson: '{"match":"ALL","conditions":[]}',
+      actionsJson: '[{"type":"PERCENT","valueBp":500}]',
+      startsAt: null,
+      endsAt: null,
+      isActive: true,
+      usageLimit: null,
+      usedCount: 0,
+      version: 1,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      ...extra,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/pricing/discount-rules`,
+        guarded(() =>
+          page([
+            rule('dr_ended', { endsAt: '2020-01-31T18:29:59.000Z' }),
+            rule('dr_later', { startsAt: '2099-01-01T00:00:00.000Z' }),
+            rule('dr_used', { usageLimit: 10, usedCount: 10 }),
+            rule('dr_live', { usageLimit: 10, usedCount: 3 }),
+          ]),
+        ),
+      ),
+    );
+    render(<DiscountRulesScreen />, 'CATALOG_MANAGER', '/pricing/discount-rules');
+    const table = await screen.findByRole('table');
+    const status = (name: string) =>
+      within(within(table).getByText(name).closest('tr')!).getByText(
+        /^(Active|Off|Ended|Scheduled|Used up)$/,
+      ).textContent;
+    expect(status('Rule dr_ended')).toBe('Ended');
+    expect(status('Rule dr_later')).toBe('Scheduled');
+    expect(status('Rule dr_used')).toBe('Used up');
+    expect(status('Rule dr_live')).toBe('Active');
+  });
+
   it('creates a rule from conditions and discounts written in plain words', async () => {
     serveCatalogSearch();
     server.use(

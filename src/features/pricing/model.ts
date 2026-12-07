@@ -31,6 +31,33 @@ export const ADJUSTMENT_STATE: StatusRegistry<string> = {
   OFF: { label: 'Off', tone: 'neutral', description: 'Switched off by an admin.' },
 };
 
+/** Price lists and automatic discounts: the same states, and a usage limit can run out. */
+export const SCHEDULE_STATE: StatusRegistry<string> = {
+  ...ADJUSTMENT_STATE,
+  USED_UP: { label: 'Used up', tone: 'warning', description: 'Its usage limit is reached.' },
+};
+
+interface Scheduled {
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  usageLimit?: number | null;
+  usedCount?: number;
+}
+
+/**
+ * Display state from a record's own switch, dates and usage, so an ended or used-up record never
+ * reads "Active". The pricing engine decides what applies.
+ */
+export function scheduleState(row: Scheduled, now = Date.now()): string {
+  if (!row.isActive) return 'OFF';
+  if (row.endsAt && Date.parse(row.endsAt) <= now) return 'ENDED';
+  if (row.startsAt && Date.parse(row.startsAt) > now) return 'SCHEDULED';
+  if (typeof row.usageLimit === 'number' && (row.usedCount ?? 0) >= row.usageLimit)
+    return 'USED_UP';
+  return 'ACTIVE';
+}
+
 interface RuleLike {
   adjustmentType: string;
   basis: string;
@@ -45,10 +72,7 @@ interface RuleLike {
 
 /** Display state from the rule's own switch and dates; the pricing engine decides what applies. */
 export function adjustmentState(rule: RuleLike, now = Date.now()): string {
-  if (!rule.isActive) return 'OFF';
-  if (rule.endsAt && Date.parse(rule.endsAt) <= now) return 'ENDED';
-  if (rule.startsAt && Date.parse(rule.startsAt) > now) return 'SCHEDULED';
-  return 'ACTIVE';
+  return scheduleState(rule, now);
 }
 
 const signed = (value: number, render: (abs: number) => string) =>
