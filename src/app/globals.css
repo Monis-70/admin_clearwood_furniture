@@ -126,6 +126,12 @@
     font-feature-settings: 'cv11', 'ss01';
   }
 
+  /* Browsers give a fieldset min-inline-size: min-content, so a long file name or URL inside one
+     widens the page on a phone instead of wrapping or truncating (UX-24). */
+  fieldset {
+    min-inline-size: 0;
+  }
+
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }

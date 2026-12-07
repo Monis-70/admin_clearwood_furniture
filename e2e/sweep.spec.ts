@@ -1,0 +1,83 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+import { expect, settle, signIn, superAdmin, test, type FakeAccount } from './fake-api';
+import { NOW } from './fixtures/kit';
+import { SCREENS } from './screens';
+import { waitForScreen } from './ux-probe';
+
+/*
+ * The every-screen sweep (Pass 4, U4): each of the 54 screens, on the fake API's fixture world,
+ * renders without a console error or a failed request, passes axe (WCAG 2.2 AA tags, colour
+ * contrast included) on desktop and on a phone, has its own title and exactly one h1, never
+ * scrolls sideways at the narrow widths operators use (375, 412, 768 and 820 px).
+ */
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const NARROW = [375, 412, 768, 820];
+
+async function axeViolations(page: Page): Promise<string[]> {
+  await settle(page);
+  const result = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+  return result.violations.map(
+    (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`,
+  );
+}
+
+async function sidewaysScroll(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+async function signInAs(page: Page, account: FakeAccount) {
+  await page.goto('/login');
+  await signIn(page, account.email, account.password);
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+}
+
+test.describe('every screen (Pass 4 sweep)', () => {
+  for (const screen of SCREENS) {
+    test(`${screen.group} › ${screen.label} (${screen.route})`, async ({ page, api }) => {
+      // Three axe audits and four widths per screen: allow for a busy machine.
+      test.slow();
+      const admin = superAdmin();
+      const temporary = superAdmin({
+        email: 'rahul.khanna@clearwood.test',
+        name: 'Rahul Khanna',
+        mustChangePassword: true,
+      });
+      api.accounts = [admin, temporary];
+      const problems: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') problems.push(`console: ${message.text().slice(0, 160)}`);
+      });
+      page.on('pageerror', (error) => problems.push(`page error: ${error.message.slice(0, 160)}`));
+      page.on('response', (response) => {
+        if (response.status() >= 400) {
+          problems.push(`${response.status()} ${new URL(response.url()).pathname}`);
+        }
+      });
+
+      await page.clock.setFixedTime(NOW);
+      if (screen.forcedPasswordChange) await signInAs(page, temporary);
+      else if (!screen.signedOut) await signInAs(page, admin);
+      await page.goto(screen.route);
+      expect(await waitForScreen(page), 'the screen finished loading').toBe(true);
+
+      await expect(page).toHaveTitle(/^\S.* · ClearWood Admin$/);
+      await expect(page.locator('h1')).toHaveCount(1);
+      expect(await axeViolations(page), 'axe at 1366 px').toEqual([]);
+
+      for (const width of NARROW) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+          .poll(() => sidewaysScroll(page), { message: `sideways at ${width} px` })
+          .toBe(0);
+        if (width === 375) {
+          expect(await axeViolations(page), 'axe at 375 px').toEqual([]);
+        }
+      }
+      expect(problems, 'console errors and failed requests').toEqual([]);
+    });
+  }
+});

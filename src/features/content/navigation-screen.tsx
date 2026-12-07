@@ -161,7 +161,7 @@ function Menu({ menuKey }: { menuKey: string }) {
             <span className="font-medium">{node.label}</span>
             <Badge tone="outline">{ITEM_TYPE_LABELS[node.type] ?? node.type}</Badge>
             {node.url ? (
-              <span className="font-mono text-xs text-muted-foreground">{node.url}</span>
+              <span className="font-mono text-xs break-all text-muted-foreground">{node.url}</span>
             ) : null}
             {node.leadFormKey ? (
               <span className="font-mono text-xs text-muted-foreground">{node.leadFormKey}</span>

@@ -252,7 +252,9 @@ export function DataTable<TData extends RowData>({
       visible.find((c) => c.id !== '__select');
     body = (
       <>
-        <div className="hidden overflow-x-auto md:block">
+        {/* `relative`: the sr-only text in cells is absolutely positioned and would otherwise
+            escape this scroller and widen the page (UX-24). */}
+        <div className="relative hidden overflow-x-auto md:block">
           <Table
             aria-label={label}
             aria-busy={busy || undefined}

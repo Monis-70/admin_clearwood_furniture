@@ -176,7 +176,8 @@ function MerchList({
   const href = `/catalog/products?${new URLSearchParams(filter as Record<string, string>).toString()}`;
 
   return (
-    <Card className="flex flex-col">
+    // min-w-0: a grid item may not shrink below its longest product name otherwise.
+    <Card className="flex min-w-0 flex-col">
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <CardTitle className="text-base">{title}</CardTitle>
