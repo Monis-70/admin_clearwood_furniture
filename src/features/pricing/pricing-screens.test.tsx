@@ -13,6 +13,7 @@ import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 import { CouponsScreen } from './coupons-screen';
 import { CustomerGroupsScreen } from './customer-groups-screen';
 import { DiscountRulesScreen } from './discount-rules-screen';
+import { PriceRulesScreen } from './price-rules-screen';
 import { SimulatorScreen } from './simulator-screen';
 
 const page = (items: unknown[]) =>
@@ -180,6 +181,40 @@ describe('SimulatorScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Price this cart' }));
     expect(await screen.findByText('Add at least one product.')).toBeInTheDocument();
     expect(callsTo('/api/v1/admin/pricing/simulate', 'POST')).toHaveLength(0);
+  });
+});
+
+describe('PriceRulesScreen', () => {
+  it('says when overlapping rules could not be checked, instead of showing nothing', async () => {
+    let failing = true;
+    server.use(
+      http.get(
+        `${API}/admin/catalog/price-adjustments`,
+        guarded(() => page([])),
+      ),
+      http.get(
+        `${API}/admin/catalog/price-adjustments/conflicts`,
+        guarded(() =>
+          failing ? errorBody(503, 'SERVICE_UNAVAILABLE', 'Service unavailable') : ok([]),
+        ),
+      ),
+      http.get(
+        `${API}/admin/catalog/categories/tree`,
+        guarded(() => ok([])),
+      ),
+      http.get(
+        `${API}/admin/catalog/attributes`,
+        guarded(() => page([])),
+      ),
+    );
+    render(<PriceRulesScreen />, 'CATALOG_MANAGER', '/pricing/price-rules');
+    expect(await screen.findByText('Overlapping rules could not be checked')).toBeVisible();
+
+    failing = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Overlapping rules could not be checked')).not.toBeInTheDocument(),
+    );
   });
 });
 

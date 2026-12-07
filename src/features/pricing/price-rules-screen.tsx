@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
+import { describeError } from '@/lib/api/error-messages';
 import { formatDate } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -234,6 +235,22 @@ function PriceRules() {
               </li>
             ))}
           </ul>
+        </Alert>
+      ) : conflicts.error ? (
+        <Alert tone="warning" title="Overlapping rules could not be checked" className="mb-4">
+          <p>
+            {describeError(conflicts.error).message} Until this check runs, rules that clash are not
+            flagged here.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            loading={conflicts.isFetching}
+            onClick={() => void conflicts.refetch()}
+          >
+            Check again
+          </Button>
         </Alert>
       ) : null}
       <DataTable
