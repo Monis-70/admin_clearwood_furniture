@@ -25,7 +25,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type CmsPage, type CmsPageRow, type PageListQuery } from './api';
-import { PAGE_STATUS, PAGE_TYPE_LABELS } from './page-labels';
+import { PAGE_STATUS, PAGE_TYPE_LABELS, pageOnStorefront } from './page-labels';
 import { RowActions } from './row-actions';
 
 const NewPageDialog = dynamic(() => import('./dialogs/page-dialogs').then((m) => m.NewPageDialog), {
@@ -121,12 +121,10 @@ function PagesList() {
     },
     {
       id: 'publishedAt',
-      meta: { label: 'Published', mobile: 'detail' },
-      header: 'Published',
+      meta: { label: 'On the storefront', mobile: 'detail' },
+      header: 'On the storefront',
       cell: ({ row }) =>
-        row.original.status === 'SCHEDULED' && row.original.scheduledAt
-          ? `Scheduled ${formatDateTime(row.original.scheduledAt)}`
-          : formatDate(row.original.publishedAt),
+        pageOnStorefront(row.original, { date: formatDate, dateTime: formatDateTime }),
     },
     {
       id: 'updatedAt',

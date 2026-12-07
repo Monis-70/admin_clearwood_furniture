@@ -12,7 +12,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { contentRoutes } from '@/lib/api/routes/content';
@@ -23,7 +23,14 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type BannerListQuery, type BannerRow } from './api';
 import { RowActions } from './row-actions';
-import { DEVICE_LABELS, PLACEMENT_LABELS, options, windowLabel } from './model';
+import {
+  DEVICE_LABELS,
+  PLACEMENT_LABELS,
+  WINDOW_STATE,
+  options,
+  windowLabel,
+  windowState,
+} from './model';
 
 const OrderDialog = dynamic(() => import('./banner-panels').then((m) => m.OrderDialog), {
   ssr: false,
@@ -96,12 +103,7 @@ function BannersList() {
       id: 'status',
       meta: { label: 'Status', mobile: 'detail' },
       header: 'Status',
-      cell: ({ row }) =>
-        row.original.isActive ? (
-          <Badge tone="success">On</Badge>
-        ) : (
-          <Badge tone="neutral">Off</Badge>
-        ),
+      cell: ({ row }) => <StatusBadge status={windowState(row.original)} registry={WINDOW_STATE} />,
     },
     {
       id: 'schedule',

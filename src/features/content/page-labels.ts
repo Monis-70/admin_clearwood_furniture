@@ -21,3 +21,22 @@ export const PAGE_TYPE_LABELS: Record<string, string> = {
   CATEGORY_LANDING: 'Category landing',
   HELP: 'Help',
 };
+
+/**
+ * Whether customers see the page now, by the backend's own rule (page.service `isLive`): a
+ * published page until it expires; a scheduled one from its publish time until it expires. A
+ * scheduled page past its time is live, and a published one past its end is not (UX-27).
+ */
+export function pageOnStorefront(
+  row: Pick<CmsPageRow, 'status' | 'publishedAt' | 'scheduledAt' | 'expiresAt'>,
+  format: { date(iso: string): string; dateTime(iso: string): string },
+  now = Date.now(),
+): string {
+  if (row.status !== 'PUBLISHED' && row.status !== 'SCHEDULED') return 'Not on the storefront';
+  const from = row.status === 'SCHEDULED' ? (row.publishedAt ?? row.scheduledAt) : row.publishedAt;
+  if (row.status === 'SCHEDULED' && !from) return 'Not on the storefront';
+  if (row.expiresAt && Date.parse(row.expiresAt) <= now)
+    return `Ended ${format.date(row.expiresAt)}`;
+  if (from && Date.parse(from) > now) return `From ${format.dateTime(from)}`;
+  return row.expiresAt ? `Live until ${format.date(row.expiresAt)}` : 'Live';
+}

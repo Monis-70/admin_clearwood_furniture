@@ -13,6 +13,7 @@ import {
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { contentRoutes } from '@/lib/api/routes/content';
@@ -24,7 +25,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { contentApi, contentKeys, type AnnouncementRow } from './api';
 import { showingNow } from './display-order';
 import { RowActions } from './row-actions';
-import { DEVICE_LABELS, windowLabel } from './model';
+import { DEVICE_LABELS, WINDOW_STATE, windowLabel, windowState } from './model';
 
 const AnnouncementDialog = dynamic(
   () => import('./dialogs/announcement-dialog').then((m) => m.AnnouncementDialog),
@@ -148,9 +149,7 @@ function AnnouncementList({
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="font-medium">{row.message}</span>
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <Badge tone={row.isActive ? 'success' : 'neutral'}>
-                    {row.isActive ? 'On' : 'Off'}
-                  </Badge>
+                  <StatusBadge status={windowState(row)} registry={WINDOW_STATE} />
                   {devices.length > 0 ? (
                     <Badge tone="info">Showing now: {devices.join(' / ')}</Badge>
                   ) : null}

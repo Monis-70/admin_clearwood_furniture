@@ -1,3 +1,4 @@
+import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
 
 import type { HelpCategoryNode, PublishBlocker } from './api';
@@ -84,6 +85,24 @@ export function windowLabel(
 ): string {
   if (!startsAt && !endsAt) return 'Always';
   return `${startsAt ? format(startsAt) : 'Now'} – ${endsAt ? format(endsAt) : 'no end'}`;
+}
+
+/** Banners and announcements: whether one is shown now, from its switch and its window. */
+export const WINDOW_STATE: StatusRegistry<string> = {
+  ON: { label: 'On', tone: 'success', description: 'Shown now.' },
+  SCHEDULED: { label: 'Scheduled', tone: 'info', description: 'Shown from its start time.' },
+  ENDED: { label: 'Ended', tone: 'neutral', description: 'Its end time has passed.' },
+  OFF: { label: 'Off', tone: 'neutral', description: 'Switched off.' },
+};
+
+export function windowState(
+  row: { isActive: boolean; startsAt: string | null; endsAt: string | null },
+  now = Date.now(),
+): string {
+  if (!row.isActive) return 'OFF';
+  if (row.endsAt && Date.parse(row.endsAt) <= now) return 'ENDED';
+  if (row.startsAt && Date.parse(row.startsAt) > now) return 'SCHEDULED';
+  return 'ON';
 }
 
 /* ------------------------------------------------------------ publish gate */

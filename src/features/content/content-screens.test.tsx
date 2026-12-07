@@ -957,6 +957,19 @@ describe('BannersScreen', () => {
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
 
+  it('says a banner past its end has ended, not that it is on', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/banners`,
+        guarded(() => ok([{ ...banner, endsAt: '2020-01-31T18:29:59.000Z' }], 200, meta(1))),
+      ),
+    );
+    render(<BannersScreen />, 'CONTENT_MANAGER', '/content/banners');
+    const table = await screen.findByRole('table', { name: 'Banners' });
+    expect(within(table).getByText('Ended')).toBeInTheDocument();
+    expect(within(table).queryByText('On')).not.toBeInTheDocument();
+  });
+
   it('edits a banner with its version and opens its statistics from the address', async () => {
     server.use(
       http.get(
