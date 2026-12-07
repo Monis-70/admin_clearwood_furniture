@@ -947,7 +947,6 @@ describe('Reports', () => {
       'GST by HSN code',
       'Top products',
       'Inventory movement',
-      'Refunds',
     ]);
     await user.click(screen.getByRole('button', { name: 'Show totals' }));
     const totals = await screen.findByLabelText('Report totals');

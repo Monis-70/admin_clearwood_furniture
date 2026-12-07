@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { Permission } from '@shared/enums';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
+import type { OnHoldDomain } from '@/components/patterns/on-hold-notice';
 import { PageHeader } from '@/components/patterns/page-header';
 import { PermissionNotice } from '@/components/patterns/states';
 import { Button } from '@/components/ui/button';
@@ -23,8 +24,18 @@ import { formatRupees } from '../catalog/model';
 
 import { ordersApi, saveDownload } from './api';
 
-/** Report kinds and the permission the API checks for each (report.routes REPORT_PERMISSIONS). */
-const REPORTS: { kind: string; label: string; description: string; permission: Permission }[] = [
+/**
+ * Report kinds and the permission the API checks for each (report.routes REPORT_PERMISSIONS).
+ * Kinds of an on-hold domain are not offered (docs/ADMIN_API_COVERAGE.md, /reports): they stay
+ * listed so switching the domain on is a one-line change.
+ */
+const REPORTS: {
+  kind: string;
+  label: string;
+  description: string;
+  permission: Permission;
+  onHold?: OnHoldDomain;
+}[] = [
   {
     kind: 'SALES_SUMMARY',
     label: 'Sales summary',
@@ -52,14 +63,16 @@ const REPORTS: { kind: string; label: string; description: string; permission: P
   {
     kind: 'REFUND_SUMMARY',
     label: 'Refunds',
-    description: 'Refund requests and amounts (refunds are on hold, so usually empty).',
+    description: 'Refund requests and amounts.',
     permission: 'order.refund.read',
+    onHold: 'refunds',
   },
   {
     kind: 'SPLIT_PAYOUT',
     label: 'Payout split',
-    description: 'Online payment payouts (payments are on hold, so usually empty).',
+    description: 'Online payment payouts to each account.',
     permission: 'payment.split.read',
+    onHold: 'payments',
   },
 ];
 
@@ -117,7 +130,7 @@ function totalLabel(key: string): string {
 export function ReportsScreen() {
   const { canCall } = usePermissions();
   const { permissions } = useSession();
-  const available = REPORTS.filter((r) => permissions.has(r.permission));
+  const available = REPORTS.filter((r) => !r.onHold && permissions.has(r.permission));
   const [kind, setKind] = useState(available[0]?.kind ?? '');
   const [from, setFrom] = useState(monthAgo());
   const [to, setTo] = useState(today());
