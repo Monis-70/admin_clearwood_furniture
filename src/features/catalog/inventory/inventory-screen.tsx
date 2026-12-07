@@ -383,7 +383,6 @@ function VariantStock({ variantId }: { variantId: string }) {
           query={ledger}
           getRowId={(row) => row.id}
           onPageChange={setPage}
-          onLimitChange={() => undefined}
           preferenceKey="stock-ledger"
           empty={
             <EmptyState

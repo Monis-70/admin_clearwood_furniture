@@ -73,6 +73,28 @@ function renderTable(props: Partial<Parameters<typeof DataTable<Row>>[0]> = {}) 
 }
 
 describe('DataTable', () => {
+  it('offers only the paging controls that can change something', () => {
+    const page = (m: Partial<PaginationMeta>) => query({ data: { items: rows, meta: meta(m) } });
+    // The API fixes this list's page size (20): no "Rows per page", and it is not shown as 25.
+    const { unmount } = renderTable({
+      onLimitChange: undefined,
+      query: page({ limit: 20, total: 40, totalPages: 2, hasNext: true }),
+    });
+    expect(screen.queryByText('Rows per page')).not.toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    unmount();
+
+    // One page of 13: nothing to page through and no size that would show more.
+    const second = renderTable({ query: page({ total: 13 }) });
+    expect(screen.queryByText('Rows per page')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Previous page' })).not.toBeInTheDocument();
+    second.unmount();
+
+    // A size chosen elsewhere is shown as it is.
+    renderTable({ query: page({ limit: 20, total: 60, totalPages: 3, hasNext: true }) });
+    expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveDisplayValue('20');
+  });
+
   it('renders the current page as an accessible table and mobile list', async () => {
     const { container } = renderTable();
     const table = screen.getByRole('table', { name: 'Products' });

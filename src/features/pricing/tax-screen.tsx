@@ -167,7 +167,6 @@ function TaxList() {
         query={classes}
         getRowId={(row) => row.id}
         onPageChange={() => undefined}
-        onLimitChange={() => undefined}
         preferenceKey="tax-classes"
         empty={
           <EmptyState

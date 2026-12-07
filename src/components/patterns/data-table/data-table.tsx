@@ -86,7 +86,8 @@ interface DataTableProps<TData extends RowData> {
     onChange(field: string | null, order: SortOrder): void;
   };
   onPageChange(page: number): void;
-  onLimitChange(limit: number): void;
+  /** Omit when the API fixes the page size: the table then offers no "Rows per page". */
+  onLimitChange?: (limit: number) => void;
   /** Stable key for remembering hidden columns on this device. */
   preferenceKey?: string;
   /** Filters, search and primary actions above the table. */
@@ -409,10 +410,14 @@ export function DataTable<TData extends RowData>({
             clearSelection();
             onPageChange(page);
           }}
-          onLimitChange={(limit) => {
-            clearSelection();
-            onLimitChange(limit);
-          }}
+          onLimitChange={
+            onLimitChange
+              ? (limit) => {
+                  clearSelection();
+                  onLimitChange(limit);
+                }
+              : undefined
+          }
         />
       ) : null}
     </section>

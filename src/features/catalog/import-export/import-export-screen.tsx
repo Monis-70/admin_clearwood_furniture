@@ -496,7 +496,6 @@ function JobsList({ onOpen }: { onOpen(id: string): void }) {
         query={jobs}
         getRowId={(row) => row.id}
         onPageChange={setPage}
-        onLimitChange={() => undefined}
         preferenceKey="import-jobs"
         empty={
           <EmptyState
