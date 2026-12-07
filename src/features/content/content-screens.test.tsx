@@ -242,6 +242,72 @@ describe('PageEditorScreen', () => {
     expect(screen.getByText('The page has no active blocks.')).toBeInTheDocument();
   });
 
+  it('says what each blocker found, in words, never "[object Object]"', async () => {
+    const hero = { ...spacer, id: 'b_hero', type: 'HERO_SLIDER', position: 0, config: {} };
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(() => ok(page({ blocks: [{ ...spacer, position: 1 }, hero] }))),
+      ),
+      http.get(
+        `${API}/admin/cms/block-types`,
+        guarded(() => ok(blockTypes)),
+      ),
+      http.post(
+        `${API}/admin/cms/pages/pg_1/publish`,
+        guarded(
+          () =>
+            // The backend's shapes: page.service publishBlockers, blockValidator.
+            errorBody(422, 'PAGE_NOT_PUBLISHABLE', 'Not publishable', {
+              blockers: [
+                {
+                  code: 'BLOCK_INCOMPLETE',
+                  blockId: 'b_hero',
+                  blockType: 'HERO_SLIDER',
+                  detail: {
+                    type: 'HERO_SLIDER',
+                    issues: [
+                      { path: 'slides.0.mediaId', message: 'Required' },
+                      {
+                        path: 'slides.0.headline',
+                        message: 'String must contain at least 1 character(s)',
+                      },
+                    ],
+                  },
+                },
+                {
+                  code: 'BLOCK_REFERENCE_MISSING',
+                  detail: {
+                    missing: [
+                      { kind: 'collectionIds', blockType: 'FEATURED_COLLECTION', ids: ['col_4'] },
+                    ],
+                  },
+                },
+              ],
+            }),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<PageEditorScreen />, 'CONTENT_MANAGER', '/content/pages/edit', 'id=pg_1');
+
+    await user.click(await screen.findByRole('button', { name: 'Publish' }));
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Publish now' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Hero slider (block 1): A block is not complete enough to show customers.',
+    );
+    expect(within(alert).getByText('Slide 1 image: missing')).toBeInTheDocument();
+    expect(within(alert).getByText('Slide 1 headline: missing')).toBeInTheDocument();
+    expect(
+      within(alert).getByText('Featured collection: 1 collection switched off or deleted (col_4)'),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent('[object Object]');
+  });
+
   it('adds a block from the registry form and shows the saved page', async () => {
     server.use(
       http.get(

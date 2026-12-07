@@ -76,12 +76,12 @@ export interface BlockTypeInfo {
   referenceFields: Record<string, string[]>;
 }
 
-/** `details.blockers` of a 422 PAGE_NOT_PUBLISHABLE. */
+/** `details.blockers` of a 422 PAGE_NOT_PUBLISHABLE (`detail` is structured: see blockerDetails). */
 export interface PublishBlocker {
   code: string;
   blockId?: string;
   blockType?: string;
-  detail?: string;
+  detail?: unknown;
 }
 
 export interface BannerRow {

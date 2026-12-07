@@ -111,7 +111,7 @@ const BLOCKER_TEXT: Record<string, string> = {
   NO_BLOCKS: 'The page has no active blocks.',
   NO_TITLE: 'The page has no title.',
   BLOCK_INCOMPLETE: 'A block is not complete enough to show customers.',
-  BLOCK_REFERENCE_MISSING: 'A block points at something that no longer exists.',
+  BLOCK_REFERENCE_MISSING: 'A block points at something that is switched off or no longer exists.',
 };
 
 /** The blockers of a 422 PAGE_NOT_PUBLISHABLE, or null for any other error. */
@@ -123,3 +123,91 @@ export function publishBlockers(error: unknown): PublishBlocker[] | null {
 
 export const blockerText = (blocker: PublishBlocker) =>
   BLOCKER_TEXT[blocker.code] ?? blocker.code.replace(/_/g, ' ').toLowerCase();
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Block settings fields as an editor knows them. */
+const FIELD_WORDS: Readonly<Record<string, string>> = {
+  mediaId: 'image',
+  mobileMediaId: 'mobile image',
+  productIds: 'products',
+  categoryIds: 'categories',
+  collectionId: 'collection',
+  categoryId: 'category',
+  faqIds: 'questions',
+  ctaUrl: 'button link',
+  ctaLabel: 'button text',
+};
+
+/** A settings path ("slides.0.mediaId") in words ("Slide 1 image"). */
+function fieldWords(path: string): string {
+  const words: string[] = [];
+  for (const segment of path.split('.').filter(Boolean)) {
+    if (/^\d+$/.test(segment) && words.length > 0) {
+      const list = words.pop()!.replace(/ies$/, 'y').replace(/s$/, '');
+      words.push(`${list} ${Number(segment) + 1}`);
+    } else {
+      words.push(FIELD_WORDS[segment] ?? segment.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
+    }
+  }
+  return capitalise(words.join(' '));
+}
+
+/** zod's stock messages, which the backend's publish schemas give, in words. */
+function issueWords(message: string): string {
+  if (message === 'Required') return 'missing';
+  const least = /^(Array|String) must contain at least (\d+) (?:element|character)\(s\)$/.exec(
+    message,
+  );
+  if (least) {
+    const [, kind, n] = least;
+    if (n === '1') return kind === 'Array' ? 'add at least one' : 'missing';
+    return `needs at least ${n} ${kind === 'Array' ? 'items' : 'characters'}`;
+  }
+  const most = /^(Array|String) must contain at most (\d+) (?:element|character)\(s\)$/.exec(
+    message,
+  );
+  if (most) return `at most ${most[2]} ${most[1] === 'Array' ? 'items' : 'characters'}`;
+  if (message === 'Invalid url') return 'not a valid link';
+  return message;
+}
+
+const REFERENCE_NOUNS: Readonly<Record<string, readonly [string, string]>> = {
+  categoryIds: ['category', 'categories'],
+  collectionIds: ['collection', 'collections'],
+  productIds: ['product', 'products'],
+  faqIds: ['question', 'questions'],
+};
+
+/**
+ * What a blocker's `detail` says, line by line. The backend sends the block's failed publish
+ * checks (`{type, issues: [{path, message}]}`) or the references it could not find live
+ * (`{missing: [{kind, blockType, ids}]}`); anything else is shown only if it is text.
+ */
+export function blockerDetails(blocker: PublishBlocker, blockLabel: (type: string) => string) {
+  const detail = blocker.detail;
+  if (typeof detail === 'string') return detail.trim() ? [detail] : [];
+  if (!detail || typeof detail !== 'object') return [];
+  const lines: string[] = [];
+  const { issues, missing } = detail as {
+    issues?: { path?: string; message?: string }[];
+    missing?: { kind?: string; blockType?: string; ids?: string[] }[];
+  };
+  for (const issue of Array.isArray(issues) ? issues : []) {
+    if (!issue.message) continue;
+    lines.push(
+      issue.path
+        ? `${fieldWords(issue.path)}: ${issueWords(issue.message)}`
+        : capitalise(issueWords(issue.message)),
+    );
+  }
+  for (const gone of Array.isArray(missing) ? missing : []) {
+    const ids = gone.ids ?? [];
+    const [one, many] = REFERENCE_NOUNS[gone.kind ?? ''] ?? ['item', 'items'];
+    const what = `${ids.length} ${ids.length === 1 ? one : many} switched off or deleted`;
+    lines.push(
+      `${gone.blockType ? `${blockLabel(gone.blockType)}: ` : ''}${what}${ids.length ? ` (${ids.join(', ')})` : ''}`,
+    );
+  }
+  return lines;
+}

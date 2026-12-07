@@ -56,6 +56,7 @@ import {
   DEVICE_LABELS,
   PAGE_STATUS,
   PAGE_TYPE_LABELS,
+  blockerDetails,
   blockerText,
   publishBlockers,
   reorderBody,
@@ -127,6 +128,12 @@ function PageEditor({ id }: { id: string }) {
     queryFn: ({ signal }) => contentApi.page(id, signal),
     ...cachePolicy.detail,
   });
+  // The Blocks tab reads the same registry; the publish blockers name blocks by it too.
+  const types = useQuery({
+    queryKey: contentKeys.blockTypes(),
+    queryFn: ({ signal }) => contentApi.blockTypes(signal),
+    ...cachePolicy.reference,
+  });
   const setPage = (next: CmsPage) => {
     queryClient.setQueryData(contentKeys.page(id), next);
     void queryClient.invalidateQueries({ queryKey: [...contentKeys.all, 'pages'] });
@@ -154,6 +161,8 @@ function PageEditor({ id }: { id: string }) {
   const p = page.data;
   const canUpdate = canCall(e.updatePage);
   const live = p.status === 'PUBLISHED' || p.status === 'SCHEDULED';
+  // Blocks are numbered as the Blocks tab shows them: by position.
+  const ordered = [...p.blocks].sort((a, b) => a.position - b.position);
 
   return (
     <>
@@ -210,17 +219,29 @@ function PageEditor({ id }: { id: string }) {
         }
       />
       {blockers ? (
-        <Alert tone="danger" title="The page cannot be published yet" className="mb-4">
+        <Alert
+          tone="danger"
+          title="The page cannot be published yet"
+          className="mb-4"
+          live="assertive"
+        >
           <ul className="list-disc pl-5">
             {blockers.map((b, i) => {
-              const block = p.blocks.find((x) => x.id === b.blockId);
+              const block = ordered.find((x) => x.id === b.blockId);
+              const details = blockerDetails(b, (type) => blockLabel(type, types.data));
               return (
                 <li key={i}>
                   {block
-                    ? `${blockLabel(block.type)} (block ${p.blocks.indexOf(block) + 1}): `
+                    ? `${blockLabel(block.type, types.data)} (block ${ordered.indexOf(block) + 1}): `
                     : ''}
                   {blockerText(b)}
-                  {b.detail ? ` ${b.detail}` : ''}
+                  {details.length > 0 ? (
+                    <ul className="list-[circle] pl-5">
+                      {details.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </li>
               );
             })}
@@ -327,7 +348,10 @@ function PageEditor({ id }: { id: string }) {
 }
 
 function blockLabel(type: string, types?: readonly BlockTypeInfo[]) {
-  return types?.find((t) => t.type === type)?.label ?? type.replace(/_/g, ' ').toLowerCase();
+  const words = type.replace(/_/g, ' ').toLowerCase();
+  return (
+    types?.find((t) => t.type === type)?.label ?? words.charAt(0).toUpperCase() + words.slice(1)
+  );
 }
 
 /** Singular and plural for the lists a block's settings hold (a key not here reads "n items"). */
