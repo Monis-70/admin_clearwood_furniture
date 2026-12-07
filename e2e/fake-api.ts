@@ -1,15 +1,25 @@
 import { test as base, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 
+import { PERMISSION_CODES } from '../src/contracts/shared/enums';
 import {
   adminLoginSchema,
   changePasswordSchema,
   refreshSchema,
 } from '../src/contracts/shared/schemas/auth';
+import type { EndpointDef } from '../src/lib/api/endpoint';
+
+import { registerWorld } from './fixtures';
+import { fakeMediaSvg } from './fixtures/kit';
 
 /**
  * A fake ClearWood API for browser tests, faithful to the admin auth contract (backend b5861fd):
  * httpOnly cw_adm_at / cw_adm_rt on /api/v1/admin, readable cw_adm_csrf on /, double-submit CSRF,
  * rotating refresh tokens with reuse detection, and the { success, data, meta } envelope.
+ *
+ * Every screen's reads are served from a fixture world (e2e/fixtures, typed by the shared DTOs and
+ * bound to the admin's own endpoint registry, so method, path and permission are the ones
+ * `coverage:check` verifies against the backend). A spec can override any route with `on()`, and
+ * choose per test how data reads answer: as the fixtures say, empty, failing, or never (loading).
  */
 
 export interface FakeAccount {
@@ -30,6 +40,29 @@ export interface FakeReply {
   error?: { code: string; message: string; details?: unknown };
 }
 type FakeHandler = (call: { url: URL; body: unknown }) => FakeReply;
+
+/** How data reads answer in a test: as the fixtures say, as empty lists, or failing with a 500. */
+export type ReadVariant = 'populated' | 'empty' | 'error';
+
+/** One call to a route served from the fixture world. */
+export interface ServeCall {
+  url: URL;
+  /** Path parameters by their registry name (`{id}`, `{orderNumber}`), decoded. */
+  params: Record<string, string>;
+  body: unknown;
+  /** `empty` asks list reads for no rows; detail reads ignore it. */
+  variant: ReadVariant;
+  account: FakeAccount;
+}
+export type ServeHandler = (call: ServeCall) => FakeReply;
+
+interface Served {
+  def: EndpointDef;
+  pattern: RegExp;
+  names: string[];
+  params: number;
+  handler: ServeHandler;
+}
 
 function bodyOf(request: ReturnType<Route['request']>): unknown {
   try {
@@ -59,6 +92,39 @@ export function makeAccount(overrides: Partial<FakeAccount> = {}): FakeAccount {
   };
 }
 
+/** Holds every permission the backend seeds: the account screen-wide checks sign in as. */
+export function superAdmin(overrides: Partial<FakeAccount> = {}): FakeAccount {
+  return makeAccount({ permissions: [...PERMISSION_CODES], ...overrides });
+}
+
+/** Reads everything and changes nothing: the "role without the write permission" state. */
+export function readOnlyAdmin(overrides: Partial<FakeAccount> = {}): FakeAccount {
+  return makeAccount({
+    email: 'meera.iyer@clearwood.test',
+    name: 'Meera Iyer',
+    roleCode: 'AUDITOR',
+    roleName: 'Auditor',
+    permissions: PERMISSION_CODES.filter((code) => code.endsWith('.read')),
+    ...overrides,
+  });
+}
+
+function compile(def: EndpointDef): Pick<Served, 'pattern' | 'names' | 'params'> {
+  const names: string[] = [];
+  const source = `${def.base === 'root' ? '' : '/api/v1'}${def.path}`
+    .split(/(\{[A-Za-z0-9_]+\})/)
+    .map((part) => {
+      const name = /^\{([A-Za-z0-9_]+)\}$/.exec(part)?.[1];
+      if (name) {
+        names.push(name);
+        return '([^/]+)';
+      }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    })
+    .join('');
+  return { pattern: new RegExp(`^${source}$`), names, params: names.length };
+}
+
 export class FakeApi {
   accounts: FakeAccount[] = [makeAccount()];
   private signedIn: FakeAccount | null = null;
@@ -66,13 +132,22 @@ export class FakeApi {
   private refreshToken = '';
   private usedRefreshTokens = new Set<string>();
   refreshFails = false;
-  calls: { method: string; path: string; csrf: string | null; body: unknown }[] = [];
+  calls: {
+    method: string;
+    path: string;
+    csrf: string | null;
+    body: unknown;
+    idempotencyKey: string | null;
+  }[] = [];
   private readonly handlers: {
     method: string;
     path: RegExp;
     permission: string;
     handler: FakeHandler;
   }[] = [];
+  private readonly served: Served[] = [];
+  private readonly variantRules: { match: RegExp | null; variant: ReadVariant }[] = [];
+  private readonly holdRules: RegExp[] = [];
 
   constructor(
     private readonly context: BrowserContext,
@@ -81,14 +156,57 @@ export class FakeApi {
 
   async install(): Promise<void> {
     await this.context.route(/\/(api\/v1\/.*|health|ready)(\?.*)?$/, (route) => this.handle(route));
+    await this.context.route(/\/fake-media\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        headers: { 'cache-control': 'public, max-age=3600' },
+        body: fakeMediaSvg(new URL(route.request().url())),
+      }),
+    );
   }
 
   /**
    * A route one spec needs, answered like the API guards it: a signed-in admin holding `permission`,
-   * and the CSRF pair on every write.
+   * and the CSRF pair on every write. It wins over the fixture world's answer for the same path.
    */
   on(method: string, path: RegExp, permission: string, handler: FakeHandler): void {
     this.handlers.push({ method, path, permission, handler });
+  }
+
+  /**
+   * The fixture world's answer for one registry endpoint. Method, path and the permissions checked
+   * are the registry's (src/lib/api/endpoints.ts), so the fake guards a route exactly as the admin
+   * expects the API to.
+   */
+  serve(def: EndpointDef, handler: ServeHandler): void {
+    this.served.push({ def, handler, ...compile(def) });
+  }
+
+  /**
+   * How data reads answer from now on, for every served read or only those whose path matches:
+   * `empty` lists, an `error` (500 INTERNAL_SERVER_ERROR), or the fixtures (`populated`).
+   */
+  setVariant(variant: ReadVariant, match?: RegExp): void {
+    this.variantRules.unshift({ match: match ?? null, variant });
+  }
+
+  /** Data reads (all, or those matching) that never answer: the loading state, held open. */
+  holdReads(match: RegExp = /./): void {
+    this.holdRules.push(match);
+  }
+
+  private variantFor(path: string): ReadVariant {
+    return (
+      this.variantRules.find((rule) => !rule.match || rule.match.test(path))?.variant ?? 'populated'
+    );
+  }
+
+  private bestServed(method: string, path: string): Served | undefined {
+    // A literal path beats a template that would also match it (`/media/config` over `/media/{id}`).
+    return this.served
+      .filter((served) => served.def.method === method && served.pattern.test(path))
+      .sort((a, b) => a.params - b.params)[0];
   }
 
   callsTo(method: string, path: string) {
@@ -198,7 +316,13 @@ export class FakeApi {
     const headers = await request.allHeaders();
     const cookies = headers.cookie ?? '';
     const csrfHeader = headers['x-csrf-token'] ?? null;
-    this.calls.push({ method: request.method(), path, csrf: csrfHeader, body: bodyOf(request) });
+    this.calls.push({
+      method: request.method(),
+      path,
+      csrf: csrfHeader,
+      body: bodyOf(request),
+      idempotencyKey: headers['idempotency-key'] ?? null,
+    });
     const csrfOk =
       csrfHeader === 'csrf-e2e-token' && cookies.includes('cw_adm_csrf=csrf-e2e-token');
     const key = `${request.method()} ${path}`;
@@ -292,15 +416,13 @@ export class FakeApi {
             cache: { status: 'up', driver: 'redis', latencyMs: 1 },
           },
         });
-      case 'GET /api/v1/admin/payments/attention':
-        if (!this.signedIn || !this.accessValid)
-          return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');
-        if (!this.signedIn.permissions.includes('order.refund.read'))
-          return this.fail(route, 403, 'FORBIDDEN', 'You do not have access to this resource');
-        return this.ok(route, ATTENTION_QUEUE);
       default: {
         const match = this.handlers.find((h) => h.method === request.method() && h.path.test(path));
-        if (!match) return this.fail(route, 404, 'NOT_FOUND', `No fake for ${key}`);
+        if (!match) {
+          const served = this.bestServed(request.method(), path);
+          if (served) return this.answerServed(route, served, { url, path, cookies, csrfOk });
+          return this.fail(route, 404, 'NOT_FOUND', `No fake for ${key}`);
+        }
         if (!this.signedIn || !this.accessValid || !cookies.includes('cw_adm_at='))
           return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');
         if (!this.signedIn.permissions.includes(match.permission))
@@ -308,67 +430,81 @@ export class FakeApi {
         if (request.method() !== 'GET' && !csrfOk)
           return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
         const reply = match.handler({ url, body: bodyOf(request) });
-        if (reply.error) {
-          const { code, message, details = null } = reply.error;
-          return this.fail(route, reply.status ?? 400, code, message, details);
-        }
-        return this.json(route, reply.status ?? 200, {
-          success: true,
-          data: reply.data,
-          meta: reply.meta ?? null,
-        });
+        return this.reply(route, reply);
       }
     }
   }
-}
 
-/** `GET /admin/payments/attention` as the backend answers it at the pinned commit. */
-const ATTENTION_QUEUE = {
-  stock: [
-    {
-      id: 'res_1',
-      orderNumber: 'CW-260925-0001',
-      orderStatus: 'CONFIRMED',
-      variantId: 'var_1',
-      qty: 2,
-      status: 'RESERVED',
-      reason:
-        'The order is confirmed but this stock was never taken off. The reconciliation sweep retries it; if it keeps failing, check the variant.',
-    },
-  ],
-  refunds: [
-    {
-      id: 'ref_1',
-      refundNumber: 'CW-260925-0002/R01',
-      orderNumber: 'CW-260925-0002',
-      status: 'REQUESTED',
-      amountPaise: 2_499_900,
-      executionAttempt: 0,
-      executionLockedAt: null,
-      providerRefundId: null,
-      capacityHeldPaise: 0,
-      reason: 'The order is closed but still holds this money. Approve and execute the refund.',
-      canRetry: false,
-    },
-  ],
-  reversals: [
-    {
-      id: 'rev_1',
-      refundNumber: null,
-      status: 'FAILED',
-      amountPaise: 50_000,
-      error: null,
-      canRetry: true,
-    },
-  ],
-  total: 3,
-};
+  private reply(route: Route, reply: FakeReply) {
+    if (reply.error) {
+      const { code, message, details = null } = reply.error;
+      return this.fail(route, reply.status ?? 400, code, message, details);
+    }
+    return this.json(route, reply.status ?? 200, {
+      success: true,
+      data: reply.data,
+      meta: reply.meta ?? null,
+    });
+  }
+
+  private async answerServed(
+    route: Route,
+    served: Served,
+    request: { url: URL; path: string; cookies: string; csrfOk: boolean },
+  ): Promise<void> {
+    const { def } = served;
+    const account = this.signedIn;
+    if (def.access.kind !== 'public') {
+      if (!account || !this.accessValid || !request.cookies.includes('cw_adm_at='))
+        return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');
+      const held = new Set(account.permissions);
+      const required =
+        def.access.kind === 'permission'
+          ? def.access.all
+          : def.access.kind === 'any-permission'
+            ? def.access.any
+            : [];
+      const allowed =
+        def.access.kind === 'permission'
+          ? required.every((code) => held.has(code))
+          : def.access.kind === 'any-permission'
+            ? required.some((code) => held.has(code))
+            : true;
+      if (!allowed)
+        return this.fail(route, 403, 'FORBIDDEN', 'You do not have access to this resource', {
+          required,
+        });
+    }
+    if (def.csrf && !request.csrfOk)
+      return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+    const variant = def.method === 'GET' ? this.variantFor(request.path) : 'populated';
+    if (def.method === 'GET') {
+      // Never answered: the screen stays in its loading state until the test ends.
+      if (this.holdRules.some((rule) => rule.test(request.path))) return new Promise(() => {});
+      if (variant === 'error')
+        return this.fail(route, 500, 'INTERNAL_SERVER_ERROR', 'Something went wrong');
+    }
+    const match = served.pattern.exec(request.path);
+    const params = Object.fromEntries(
+      served.names.map((name, index) => [name, decodeURIComponent(match?.[index + 1] ?? '')]),
+    );
+    const reply = served.handler({
+      url: request.url,
+      params,
+      body: bodyOf(route.request()),
+      variant,
+      account: account ?? makeAccount(),
+    });
+    return this.reply(route, reply);
+  }
+}
 
 export const test = base.extend<{ api: FakeApi }>({
   // auto: every test gets the fake, so no request can ever leave the browser for a real API.
   api: [
     async ({ context, baseURL }, use) => {
       const api = new FakeApi(context, baseURL!);
+      registerWorld(api);
       await api.install();
       await use(api);
     },
