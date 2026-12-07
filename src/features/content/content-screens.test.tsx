@@ -210,6 +210,46 @@ describe('PageEditorScreen', () => {
     expect(confirm).not.toHaveTextContent('goes live');
   });
 
+  it('keeps a refused settings save in the conflict dialog instead of dropping the edit', async () => {
+    let current = page({ seoKeywords: null, version: 3 });
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(() => ok(current)),
+      ),
+      http.get(
+        `${API}/admin/cms/block-types`,
+        guarded(() => ok(blockTypes)),
+      ),
+      http.patch(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(
+          () => {
+            // Someone else saved first.
+            current = page({ seoKeywords: 'sofas, teak', version: 4 });
+            return errorBody(409, 'STALE_RESOURCE', 'Page was modified by someone else');
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<PageEditorScreen />, 'CONTENT_MANAGER', '/content/pages/edit', 'id=pg_1&tab=settings');
+
+    await user.type(await screen.findByLabelText('Keywords'), 'beds');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Someone else changed this record' });
+    expect(screen.getByLabelText('Keywords')).toHaveValue('beds');
+    await user.click(within(dialog).getByRole('button', { name: 'Compare' }));
+    const row = await within(dialog).findByRole('row', { name: /Keywords/ });
+    expect(row).toHaveTextContent('beds');
+    expect(row).toHaveTextContent('sofas, teak');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Reload latest' }));
+    await waitFor(() => expect(screen.getByLabelText('Keywords')).toHaveValue('sofas, teak'));
+  });
+
   it('lists the server blockers when publishing is refused', async () => {
     server.use(
       http.get(

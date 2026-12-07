@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import type { ConflictField } from '@/components/patterns/form/version-conflict-dialog';
+
 import {
   CheckField,
   EditorForm,
@@ -36,6 +38,21 @@ const schema = z.object({
 });
 type Values = z.input<typeof schema>;
 
+const CONFLICT_FIELDS: readonly ConflictField<CmsPage>[] = [
+  { key: 'title', label: 'Title' },
+  { key: 'slug', label: 'URL slug' },
+  { key: 'type', label: 'Type', format: (v) => PAGE_TYPE_LABELS[v as string] ?? String(v) },
+  { key: 'template', label: 'Template' },
+  { key: 'excerpt', label: 'Summary' },
+  { key: 'heroMediaId', label: 'Header image' },
+  { key: 'seoTitle', label: 'SEO title' },
+  { key: 'seoDescription', label: 'SEO description' },
+  { key: 'seoKeywords', label: 'Keywords' },
+  { key: 'canonicalUrl', label: 'Canonical address' },
+  { key: 'ogMediaId', label: 'Sharing image' },
+  { key: 'noIndex', label: 'Hide from search engines' },
+];
+
 /** Page details and SEO fields; saved with the page version, so a parallel edit is refused. */
 export function PageSettingsForm({
   page,
@@ -47,9 +64,17 @@ export function PageSettingsForm({
   onSaved(page: CmsPage): void;
 }) {
   return (
-    <EditorForm
+    <EditorForm<Values, z.output<typeof schema>, CmsPage>
       key={`${page.id}:${page.version}`}
       schema={schema}
+      // The form is keyed by version: without the comparison a refused save would re-read the
+      // page, rebuild the form from their version and drop the edit without a word (UX-36).
+      conflict={{
+        fields: CONFLICT_FIELDS,
+        yours: (values) => values as Partial<CmsPage>,
+        loadLatest: () => contentApi.page(page.id),
+        onReload: onSaved,
+      }}
       defaultValues={{
         title: page.title,
         slug: page.slug,
