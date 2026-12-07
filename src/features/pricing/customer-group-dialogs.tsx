@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 
@@ -12,8 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
+import { customersRoutes } from '@/lib/api/routes/customers';
 import { formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
+import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import {
@@ -120,6 +123,8 @@ const ID = /^[a-z0-9]{20,40}$/i;
 
 export function Members({ id, canManage }: { id: string; canManage: boolean }) {
   const queryClient = useQueryClient();
+  const { canCall } = usePermissions();
+  const canReadCustomers = canCall(customersRoutes.get);
   const members = useQuery({
     queryKey: promotionsKeys.members(id),
     queryFn: ({ signal }) => customerGroupsApi.members(id, signal),
@@ -151,8 +156,17 @@ export function Members({ id, canManage }: { id: string; canManage: boolean }) {
   return (
     <div className="mt-4 flex flex-col gap-4">
       <Alert tone="info" title="Customers are added by their ID">
-        The admin has no customer directory yet, so members are added by customer ID (shown on
-        orders and carts).
+        {canReadCustomers ? (
+          <>
+            Find a customer in{' '}
+            <Link href="/customers" className="font-medium underline underline-offset-2">
+              Customers
+            </Link>{' '}
+            and copy the ID from their page.
+          </>
+        ) : (
+          'The ID is shown on each customer’s page in Customers.'
+        )}
       </Alert>
       {canManage ? (
         <div className="flex flex-col gap-2">
@@ -213,7 +227,17 @@ export function Members({ id, canManage }: { id: string; canManage: boolean }) {
                     }
                   />
                 ) : null}
-                <span className="font-mono">{m.customerId}</span>
+                {canReadCustomers ? (
+                  <Link
+                    href={`/customers/view?id=${encodeURIComponent(m.customerId)}`}
+                    className="font-mono underline-offset-2 hover:underline"
+                    aria-label={`Open customer ${m.customerId}`}
+                  >
+                    {m.customerId}
+                  </Link>
+                ) : (
+                  <span className="font-mono">{m.customerId}</span>
+                )}
                 <span className="ml-auto text-muted-foreground">
                   {formatDateTime(m.assignedAt)}
                 </span>

@@ -387,6 +387,31 @@ describe('CouponsScreen', () => {
 });
 
 describe('CustomerGroupsScreen', () => {
+  it('points to Customers to find an ID and links each member to their page', async () => {
+    serveCatalogSearch();
+    server.use(
+      http.get(
+        `${API}/admin/pricing/customer-groups/:id/members`,
+        guarded(() =>
+          ok([
+            {
+              id: 'cgm_1',
+              customerId: 'cmuhdg3og008dr9gkp8k4fm0y',
+              assignedAt: '2026-09-20T09:30:00.000Z',
+            },
+          ]),
+        ),
+      ),
+    );
+    render(<CustomerGroupsScreen />, 'ORDER_MANAGER', '/pricing/customer-groups?id=grp_trade');
+    const member = await screen.findByRole('link', {
+      name: 'Open customer cmuhdg3og008dr9gkp8k4fm0y',
+    });
+    expect(member).toHaveAttribute('href', '/customers/view?id=cmuhdg3og008dr9gkp8k4fm0y');
+    expect(screen.getByRole('link', { name: 'Customers' })).toHaveAttribute('href', '/customers');
+    expect(screen.queryByText(/no customer directory/)).not.toBeInTheDocument();
+  });
+
   it('adds members by customer ID and refuses anything that is not one', async () => {
     serveCatalogSearch();
     server.use(
