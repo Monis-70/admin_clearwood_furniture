@@ -50,7 +50,7 @@ export function UserMenu() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-10 gap-2 px-2"
+          className="h-11 gap-2 px-2 lg:h-10"
           aria-label={`Account menu for ${me.user.name}`}
         >
           <span

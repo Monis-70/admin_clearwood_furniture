@@ -76,7 +76,7 @@ export function PaletteTrigger() {
     <>
       <Button
         variant="outline"
-        className="h-9 w-9 justify-center gap-2 px-0 text-muted-foreground sm:w-48 sm:justify-start sm:px-3 lg:w-64"
+        className="h-11 w-11 justify-center gap-2 px-0 text-muted-foreground sm:w-48 sm:justify-start sm:px-3 lg:h-9 lg:w-64"
         onClick={() => {
           setLoaded(true);
           setOpen(true);

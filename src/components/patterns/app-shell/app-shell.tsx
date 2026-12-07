@@ -104,7 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden"
+            className="size-11 lg:hidden"
             onClick={() => {
               setDrawerUsed(true);
               setDrawerOpen(true);
@@ -113,7 +113,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Menu aria-hidden />
           </Button>
-          <Link href="/" className="lg:hidden" aria-label="ClearWood Admin home">
+          <Link
+            href="/"
+            className="flex min-h-11 min-w-11 items-center lg:hidden"
+            aria-label="ClearWood Admin home"
+          >
             <BrandMark collapsed className="sm:hidden" />
             <BrandMark className="hidden sm:flex" />
           </Link>

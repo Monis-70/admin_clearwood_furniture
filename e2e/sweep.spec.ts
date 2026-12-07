@@ -10,7 +10,8 @@ import { waitForScreen } from './ux-probe';
  * The every-screen sweep (Pass 4, U4): each of the 54 screens, on the fake API's fixture world,
  * renders without a console error or a failed request, passes axe (WCAG 2.2 AA tags, colour
  * contrast included) on desktop and on a phone, has its own title and exactly one h1, never
- * scrolls sideways at the narrow widths operators use (375, 412, 768 and 820 px).
+ * scrolls sideways at the narrow widths operators use (375, 412, 768 and 820 px), and keeps the
+ * shell's controls at a 44 px touch target on a phone.
  */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const NARROW = [375, 412, 768, 820];
@@ -27,6 +28,22 @@ async function sidewaysScroll(page: Page): Promise<number> {
   return page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+}
+
+/** The shell's controls (the banner landmark) under 44 px, the touch target on a phone. */
+async function smallShellTargets(page: Page): Promise<string[]> {
+  return page
+    .getByRole('banner')
+    .locator('button, a')
+    .evaluateAll((elements) =>
+      elements
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && (box.width < 44 || box.height < 44))
+        .map(
+          ({ el, box }) =>
+            `${el.getAttribute('aria-label') ?? el.textContent?.trim()} ${Math.round(box.width)}×${Math.round(box.height)}`,
+        ),
+    );
 }
 
 async function signInAs(page: Page, account: FakeAccount) {
@@ -75,6 +92,7 @@ test.describe('every screen (Pass 4 sweep)', () => {
           .toBe(0);
         if (width === 375) {
           expect(await axeViolations(page), 'axe at 375 px').toEqual([]);
+          expect(await smallShellTargets(page), 'shell controls under 44 px').toEqual([]);
         }
       }
       expect(problems, 'console errors and failed requests').toEqual([]);
