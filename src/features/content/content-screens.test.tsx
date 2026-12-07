@@ -147,6 +147,39 @@ describe('PagesScreen', () => {
 });
 
 describe('PageEditorScreen', () => {
+  it('counts what each block holds in words: "6 categories", "1 slide", "3 questions"', async () => {
+    const block = (id: string, type: string, config: Record<string, unknown>) => ({
+      ...spacer,
+      id,
+      type,
+      config,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(() =>
+          ok(
+            page({
+              blocks: [
+                block('b_1', 'HERO_SLIDER', { slides: [{ headline: 'Diwali' }] }),
+                block('b_2', 'SPACER', { categoryIds: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] }),
+                block('b_3', 'SPACER', { faqIds: ['f1', 'f2', 'f3'] }),
+              ],
+            }),
+          ),
+        ),
+      ),
+      http.get(
+        `${API}/admin/cms/block-types`,
+        guarded(() => ok(blockTypes)),
+      ),
+    );
+    render(<PageEditorScreen />, 'CONTENT_MANAGER', '/content/pages/edit', 'id=pg_1');
+    expect(await screen.findByText('1 slide')).toBeInTheDocument();
+    expect(screen.getByText('6 categories')).toBeInTheDocument();
+    expect(screen.getByText('3 questions')).toBeInTheDocument();
+  });
+
   it('lists the server blockers when publishing is refused', async () => {
     server.use(
       http.get(
@@ -436,6 +469,21 @@ describe('HelpCentreScreen', () => {
     expect(
       await within(confirm).findByText(/Move or delete the articles first/),
     ).toBeInTheDocument();
+  });
+
+  it('groups large view counts the Indian way', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/help/categories`,
+        guarded(() => ok([category])),
+      ),
+      http.get(
+        `${API}/admin/cms/help/articles`,
+        guarded(() => ok([{ ...article, viewCount: 19455 }])),
+      ),
+    );
+    render(<HelpCentreScreen />, 'CONTENT_MANAGER', '/content/help-centre');
+    expect(await screen.findByText('19,455 views')).toBeInTheDocument();
   });
 });
 

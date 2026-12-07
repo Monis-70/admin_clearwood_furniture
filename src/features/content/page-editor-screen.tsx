@@ -34,7 +34,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { contentRoutes } from '@/lib/api/routes/content';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatCount, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -322,19 +322,30 @@ function blockLabel(type: string, types?: readonly BlockTypeInfo[]) {
   return types?.find((t) => t.type === type)?.label ?? type.replace(/_/g, ' ').toLowerCase();
 }
 
+/** Singular and plural for the lists a block's settings hold (a key not here reads "n items"). */
+const LIST_NOUNS: Readonly<Record<string, readonly [string, string]>> = {
+  categoryIds: ['category', 'categories'],
+  collectionIds: ['collection', 'collections'],
+  productIds: ['product', 'products'],
+  brandIds: ['brand', 'brands'],
+  testimonialIds: ['testimonial', 'testimonials'],
+  faqIds: ['question', 'questions'],
+  storeIds: ['store', 'stores'],
+  slides: ['slide', 'slides'],
+  panels: ['panel', 'panels'],
+  items: ['item', 'items'],
+};
+
 /** A short line describing what a block shows, from its stored settings. */
 function summary(block: PageBlock): string {
   const c = block.config;
   const text = [c.title, c.headline, c.label].find((v) => typeof v === 'string' && v.trim());
   const lists = Object.entries(c)
     .filter(([, v]) => Array.isArray(v) && v.length > 0)
-    .map(
-      ([k, v]) =>
-        `${(v as unknown[]).length} ${k
-          .replace(/Ids$/, 's')
-          .replace(/([A-Z])/g, ' $1')
-          .toLowerCase()}`,
-    );
+    .map(([k, v]) => {
+      const [one, many] = LIST_NOUNS[k] ?? ['item', 'items'];
+      return formatCount((v as unknown[]).length, one, many);
+    });
   const parts = [text as string | undefined, ...lists].filter(Boolean);
   // Blocks that carry only copy (rich text, a quote, a video) would otherwise be indistinguishable
   // from every other block of the same type. Rendered as text, never as markup.

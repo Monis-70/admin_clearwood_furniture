@@ -15,7 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { EntityHistory } from '@/features/audit/entity-history';
 import { contentRoutes } from '@/lib/api/routes/content';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatCount, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -103,8 +103,9 @@ export function PageHistory({
 function Summary({ value }: { value: unknown }) {
   if (value === null || value === undefined)
     return <span className="text-muted-foreground">—</span>;
-  if (Array.isArray(value)) return <span>{value.length} items</span>;
-  if (typeof value === 'object') return <span>{Object.keys(value).length} fields</span>;
+  if (Array.isArray(value)) return <span>{formatCount(value.length, 'item')}</span>;
+  if (typeof value === 'object')
+    return <span>{formatCount(Object.keys(value).length, 'field')}</span>;
   return <span className="break-words">{String(value)}</span>;
 }
 

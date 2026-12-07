@@ -17,7 +17,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { contentRoutes } from '@/lib/api/routes/content';
-import { formatRelative } from '@/lib/format/datetime';
+import { formatCount, formatRelative } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -191,7 +191,7 @@ function HelpCentre() {
                   </Badge>
                   {category ? null : <span>{nameOf(a.helpCategoryId)}</span>}
                   <span className="font-mono">/{a.slug}</span>
-                  <span>{a.viewCount} views</span>
+                  <span>{formatCount(a.viewCount, 'view')}</span>
                   <span>Updated {formatRelative(a.updatedAt)}</span>
                 </span>
               </div>
