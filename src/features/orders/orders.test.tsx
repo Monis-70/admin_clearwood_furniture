@@ -879,6 +879,87 @@ describe('Shipments', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Check the amount again' }));
     expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
   });
+
+  it('offers nothing on a finished parcel, never calls a requested cancel done, and weighs in kg', async () => {
+    let current: unknown = {
+      ...shipment,
+      status: 'DELIVERED',
+      deliveredAt: '2026-09-27T05:00:00.000Z',
+    };
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([shipment], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/shipments/SH-1`,
+        guarded(() => ok(current)),
+      ),
+    );
+    const { unmount } = render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText('40 kg')).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: 'Update status' })).not.toBeInTheDocument();
+    expect(
+      within(sheet).queryByRole('button', { name: 'Cancel shipment' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    current = { ...shipment, status: 'CANCELLATION_REQUESTED', cancelReason: 'Address changed' };
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    const again = await screen.findByRole('dialog');
+    expect(await within(again).findByText('Cancellation asked because')).toBeInTheDocument();
+    expect(within(again).getByRole('button', { name: 'Update status' })).toBeInTheDocument();
+  });
+
+  it('links a delivery problem to its parcel and its order and says the decision in words', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([shipment], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/ndr`,
+        guarded(() =>
+          ok(
+            [
+              {
+                id: 'ndr_1',
+                shipmentId: 'sh_1',
+                shipmentNumber: 'SH-1',
+                orderNumber: 'CW-1001',
+                awbNumber: 'DL123456',
+                reason: 'Customer not available',
+                reasonCode: null,
+                attemptCount: 1,
+                status: 'OPEN',
+                actionTaken: 'CONTACT_BUYER',
+                actionNote: null,
+                actedById: null,
+                actedAt: null,
+                raisedAt: '2026-09-26T05:00:00.000Z',
+              },
+            ],
+            200,
+            meta(1),
+          ),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments');
+    await user.click(await screen.findByRole('tab', { name: 'Delivery problems' }));
+    const list = await screen.findByRole('list', { name: 'Delivery problems' });
+    expect(within(list).getByRole('link', { name: 'SH-1' })).toHaveAttribute(
+      'href',
+      '/orders/shipments?n=SH-1',
+    );
+    expect(within(list).getByRole('link', { name: 'Order CW-1001' })).toHaveAttribute(
+      'href',
+      '/orders?q=CW-1001',
+    );
+    expect(within(list).getByText('Decided: Contact the customer')).toBeInTheDocument();
+  });
 });
 
 describe('Needs attention', () => {

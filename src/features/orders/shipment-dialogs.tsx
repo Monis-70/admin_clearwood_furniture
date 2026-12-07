@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 
+import type { NdrAction } from '@shared/enums';
 import type { NdrRecordDto, ShipmentDto } from '@shared/types/fulfilment';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
@@ -21,7 +22,7 @@ import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
 
 import { shipmentsApi } from './api';
-import { SHIPMENT_STATUS, allowedFrom } from './model';
+import { NDR_ACTION_LABELS, SHIPMENT_STATUS, allowedFrom } from './model';
 
 function Frame({
   title,
@@ -328,21 +329,21 @@ export function CancelShipmentDialog({
   );
 }
 
-const NDR_ACTIONS: Record<string, { label: string; note: string }> = {
+const NDR_ACTIONS: Record<NdrAction, { label: string; note: string }> = {
   CONTACT_BUYER: {
-    label: 'Contact the customer',
+    label: NDR_ACTION_LABELS.CONTACT_BUYER,
     note: 'Records that the team will call the customer.',
   },
   FAKE_ATTEMPT: {
-    label: 'Report a fake attempt',
+    label: NDR_ACTION_LABELS.FAKE_ATTEMPT,
     note: 'The courier claimed an attempt that did not happen.',
   },
   REATTEMPT: {
-    label: 'Ask for another delivery attempt',
+    label: NDR_ACTION_LABELS.REATTEMPT,
     note: 'Needs the courier integration for courier-booked shipments.',
   },
   RETURN: {
-    label: 'Return it to us',
+    label: NDR_ACTION_LABELS.RETURN,
     note: 'Needs the courier integration for courier-booked shipments.',
   },
 };

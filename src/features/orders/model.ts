@@ -1,6 +1,7 @@
 import type { ShipmentDto } from '@shared/types/fulfilment';
 import type {
   CancelBlockedReason,
+  NdrAction,
   PaymentMethodType,
   RefundStatus,
   ReservationStatus,
@@ -216,6 +217,33 @@ export const SHIPMENT_STATUS: StatusRegistry<string> = {
   CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Stopped.' },
   LOST: { label: 'Lost', tone: 'danger', description: 'The courier lost it.' },
 };
+
+/**
+ * Interim mirror of the pinned backend's `shipmentStateMachine.ts`: these parcels move nowhere, so
+ * their sheet offers no tracking number, status or cancel (UX-18). The server still decides.
+ */
+export const FINAL_SHIPMENT_STATUSES: ReadonlySet<string> = new Set([
+  'DELIVERED',
+  'RTO_DELIVERED',
+  'CANCELLED',
+  'LOST',
+]);
+
+/** A delivery problem's decision (`actionTaken`), typed by the pinned enum. */
+export const NDR_ACTION_LABELS: Readonly<Record<NdrAction, string>> = {
+  CONTACT_BUYER: 'Contact the customer',
+  FAKE_ATTEMPT: 'Report a fake attempt',
+  REATTEMPT: 'Ask for another delivery attempt',
+  RETURN: 'Return it to us',
+};
+
+/** "850 g", "96 kg", "1.25 kg". */
+export function formatWeight(grams: number | null | undefined): string {
+  if (grams === null || grams === undefined) return '—';
+  return grams < 1000
+    ? `${grams} g`
+    : `${(grams / 1000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
+}
 
 /**
  * Return requests, in the order a return moves (badges, labels and filter options read this). Typed

@@ -26,7 +26,15 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, shipmentsApi } from './api';
-import { SHIPMENT_STATUS, codToCollect, shipmentRead, viewHref } from './model';
+import {
+  FINAL_SHIPMENT_STATUSES,
+  NDR_ACTION_LABELS,
+  SHIPMENT_STATUS,
+  codToCollect,
+  formatWeight,
+  shipmentRead,
+  viewHref,
+} from './model';
 
 const AwbDialog = dynamic(() => import('./shipment-dialogs').then((m) => m.AwbDialog), {
   ssr: false,
@@ -99,7 +107,7 @@ export function ShipmentSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-col gap-4 p-4">
-              {canFulfil ? (
+              {canFulfil && !FINAL_SHIPMENT_STATUSES.has(s.status) ? (
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setDialog('awb')}>
                     {s.awbNumber ? 'Change tracking number' : 'Add tracking number'}
@@ -145,12 +153,20 @@ export function ShipmentSheet({
                       ),
                   },
                   { label: 'Boxes', value: s.package.packageCount },
-                  { label: 'Weight', value: `${s.package.weightGrams} g` },
+                  { label: 'Weight', value: formatWeight(s.package.weightGrams) },
                   ...(s.deliveredAt
                     ? [{ label: 'Delivered', value: formatDateTime(s.deliveredAt) }]
                     : []),
                   ...(s.cancelReason
-                    ? [{ label: 'Cancelled because', value: s.cancelReason }]
+                    ? [
+                        {
+                          label:
+                            s.status === 'CANCELLED'
+                              ? 'Cancelled because'
+                              : 'Cancellation asked because',
+                          value: s.cancelReason,
+                        },
+                      ]
                     : []),
                 ]}
               />
@@ -253,13 +269,26 @@ export function Ndr() {
         <ul className="flex flex-col divide-y rounded-md border" aria-label="Delivery problems">
           {rows.data.items.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-              <span className="font-medium">{n.shipmentNumber}</span>
+              <Link
+                href={`/orders/shipments?n=${encodeURIComponent(n.shipmentNumber)}`}
+                className="font-medium hover:underline"
+              >
+                {n.shipmentNumber}
+              </Link>
+              <Link
+                href={`/orders?q=${encodeURIComponent(n.orderNumber)}`}
+                className="text-muted-foreground hover:underline"
+              >
+                Order {n.orderNumber}
+              </Link>
               <span>{n.reason}</span>
               <span className="text-muted-foreground">
                 attempt {n.attemptCount} · {formatRelative(n.raisedAt)}
               </span>
               {n.actionTaken ? (
-                <Badge tone="neutral">{n.actionTaken.replace(/_/g, ' ').toLowerCase()}</Badge>
+                <Badge tone="neutral">
+                  Decided: {NDR_ACTION_LABELS[n.actionTaken] ?? n.actionTaken}
+                </Badge>
               ) : null}
               {canCall(shipmentsRoutes.ndrAction) ? (
                 <Button
