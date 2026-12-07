@@ -11,6 +11,7 @@
     "dev": "next dev -p 7182",
     "prebuild": "npm run contracts:check && npm run coverage:check",
     "build": "next build",
+    "postbuild": "node scripts/flatten-export-segments.mjs",
     "preview": "node scripts/serve-static.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",

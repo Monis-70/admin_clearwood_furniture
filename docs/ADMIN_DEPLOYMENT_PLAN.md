@@ -120,6 +120,11 @@ server {
    (and `brotli_static` if the module is present) so nginx never compresses on the fly.
 6. `npm run preview` serves `out/` with the same `try_files` rule and, with `CLEARWOOD_API_ORIGIN`,
    the same `/api` proxy — a local rehearsal of this vhost.
+7. `npm run build` ends with `postbuild` (`scripts/flatten-export-segments.mjs`): on Windows, Next
+   16 writes the static export's segment prefetch files as nested folders (vercel/next.js#92339)
+   while the router asks for flat, dot-separated names, so every link prefetch would 404 under
+   nginx's `try_files`. The step renames them to the flat names and leaves a Linux build untouched;
+   an artifact built any other way must be checked for `__next.*` folders before release.
 
 ## 5. CI pipeline
 
