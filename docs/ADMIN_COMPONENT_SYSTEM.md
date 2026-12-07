@@ -132,5 +132,32 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
 - Destructive copy states the consequence and whether it can be undone.
 - Errors: what happened + what to do; backend `message` is shown when it is already human-readable
   (it is written that way), with a friendlier override for known codes.
-- Dates: "25 Sep 2026, 15:07 IST"; relative time only as a secondary hint.
-- Money: `formatINR(paise)` → "₹9,999.00"; percentages from basis points.
+- Dates: "25 Sep 2026, 15:07 IST" (months always in three letters, from a fixed list); relative
+  time ("3 days ago") only as a secondary hint beside the date, never on its own. Ranges are IST
+  calendar days (`istDayStart`, `istDayEnd`).
+- Money: `formatINR(paise)` writes whole rupees without paise and the rest with two decimals
+  ("₹9,999", "₹1,23,456", "₹43,967.83"); `decimals: 'always'` where columns must align. Lists use
+  `formatRupees`, which follows the same rule. Percentages from basis points.
+- Counts: `formatCount(n, one, many)` ("1 slide", "6 categories", "9,455 views"); never "1 items".
+- Statuses, methods and kinds are words from a registry typed by the shared enum (a new backend
+  value fails to compile); the code itself is never the label. Identifiers (SKU, coupon code,
+  order number) are shown as they are, second to a name.
+
+### Glossary (the words the screens use)
+
+| Word | Means |
+| --- | --- |
+| Draft / Published / Scheduled | A record's publication state as the API stores it. |
+| Live / On the storefront | Customers can see it now, by the backend's own rule (dates included); a published page past its end is not live. |
+| On / Scheduled / Ended / Off | A banner's, announcement's, discount's or price list's window: switched on and inside its dates; switched on, starting later; its end has passed; switched off. |
+| Used up | A coupon or discount that has reached its usage limit. |
+| Needs attention / Ready | A record's workbench: something blocks the next step (each item says what and where to fix it) / nothing does. |
+| Blocker | A reason the server gives for refusing to publish, as it gives it. |
+| Hand-picked (manual) / Rule-based collection | Products chosen and ordered by an admin / chosen by the collection's rules. |
+| In the trash | Deleted but restorable; customers cannot see it. |
+| Closed account | The customer closed it: name and contact removed, orders kept. |
+| Blocked | An admin stopped the account: no sign-in or checkout until unblocked (always with a reason). |
+| Remaining (to ship) | Units of an order not yet in a parcel that is not cancelled, as the server counts them. |
+| Money check | The order's own reconciliation: each check passes or says what does not add up and what to do. |
+| On hold | A module whose backend integration is not switched on; its screens say so and offer nothing. |
+| Interim mirror | A backend rule the admin repeats (cited in the code) until the API states it itself. |

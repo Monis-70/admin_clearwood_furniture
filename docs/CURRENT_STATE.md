@@ -329,3 +329,102 @@ integrations go live: ADM-09, ADM-19, ADM-24 with the SMTP provider; ADM-30, whe
 the category-attribute backfill; ADM-41 exports or dropping the codes; ADM-42 enquiry quotes;
 ADM-43 assisted orders); finalise the deployment plan (ADM-47) and regenerate this document, the
 capability matrix and the API coverage (ADM-06).
+
+### Pass 4: UX/UI audit on the fake API (7 Dec 2026)
+
+Supersedes the rows above where they differ. Decisions: ADMIN_ARCHITECTURE §23 "Pass 4"; every
+finding with its severity, owner, commit or reason: `docs/UX_AUDIT_ADMIN.md`. No local stack: the
+STACK GATE was not opened, so U6 (the real-stack walk) did not run. Contracts stay pinned to
+`a143814` (interim; origin/main is still `a143814`). Nothing was deployed.
+
+| Item | What changed |
+| --- | --- |
+| U1 | The fake API serves the endpoint registry from a fixture world (orders, catalog, pricing, content, people, system), fresh per test, with the backend's refusals; the product, collection and page workflows' writes land in it |
+| U2 | `npm run ux:capture`: 54 screens in up to five states at four widths (264 states, 1,056 screenshots) with probes; gallery `.artifacts/ux-admin/index.html` (git-ignored), captured again after UX-41 |
+| U3 | 85 findings: 41 fixed (19 P1, 22 P2; UX-01 to UX-41, one commit each, each with a test that fails without it), 44 left with a reason (26 P2, 18 P3), 8 not defects. Every P1 is fixed. On the final build: no axe violation, no sideways scroll, an h1 on every settled state |
+| U4 | `e2e/sweep.spec.ts`: the 54 screens (console, failed requests, axe at 1366 and 375 px, title, one h1, no sideways scroll at 375/412/768/820 px, 44 px shell controls) and the 7 record sheets; `e2e/visual.spec.ts`: 24 baselines (12 screens at 390 and 1440 px, Windows images) |
+| U5 | `e2e/workflows.spec.ts`: 8 workflows with every step counted; the order flow also keyboard-only (passes, 15 steps). New product to published 22 → 20 (UX-37); the others unchanged (ship 15, cancel 5, customer block 9, price rule 8, collection 11, page 20) |
+
+Gates of Pass 4 (7 Dec 2026, code at `b0aceab`): `npm run verify` green (contracts against
+`a143814`: 29 shared files, 446 routes, 323 admin, all classified, 288 wired; coverage; both
+generated docs; typecheck; lint; format; **521 unit and component tests in 79 files**; build;
+bundle budgets); `npx playwright test --workers=1` (fake API) **118 passed** (114 desktop, 4 phone, in 10.5 min: the sweep 62, the baselines 24, the workflows 8, the earlier specs 24);
+`npm run contracts:check -- --against-backend` green (matches the backend working tree at
+`a143814`). Not run (no stack): `e2e:real`, `e2e:ratelimit`. Every fix's test was run against the code without that fix and failed (the sweep's checks for UX-24, UX-28 and UX-29 on a build with those three taken out: 13 of 13 failed; UX-37's workflow on a build without the form field).
+
+Bundle sizes (first-load JS per page, gzip; budget 280 KB; every page must stay 20 KB under it):
+shared by every page 206.8 KB in Pass 3, 207.3 KB now. Largest page `/pricing/price-lists` at
+258.2 KB (21.8 KB under the budget).
+
+| Route | Pass 3 (KB) | Pass 4 (KB) | Change |
+| --- | --- | --- | --- |
+| `/pricing/price-lists` | 256.4 | 258.2 | +1.8 |
+| `/pricing/customer-groups` | 255.8 | 256.6 | +0.8 |
+| `/login` | 248.3 | 248.9 | +0.6 |
+| `/change-password` | 248.3 | 248.8 | +0.5 |
+| `/content/pages/edit` | 246.6 | 248.8 | +2.2 |
+| `/catalog/products` | 247.2 | 248.6 | +1.4 |
+| `/orders` | 246.8 | 248.4 | +1.6 |
+| `/pricing/price-rules` | 246.9 | 248.0 | +1.1 |
+| `/catalog/categories` | 246.6 | 247.4 | +0.8 |
+| `/orders/shipments` | 245.9 | 247.4 | +1.5 |
+| `/search` | 245.6 | 246.7 | +1.1 |
+| `/search/insights` | 245.6 | 246.7 | +1.1 |
+| `/search/synonyms` | 245.6 | 246.7 | +1.1 |
+| `/orders/notifications` | 244.8 | 246.5 | +1.7 |
+| `/catalog/import-export` | 245.2 | 246.1 | +0.9 |
+| `/content/banners` | 244.3 | 246.1 | +1.8 |
+| `/catalog/attributes` | 245.1 | 245.9 | +0.8 |
+| `/pricing/discount-rules` | 244.1 | 245.9 | +1.8 |
+| `/catalog/collections` | 244.5 | 245.6 | +1.1 |
+| `/catalog/inventory` | 244.7 | 245.5 | +0.8 |
+| `/content/pages` | 244.3 | 245.3 | +1.0 |
+| `/pricing/coupons` | 244.3 | 245.2 | +0.9 |
+| `/carts` | 243.8 | 244.6 | +0.8 |
+| `/system/users` | 243.5 | 244.3 | +0.8 |
+| `/enquiries` | 243.4 | 244.2 | +0.8 |
+| `/enquiries/contract-work` | 243.4 | 244.2 | +0.8 |
+| `/catalog/brands` | 243.1 | 243.9 | +0.8 |
+| `/system/audit-log` | 243.0 | 243.8 | +0.8 |
+| `/pricing/tax` | 242.9 | 243.7 | +0.8 |
+| `/customers` | 241.5 | 242.3 | +0.8 |
+| `/pricing/delivery` | 241.0 | 241.8 | +0.8 |
+| `/system/roles` | 237.2 | 237.9 | +0.7 |
+| `/orders/view` | 234.1 | 235.8 | +1.7 |
+| `/` | 233.5 | 234.8 | +1.3 |
+| `/media` | 233.3 | 234.4 | +1.1 |
+| `/pricing/simulator` | 232.8 | 233.6 | +0.8 |
+| `/catalog/products/edit` | 232.5 | 233.3 | +0.8 |
+| `/catalog/collections/edit` | 231.5 | 232.6 | +1.1 |
+| `/content/navigation` | 230.3 | 231.9 | +1.6 |
+| `/content/help-centre` | 229.9 | 231.5 | +1.6 |
+| `/content/faqs` | 229.7 | 231.3 | +1.6 |
+| `/content/stores` | 229.7 | 231.3 | +1.6 |
+| `/content/testimonials` | 229.7 | 231.3 | +1.6 |
+| `/content/announcements` | 228.0 | 229.8 | +1.8 |
+| `/orders/attention` | 227.9 | 229.3 | +1.4 |
+| `/customers/view` | 226.7 | 227.5 | +0.8 |
+| `/system/status` | 226.0 | 226.8 | +0.8 |
+| `/account` | 225.2 | 225.9 | +0.7 |
+| `/orders/reports` | 224.7 | 225.8 | +1.1 |
+| `/catalog/merchandising` | 224.6 | 225.4 | +0.8 |
+| `/catalog/settings` | 223.1 | 223.8 | +0.7 |
+| `/catalog/products/new` | 219.8 | 220.6 | +0.8 |
+| `/content/site-settings` | 219.9 | 220.6 | +0.7 |
+| `/catalog/collections/new` | 219.6 | 220.3 | +0.7 |
+
+Asks for the lead (backend register), from the audit (UX_AUDIT_ADMIN §5): the order detail carries
+its allowed actions (A-030, retires UX-03's mirror); read-by-id routes for dialog-edited records
+(UX-05); customer-group members carry names, the notification log the order number, search jobs
+their queued time; price-list items and price rules the product name, discount rules list filters;
+rolled-up category counts and stock moves with the order number; shipment create takes a
+hand-arranged AWB (3 steps fewer per parcel); page publish starts now and clears a passed end, or
+refuses with a code (retires UX-34's mirror); SLUG_TAKEN with `details.field`; audit rows for block
+edits, order status changes and with the record's name; roles with their admin count.
+
+Pass 5 (after backend Phase 3) must still: ADM-08 (A-030's words), the COD half of ADM-09, ADM-10
+(shared type), ADM-12, ADM-13 (with UX-42), ADM-15, ADM-50; and the left ADMIN findings it can take
+(UX-47, 48, 52, 55, 61, 64, 65, 67 to 70, 73, 78, 83, 85 first). The final pass must still: open the
+STACK GATE and run U6 (the real-stack walk of the gallery's screens), `e2e:real` and
+`e2e:ratelimit`; re-pin after backend Phase 8 (ADM-01, ADM-03, ADM-05); everything listed under
+Pass 3 above (BLOCKED items as their phases land, the DECISION items, ADM-47 and ADM-06).
