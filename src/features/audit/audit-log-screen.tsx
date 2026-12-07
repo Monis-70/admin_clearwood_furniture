@@ -100,9 +100,13 @@ function AuditLogList() {
       id: 'createdAt',
       meta: { label: 'When', sortKey: 'createdAt', pinned: true, mobile: 'detail' },
       header: 'When',
+      // The audit log is the record: the time itself first, "how long ago" only as a hint.
       cell: ({ row }) => (
-        <time dateTime={row.original.createdAt} title={formatDateTime(row.original.createdAt)}>
-          {formatRelative(row.original.createdAt)}
+        <time dateTime={row.original.createdAt} className="flex flex-col">
+          <span className="whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span>
+          <span className="text-xs text-muted-foreground">
+            {formatRelative(row.original.createdAt)}
+          </span>
         </time>
       ),
     },
