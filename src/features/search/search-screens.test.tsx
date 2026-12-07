@@ -49,7 +49,7 @@ describe('SearchInsightsScreen', () => {
         guarded(() =>
           ok({
             totals: { searches: 1200, clicks: 300, zeroResults: 40, clickThroughBp: 2500 },
-            topQueries: [{ query: 'sofa', count: 500, avgResults: 12.4, clickThroughBp: 3100 }],
+            topQueries: [{ query: 'sofa', count: 500, avgResults: 0.7, clickThroughBp: 3100 }],
             zeroResultQueries: [
               { query: 'divan', count: 9, lastSeenAt: '2026-01-02T00:00:00.000Z' },
             ],
@@ -70,6 +70,9 @@ describe('SearchInsightsScreen', () => {
     expect(await screen.findByText('25%')).toBeInTheDocument();
     const top = screen.getByRole('table', { name: 'Top searches' });
     expect(within(top).getByText('sofa')).toBeInTheDocument();
+    // An average below one result is not rounded up to a whole one.
+    expect(within(top).getByText('0.7')).toBeInTheDocument();
+    expect(screen.getByText(/· last searched /)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Add synonym for divan' }));
     const dialog = await screen.findByRole('dialog');
@@ -239,6 +242,44 @@ describe('SearchIndexScreen', () => {
     expect(url.searchParams.get('full')).toBe('true');
     const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
     expect(within(list).getByText('40 of 40')).toBeInTheDocument();
+  });
+
+  it('says each rebuild’s status in words, a waiting one has not started, and counts errors right', async () => {
+    const job = {
+      id: 'job_2',
+      status: 'PENDING',
+      entityType: null,
+      isFull: false,
+      total: 0,
+      processed: 0,
+      failed: 0,
+      startedAt: null,
+      finishedAt: null,
+      errors: [],
+    };
+    server.use(
+      http.get(
+        `${API}/admin/search/jobs`,
+        guarded(() =>
+          ok([
+            job,
+            {
+              ...job,
+              id: 'job_1',
+              status: 'COMPLETED',
+              startedAt: '2026-01-02T10:00:00.000Z',
+              errors: ['prd_9: no category'],
+            },
+          ]),
+        ),
+      ),
+    );
+    render(<SearchIndexScreen />, 'CATALOG_MANAGER', '/search/index');
+    const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
+    expect(within(list).getByText('Waiting')).toBeInTheDocument();
+    expect(within(list).getByText('Not started yet')).toBeInTheDocument();
+    expect(within(list).getByText('Finished')).toBeInTheDocument();
+    expect(within(list).getByText('1 error')).toBeInTheDocument();
   });
 });
 

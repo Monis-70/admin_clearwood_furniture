@@ -10,6 +10,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
+import { StatusBadge, type StatusRegistry } from '@/components/patterns/status-badge';
 import {
   EmptyState,
   ErrorState,
@@ -29,7 +30,13 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
 import { searchRoutes } from '@/lib/api/routes/search';
-import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format/datetime';
+import {
+  formatCount,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatRelative,
+} from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -143,7 +150,7 @@ function Insights() {
                           <td className="py-1.5">{q.query}</td>
                           <td className="tabular py-1.5 text-right">{formatNumber(q.count)}</td>
                           <td className="tabular py-1.5 text-right">
-                            {formatNumber(Math.round(q.avgResults))}
+                            {q.avgResults.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                           </td>
                           <td className="tabular py-1.5 text-right">{pct(q.clickThroughBp)}</td>
                         </tr>
@@ -172,7 +179,7 @@ function Insights() {
                       <li key={q.query} className="flex flex-wrap items-center gap-2 py-1.5">
                         <span className="font-medium">{q.query}</span>
                         <span className="text-muted-foreground">
-                          {formatNumber(q.count)}× · last {formatRelative(q.lastSeenAt)}
+                          {formatNumber(q.count)}× · last searched {formatRelative(q.lastSeenAt)}
                         </span>
                         <Button
                           size="sm"
@@ -380,11 +387,13 @@ const ENTITY_LABELS: Record<string, string> = {
   HELP_ARTICLE: 'Help articles',
 };
 
-const JOB_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
-  COMPLETED: 'success',
-  FAILED: 'danger',
-  RUNNING: 'info',
+const JOB_STATUS: StatusRegistry<string> = {
+  PENDING: { label: 'Waiting', tone: 'neutral', description: 'Queued; not started yet.' },
+  RUNNING: { label: 'Running', tone: 'info', description: 'Indexing now.' },
+  COMPLETED: { label: 'Finished', tone: 'success', description: 'Every item was indexed.' },
+  FAILED: { label: 'Failed', tone: 'danger', description: 'It stopped; its errors say why.' },
 };
+const jobStatus = (status: string) => (JOB_STATUS[status]?.label ?? status).toLowerCase();
 
 export function SearchIndexScreen() {
   return (
@@ -510,7 +519,7 @@ function SearchIndex() {
             {jobs.data.map((job) => (
               <li key={job.id} className="flex flex-col gap-1 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={JOB_TONE[job.status] ?? 'neutral'}>{job.status.toLowerCase()}</Badge>
+                  <StatusBadge status={job.status} registry={JOB_STATUS} />
                   <span className="font-medium">
                     {job.entityType
                       ? (ENTITY_LABELS[job.entityType] ?? job.entityType)
@@ -522,7 +531,11 @@ function SearchIndex() {
                     {job.failed ? `, ${formatNumber(job.failed)} failed` : ''}
                   </span>
                   <span className="ml-auto text-muted-foreground">
-                    {job.startedAt ? formatDateTime(job.startedAt) : ''}
+                    {job.startedAt
+                      ? formatDateTime(job.startedAt)
+                      : job.status === 'PENDING'
+                        ? 'Not started yet'
+                        : ''}
                   </span>
                   {job.status === 'RUNNING' ? (
                     <Button
@@ -542,7 +555,7 @@ function SearchIndex() {
                 {job.errors.length > 0 ? (
                   <details>
                     <summary className="cursor-pointer text-xs text-muted-foreground">
-                      {job.errors.length} errors
+                      {formatCount(job.errors.length, 'error')}
                     </summary>
                     <ul className="list-disc pl-5 text-xs">
                       {job.errors.slice(0, 20).map((e, i) => (
@@ -571,9 +584,7 @@ function SearchIndex() {
           onConfirm={async () => {
             const job = await searchApi.reindex({ entityType: entityType || undefined, full });
             void queryClient.invalidateQueries({ queryKey: searchKeys.jobs() });
-            notifySuccess(
-              `Rebuild ${job.status.toLowerCase()}: ${formatNumber(job.processed)} items`,
-            );
+            notifySuccess(`Rebuild ${jobStatus(job.status)}: ${formatNumber(job.processed)} items`);
           }}
         />
       ) : null}
