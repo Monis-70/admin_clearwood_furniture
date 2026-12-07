@@ -165,6 +165,8 @@ test('orders, shipments, reports, notifications and carts render real data', asy
   await expect(orders).toBeVisible();
   await expect(page.getByText('Online payments are not enabled')).toBeVisible();
   await expectAccessible(page);
+  // A confirmed order: a closed one offers no status change (UX-03). There may be none.
+  await page.goto('/orders?status=CONFIRMED');
   const first = orders.getByRole('link').first();
   if (await appears(first, 5_000)) {
     await first.click();
