@@ -2,7 +2,7 @@ import { crc32, deflateSync } from 'node:zlib';
 
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, signIn, superAdmin, test, type FakeApi } from './fake-api';
+import { expect, settle, signIn, superAdmin, test, type FakeApi } from './fake-api';
 import { NOW } from './fixtures/kit';
 
 /*
@@ -292,6 +292,7 @@ test.describe('top workflows (Pass 4)', () => {
     // The confirmation opens below the header: it never covers the account menu.
     const toast = page.getByText('Price rule created').first();
     await expect(toast).toBeVisible();
+    await settle(page); // measured once it has slid in
     const [toastBox, bannerBox] = await Promise.all([
       toast.boundingBox(),
       page.getByRole('banner').boundingBox(),

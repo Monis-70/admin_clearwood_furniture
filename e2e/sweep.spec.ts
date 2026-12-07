@@ -129,15 +129,20 @@ test.describe('record sheets (Pass 4 sweep)', () => {
       await expect(title).toBeVisible();
       for (const width of [1366, 375]) {
         await page.setViewportSize({ width, height: 800 });
-        const [sheetBox, titleBox, closeBox] = await Promise.all([
-          dialog.boundingBox(),
-          title.boundingBox(),
-          dialog.getByRole('button', { name: 'Close', exact: true }).boundingBox(),
-        ]);
-        expect(titleBox!.x - sheetBox!.x, `left inset at ${width} px`).toBeGreaterThanOrEqual(16);
-        expect(titleBox!.y - sheetBox!.y, `top inset at ${width} px`).toBeGreaterThanOrEqual(16);
-        expect(titleBox!.x + titleBox!.width, `clear of Close at ${width} px`).toBeLessThanOrEqual(
-          closeBox!.x,
+        // Measured once the sheet has slid in, all three boxes in the same frame.
+        await settle(page);
+        const { sheetBox, titleBox, closeBox } = await dialog.evaluate((sheet) => {
+          const box = (el: Element | null) => el!.getBoundingClientRect().toJSON() as DOMRect;
+          return {
+            sheetBox: box(sheet),
+            titleBox: box(sheet.querySelector('[data-slot="sheet-title"]:not(.sr-only)')),
+            closeBox: box(sheet.querySelector(':scope > button:last-child')),
+          };
+        });
+        expect(titleBox.x - sheetBox.x, `left inset at ${width} px`).toBeGreaterThanOrEqual(16);
+        expect(titleBox.y - sheetBox.y, `top inset at ${width} px`).toBeGreaterThanOrEqual(16);
+        expect(titleBox.x + titleBox.width, `clear of Close at ${width} px`).toBeLessThanOrEqual(
+          closeBox.x,
         );
       }
       expect(await axeViolations(page), 'axe with the sheet open').toEqual([]);
