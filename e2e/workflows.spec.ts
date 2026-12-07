@@ -289,6 +289,16 @@ test.describe('top workflows (Pass 4)', () => {
       dialog.getByRole('button', { name: 'Create rule' }).click(),
     );
     await expect(dialog).toBeHidden();
+    // The confirmation opens below the header: it never covers the account menu.
+    const toast = page.getByText('Price rule created').first();
+    await expect(toast).toBeVisible();
+    const [toastBox, bannerBox] = await Promise.all([
+      toast.boundingBox(),
+      page.getByRole('banner').boundingBox(),
+    ]);
+    expect(toastBox!.y, 'the toast opens below the header').toBeGreaterThanOrEqual(
+      bannerBox!.y + bannerBox!.height,
+    );
     await expect(page.getByRole('cell', { name: /Kaveri launch week/ }).first()).toBeVisible();
     steps.report(8);
 
