@@ -41,6 +41,7 @@ import {
   type ZoneRow,
 } from './delivery-api';
 import { CONDITIONS, SHIPPING_METHOD_LABELS } from './lookups';
+import { STATE_OPTIONS, isStateCode } from './states';
 
 const zoneSchema = z.object({
   code: z
@@ -242,15 +243,16 @@ export function RateDialog({
 }
 
 const PIN = /^[1-9][0-9]{5}$/;
+/** Optional; when set, checkout reads it as the buyer's state for GST (backend pricing context). */
+const optionalStateCode = z
+  .string()
+  .refine((v) => v === '' || isStateCode(v), 'Choose the state')
+  .transform((v) => v || null);
 const pincodeSchema = z.object({
   pincode: z.string().trim().regex(PIN, 'Six digits, not starting with 0'),
   city: optionalText(120),
   state: optionalText(120),
-  stateCode: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^[A-Z0-9]{2}$/.test(v), 'Two characters')
-    .transform((v) => v || null),
+  stateCode: optionalStateCode,
   isServiceable: z.boolean(),
   codAvailable: z.boolean(),
   etaMinDays: optionalInt(0, 365, 'Fastest delivery'),
@@ -262,11 +264,7 @@ const rangeSchema = z
   .object({
     fromPincode: z.string().trim().regex(PIN, 'Six digits, not starting with 0'),
     toPincode: z.string().trim().regex(PIN, 'Six digits, not starting with 0'),
-    stateCode: z
-      .string()
-      .trim()
-      .refine((v) => v === '' || /^[A-Z0-9]{2}$/.test(v), 'Two characters')
-      .transform((v) => v || null),
+    stateCode: optionalStateCode,
   })
   .refine((v) => Number(v.toPincode) >= Number(v.fromPincode), {
     path: ['toPincode'],
@@ -330,9 +328,9 @@ export function Pincodes({ zoneId, canEdit }: { zoneId: string; canEdit: boolean
       ) : null}
       {canEdit ? (
         <p className="text-xs text-muted-foreground">
-          CSV columns: pincode, city, state, stateCode, isServiceable, codAvailable, etaMinDays,
-          etaMaxDays. A pincode already in another zone moves to this one. Ranges are stored but not
-          listed here (the API has no list of ranges).
+          CSV columns: pincode, city, state, stateCode (two letters, e.g. KA for Karnataka),
+          isServiceable, codAvailable, etaMinDays, etaMaxDays. A pincode already in another zone
+          moves to this one. Ranges are stored but not listed here (the API has no list of ranges).
         </p>
       ) : null}
       <FormAlert error={upload.error} />
@@ -406,10 +404,11 @@ export function Pincodes({ zoneId, canEdit }: { zoneId: string; canEdit: boolean
                 required
                 inputMode="numeric"
               />
-              <TextField<PincodeValues>
+              <SelectField<PincodeValues>
                 name="stateCode"
-                label="GST state code"
-                description="Two characters, e.g. 27."
+                label="State for GST"
+                placeholder="Not set"
+                options={STATE_OPTIONS}
               />
               <TextField<PincodeValues> name="city" label="City" />
               <TextField<PincodeValues> name="state" label="State" />
@@ -452,7 +451,12 @@ export function Pincodes({ zoneId, canEdit }: { zoneId: string; canEdit: boolean
                 required
                 inputMode="numeric"
               />
-              <TextField<RangeValues> name="stateCode" label="GST state code" />
+              <SelectField<RangeValues>
+                name="stateCode"
+                label="State for GST"
+                placeholder="Not set"
+                options={STATE_OPTIONS}
+              />
             </FieldGrid>
           </EditorForm>
         </RecordDialog>

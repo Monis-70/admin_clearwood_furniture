@@ -19,7 +19,6 @@ import {
   FormSection,
   MoneyField,
   SelectField,
-  TextField,
   paiseInput,
   rupees,
 } from '../catalog/form-kit';
@@ -28,12 +27,13 @@ import { formatRupees } from '../catalog/model';
 
 import { percent } from './lookups';
 import { rulesApi, rulesKeys } from './rules-api';
+import { isStateCode, stateOptions } from './states';
 
-const STATE = /^[A-Z0-9]{2}$/;
+const STATE_CHOICE = 'Choose the state';
 const schema = z.object({
   pricesIncludeTax: z.boolean(),
-  sellerStateCode: z.string().trim().toUpperCase().regex(STATE, 'Two characters, e.g. 27'),
-  defaultPlaceOfSupply: z.string().trim().toUpperCase().regex(STATE, 'Two characters, e.g. 27'),
+  sellerStateCode: z.string().refine(isStateCode, STATE_CHOICE),
+  defaultPlaceOfSupply: z.string().refine(isStateCode, STATE_CHOICE),
   shippingTaxable: z.boolean(),
   shippingTaxClassCode: z.string(),
   roundTotalToRupee: z.boolean(),
@@ -123,16 +123,18 @@ export function PricingSettingsPanel() {
           description="When off, GST is added on top of catalog prices."
         />
         <FieldGrid>
-          <TextField<Values>
+          <SelectField<Values>
             name="sellerStateCode"
-            label="Seller's GST state code"
+            label="Seller's state"
             required
-            description="The state you ship from."
+            options={stateOptions(settings.data.sellerStateCode)}
+            description="Where the business is registered for GST. Sales within it pay CGST + SGST, the rest IGST."
           />
-          <TextField<Values>
+          <SelectField<Values>
             name="defaultPlaceOfSupply"
             label="Default place of supply"
             required
+            options={stateOptions(settings.data.defaultPlaceOfSupply)}
             description="Used when the buyer's state is not known."
           />
         </FieldGrid>

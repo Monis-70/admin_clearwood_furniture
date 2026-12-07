@@ -247,23 +247,22 @@ describe('ProductTiers', () => {
 });
 
 describe('PricingSettingsPanel', () => {
+  const settings = {
+    pricesIncludeTax: true,
+    sellerStateCode: 'MH',
+    defaultPlaceOfSupply: 'MH',
+    shippingTaxable: true,
+    shippingTaxRateBp: 1800,
+    roundTotalToRupee: true,
+    freeShippingThresholdPaise: 5_000_000,
+    showSavingsBadge: true,
+    minOrderValuePaise: 0,
+  };
   it('sends only the changed settings', async () => {
     server.use(
       http.get(
         `${API}/admin/pricing/settings`,
-        guarded(() =>
-          ok({
-            pricesIncludeTax: true,
-            sellerStateCode: '27',
-            defaultPlaceOfSupply: '27',
-            shippingTaxable: true,
-            shippingTaxRateBp: 1800,
-            roundTotalToRupee: true,
-            freeShippingThresholdPaise: 5_000_000,
-            showSavingsBadge: true,
-            minOrderValuePaise: 0,
-          }),
-        ),
+        guarded(() => ok(settings)),
       ),
       http.get(
         `${API}/admin/catalog/tax-classes`,
@@ -288,5 +287,43 @@ describe('PricingSettingsPanel', () => {
       }),
     );
     expect(backend.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('keeps the state as the two-letter code the engine compares, never a numeric GST code', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/pricing/settings`,
+        // Maharashtra's GST code: the engine would compare "27" with buyers' "MH", "KA"…
+        guarded(() => ok({ ...settings, sellerStateCode: '27' })),
+      ),
+      http.get(
+        `${API}/admin/catalog/tax-classes`,
+        guarded(() => ok([], 200, meta(0))),
+      ),
+      http.put(
+        `${API}/admin/pricing/settings`,
+        guarded(async (_a, r) => ok({ ...settings, ...((await r.clone().json()) as object) }), {
+          csrf: true,
+        }),
+      ),
+    );
+    render(<PricingSettingsPanel />, 'SUPER_ADMIN');
+    const user = userEvent.setup();
+    const seller = await screen.findByLabelText(/^Seller's state/);
+    expect(seller).toHaveDisplayValue('27 (not a state code: choose a state)');
+
+    await user.click(screen.getByLabelText('Round the total to the nearest rupee'));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Choose the state')).toBeInTheDocument();
+    expect(callsTo('/api/v1/admin/pricing/settings', 'PUT')).toHaveLength(0);
+
+    await user.selectOptions(seller, 'MH');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() =>
+      expect(callsTo('/api/v1/admin/pricing/settings', 'PUT')[0]?.body).toEqual({
+        sellerStateCode: 'MH',
+        roundTotalToRupee: false,
+      }),
+    );
   });
 });
