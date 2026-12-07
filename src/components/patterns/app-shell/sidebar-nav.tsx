@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/overlay';
 import { isActive, visibleNavigation } from '@/config/navigation';
@@ -27,9 +27,17 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { permissions } = useSession();
   const pathname = usePathname() ?? '/';
   const groups = useMemo(() => visibleNavigation(permissions), [permissions]);
+  const navRef = useRef<HTMLElement>(null);
+
+  // A long menu scrolls: keep the current entry in view (at 1366×800 the system entries sit
+  // below the fold), without moving the page itself.
+  useEffect(() => {
+    const current = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    current?.scrollIntoView?.({ block: 'nearest' });
+  }, [pathname, groups]);
 
   return (
-    <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4">
+    <nav ref={navRef} aria-label="Main" className="flex flex-col gap-5 px-3 py-4">
       {groups.map((group) => (
         <div key={group.id} className="flex flex-col gap-1">
           {group.label && !collapsed ? (

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { settle, signIn, test, expect } from './fake-api';
+import { settle, signIn, superAdmin, test, expect } from './fake-api';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -53,6 +53,31 @@ test.describe('static export', () => {
   test('query parameters do not break page resolution', async ({ page }) => {
     await page.goto('/login?next=%2Fsystem%2Fstatus%3Ftab%3Dx&reason=expired');
     await expect(page.getByText('Your session has ended')).toBeVisible();
+  });
+});
+
+test.describe('navigation', () => {
+  test('the sidebar keeps the current entry in view at 1366×800', async ({ page, api }) => {
+    const admin = superAdmin();
+    api.accounts = [admin];
+    await page.goto('/login');
+    await signIn(page, admin.email, admin.password);
+    await expect(page.getByRole('heading', { level: 1, name: /Priya/ })).toBeVisible();
+    await page.goto('/system/audit-log');
+    const current = page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Audit log' });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    // Fully visible: inside the sidebar's scroller and above the Collapse button.
+    await expect
+      .poll(() =>
+        current.evaluate((link) => {
+          const box = link.getBoundingClientRect();
+          const scroller = link.closest('nav')!.parentElement!.getBoundingClientRect();
+          return box.top >= scroller.top - 1 && box.bottom <= scroller.bottom + 1;
+        }),
+      )
+      .toBe(true);
   });
 });
 
