@@ -29,7 +29,15 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'neutral' | 'info'> = {
   QUEUED: 'info',
 };
 
+const CHANNEL_LABELS: Record<string, string> = {
+  EMAIL: 'E-mail',
+  SMS: 'SMS',
+  WHATSAPP: 'WhatsApp',
+  IN_APP: 'In the app',
+};
+
 const human = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ');
+const channelLabel = (code: string) => CHANNEL_LABELS[code] ?? human(code);
 
 /** What the store tried to tell customers, and whether it went out. Read-only. */
 export function NotificationsScreen() {
@@ -63,7 +71,7 @@ function Notifications() {
       id: 'channel',
       meta: { label: 'Channel', mobile: 'detail' },
       header: 'Channel',
-      cell: ({ row }) => human(row.original.channel),
+      cell: ({ row }) => channelLabel(row.original.channel),
     },
     {
       id: 'recipient',
@@ -81,7 +89,16 @@ function Notifications() {
             {human(row.original.status)}
           </Badge>
           {row.original.error ? (
-            <span className="text-xs text-destructive">{row.original.error}</span>
+            // A skip is expected while delivery is on hold; only a failure is a problem.
+            <span
+              className={
+                row.original.status === 'FAILED'
+                  ? 'text-xs text-destructive'
+                  : 'text-xs text-muted-foreground'
+              }
+            >
+              {row.original.error}
+            </span>
           ) : null}
         </span>
       ),
@@ -92,7 +109,12 @@ function Notifications() {
       header: 'Order',
       cell: ({ row }) =>
         row.original.orderId ? (
-          <Link className="text-primary hover:underline" href={viewHref(row.original.orderId)}>
+          // The log carries the order's id, not its number: the link says which message it is for.
+          <Link
+            className="text-primary hover:underline"
+            href={viewHref(row.original.orderId)}
+            aria-label={`Open the order of the ${human(row.original.event).toLowerCase()} message to ${row.original.recipient}`}
+          >
             Open order
           </Link>
         ) : (
@@ -116,7 +138,7 @@ function Notifications() {
         title="Notification log"
         description="Order and delivery messages the store sent, or tried to send, to customers."
       />
-      <OnHoldNotice domain="email" className="mb-4" />
+      <OnHoldNotice domain="messages" className="mb-4" />
       <DataTable
         label="Notification log"
         columns={columns}
@@ -133,7 +155,7 @@ function Notifications() {
               value={params.filters.channel}
               options={['EMAIL', 'SMS', 'WHATSAPP', 'IN_APP'].map((v) => ({
                 value: v,
-                label: human(v),
+                label: channelLabel(v),
               }))}
               onChange={(v) => params.setFilter('channel', v)}
             />

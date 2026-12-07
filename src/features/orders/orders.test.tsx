@@ -16,6 +16,7 @@ import { expectNoA11yViolations, renderWithProviders, testQueryClient } from '@/
 import { orderKeys } from './api';
 import { AttentionScreen } from './attention-screen';
 import { RETURN_STATUS } from './model';
+import { NotificationsScreen } from './notifications-screen';
 import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
 import { ReportsScreen } from './reports-screen';
@@ -932,6 +933,58 @@ describe('Return statuses', () => {
     renderWithProviders(<StatusBadge status="COMPLETING" registry={RETURN_STATUS} />);
     expect(screen.getByText('Completing…')).toBeInTheDocument();
     expect(screen.getByText(/restock, then the refund/)).toBeInTheDocument();
+  });
+});
+
+describe('Notification log', () => {
+  it('names channels properly, keeps expected skips calm and says which message an order link is for', async () => {
+    const log = (id: string, extra: object) => ({
+      id,
+      event: 'ORDER_CONFIRMED',
+      channel: 'EMAIL',
+      recipient: 'asha@example.test',
+      status: 'SENT',
+      orderId: 'ord_1',
+      shipmentId: null,
+      error: null,
+      sentAt: null,
+      createdAt: '2026-09-25T04:00:00.000Z',
+      ...extra,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/notifications/logs`,
+        guarded(() =>
+          ok(
+            [
+              log('n_1', { status: 'SKIPPED', error: 'E-mail delivery is on hold' }),
+              log('n_2', {
+                channel: 'WHATSAPP',
+                recipient: '+91 90000 00000',
+                status: 'FAILED',
+                error: 'Not a WhatsApp number',
+              }),
+            ],
+            200,
+            meta(2),
+          ),
+        ),
+      ),
+    );
+    render(<NotificationsScreen />, 'ORDER_MANAGER', '/orders/notifications');
+    const table = await screen.findByRole('table', { name: 'Notification log' });
+    expect(within(table).getByText('E-mail')).toBeInTheDocument();
+    expect(within(table).getByText('WhatsApp')).toBeInTheDocument();
+    expect(within(table).getByText('E-mail delivery is on hold')).not.toHaveClass(
+      'text-destructive',
+    );
+    expect(within(table).getByText('Not a WhatsApp number')).toHaveClass('text-destructive');
+    expect(
+      within(table).getByRole('link', {
+        name: 'Open the order of the order confirmed message to +91 90000 00000',
+      }),
+    ).toHaveAttribute('href', '/orders/view?id=ord_1');
+    expect(screen.getByText('Messages to customers are not sent yet')).toBeInTheDocument();
   });
 });
 

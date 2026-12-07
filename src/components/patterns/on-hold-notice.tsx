@@ -2,7 +2,8 @@ import { PauseCircle } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
-export type OnHoldDomain = 'payments' | 'refunds' | 'returns' | 'shipping' | 'email' | 'otp';
+export type OnHoldDomain =
+  'payments' | 'refunds' | 'returns' | 'shipping' | 'email' | 'otp' | 'messages';
 
 /** Fixed copy for integrations that are deliberately inactive in this release. */
 export const ON_HOLD_COPY: Readonly<
@@ -37,6 +38,12 @@ export const ON_HOLD_COPY: Readonly<
     title: 'SMS and WhatsApp codes are not enabled',
     body: 'One-time codes are recorded but not delivered.',
     stillWorks: 'Admin sign-in uses email and password only.',
+  },
+  messages: {
+    title: 'Messages to customers are not sent yet',
+    body: 'E-mail, SMS and WhatsApp delivery is on hold, so order and delivery messages are recorded here as skipped and do not reach customers.',
+    stillWorks:
+      'Orders and shipments work normally; contact customers directly when they need to know.',
   },
 };
 
