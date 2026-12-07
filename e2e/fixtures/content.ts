@@ -1,4 +1,9 @@
-import { blockRegistryManifest } from '../../src/contracts/shared/cms/blockRegistry';
+import {
+  BLOCK_REGISTRY,
+  blockRegistryManifest,
+  publishSchemaFor,
+  referencesIn,
+} from '../../src/contracts/shared/cms/blockRegistry';
 import type {
   BannerPlacement,
   BlockType,
@@ -11,6 +16,12 @@ import type {
 import {
   ASSISTED_ENQUIRY_FORM_SETTING,
   TYPICAL_ETA_DAYS_SETTING,
+  blockCreateSchema,
+  blockReorderSchema,
+  blockUpdateSchema,
+  pageCreateSchema,
+  pageScheduleSchema,
+  pageUpdateSchema,
 } from '../../src/contracts/shared/schemas/cms';
 import type { ProductCardDto, ProductImageDto } from '../../src/contracts/shared/types/storefront';
 import type {
@@ -33,7 +44,7 @@ import type {
   TestimonialRow,
 } from '../../src/features/content/api';
 import { endpoints } from '../../src/lib/api/endpoints';
-import type { FakeApi, FakeReply } from '../fake-api';
+import type { FakeAccount, FakeApi, FakeReply } from '../fake-api';
 
 import { NOW, ago, ahead, all, mediaUrl, narrow, notFound, paginate } from './kit';
 import {
@@ -151,6 +162,8 @@ interface ContentWorld {
   menus: MenuRow[];
   menuItems: MenuItemRow[];
   settings: SiteSettings;
+  /** Blocks created during the test so far (their ids are `blk_new_<n>`). */
+  blocksCreated: number;
 }
 
 /** A fresh world per registration, so one test's writes never leak into another's. */
@@ -169,6 +182,7 @@ function createWorld(): ContentWorld {
     menus: buildMenus(),
     menuItems: buildMenuItems(),
     settings: buildSettings(),
+    blocksCreated: 0,
   };
 }
 
@@ -4565,6 +4579,411 @@ function sitemapSections(world: ContentWorld): { sections: Record<string, number
   };
 }
 
+/* ----------------------------------------------------------------------------- page writes */
+
+/** One entry of `details.blockers` in a 422 PAGE_NOT_PUBLISHABLE (pageService.publishBlockers). */
+interface PageBlocker {
+  code: string;
+  blockId?: string;
+  blockType?: string;
+  /** What the API puts here: the validator's details object, not a sentence. */
+  detail?: unknown;
+}
+
+interface BodyIssue {
+  path: readonly (string | number)[];
+  code: string;
+  message: string;
+}
+
+/** The API's validation middleware: a 422 listing every issue of the request body. */
+function invalidBody(issues: readonly BodyIssue[]): FakeReply {
+  return {
+    status: 422,
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Request validation failed',
+      details: issues.map((issue) => ({
+        location: 'body',
+        path: issue.path.join('.'),
+        code: issue.code,
+        message: issue.message,
+      })),
+    },
+  };
+}
+
+/** `AppError.validation` thrown by a service, with the service's own details. */
+const refused = (message: string, details: unknown): FakeReply => ({
+  status: 422,
+  error: { code: 'VALIDATION_ERROR', message, details },
+});
+
+const slugTaken = (slug: string): FakeReply => ({
+  status: 409,
+  error: { code: 'SLUG_TAKEN', message: `Another page already uses "${slug}"`, details: { slug } },
+});
+
+const notPublishable = (message: string, blockers: PageBlocker[]): FakeReply => ({
+  status: 422,
+  error: { code: 'PAGE_NOT_PUBLISHABLE', message, details: { blockers } },
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The keys a PATCH body sent: zod leaves the absent ones undefined, and the API ignores those. */
+function sentFields<T extends object>(input: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
+/** The API's CMS_MAX_BLOCKS_PER_PAGE and CMS_MAX_REVISIONS defaults. */
+const MAX_BLOCKS_PER_PAGE = 40;
+const MAX_REVISIONS = 30;
+
+/** Block fields holding markup, sanitised on save (blockValidator's HTML_FIELDS). */
+const HTML_FIELDS: Partial<Record<BlockType, readonly string[]>> = {
+  CUSTOM_HTML: ['html'],
+  RICH_TEXT: ['html'],
+};
+
+/** A rough stand-in for the API's allowlist sanitiser: scripts, handlers and javascript: links go. */
+const sanitizeMarkup = (html: string): string =>
+  html
+    .replace(/<(script|style)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+(href|src)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
+
+type BlockCheck =
+  | { ok: true; config: Record<string, unknown>; rawConfig: Record<string, unknown> | null }
+  | { ok: false; reply: FakeReply };
+
+/** blockValidator.validate on save: the tolerant config schema, then markup sanitised. */
+function checkBlockConfig(type: BlockType, input: unknown): BlockCheck {
+  const parsed = BLOCK_REGISTRY[type].configSchema.safeParse(input ?? {});
+  if (!parsed.success) {
+    return {
+      ok: false,
+      reply: refused(`Block ${type} has an invalid config`, {
+        type,
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      }),
+    };
+  }
+  const data: unknown = parsed.data;
+  const config: Record<string, unknown> = isRecord(data) ? { ...data } : {};
+  let rawConfig: Record<string, unknown> | null = null;
+  for (const field of HTML_FIELDS[type] ?? []) {
+    const value = config[field];
+    if (typeof value !== 'string' || value === '') continue;
+    const clean = sanitizeMarkup(value);
+    // The admin's original is kept so the editor shows what they wrote, not the cleaned copy.
+    if (clean !== value) rawConfig = { ...(rawConfig ?? {}), [field]: value };
+    config[field] = clean;
+  }
+  return { ok: true, config, rawConfig };
+}
+
+/** Collections of the catalog world that are switched on and not deleted (the API's live check). */
+const ACTIVE_COLLECTION_IDS: ReadonlySet<string> = new Set(
+  [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22, 23, 24, 26, 29].map(
+    (n) => `col_${n}`,
+  ),
+);
+
+/** cmsReferenceRepository: whether a referenced entity still exists and is live. */
+function isLiveReference(
+  world: ContentWorld,
+  kind: (typeof REFERENCE_KINDS)[number],
+  id: string,
+): boolean {
+  switch (kind) {
+    case 'productIds': {
+      const product = productById(id);
+      return product !== undefined && live(product);
+    }
+    case 'categoryIds':
+      return categoryById(id)?.isActive === true;
+    case 'collectionIds':
+      return ACTIVE_COLLECTION_IDS.has(id);
+    case 'faqIds':
+      return world.faqs.some((faq) => faq.id === id && faq.isActive);
+  }
+}
+
+/**
+ * pageService.publishBlockers: every reason the page cannot go live, recomputed from its blocks —
+ * the stricter publish schema per active block, then one reference check across the page.
+ */
+function publishBlockersOf(world: ContentWorld, page: CmsPage): PageBlocker[] {
+  const blockers: PageBlocker[] = [];
+  if (page.blocks.length === 0) blockers.push({ code: 'NO_BLOCKS' });
+  if (!page.title.trim()) blockers.push({ code: 'NO_TITLE' });
+  const ready: { type: BlockType; config: unknown }[] = [];
+  for (const block of page.blocks) {
+    if (!block.isActive) continue;
+    const parsed = publishSchemaFor(block.type).safeParse(block.config);
+    if (parsed.success) {
+      const config: unknown = parsed.data;
+      ready.push({ type: block.type, config });
+    } else {
+      blockers.push({
+        code: 'BLOCK_INCOMPLETE',
+        blockId: block.id,
+        blockType: block.type,
+        detail: {
+          type: block.type,
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+      });
+    }
+  }
+  const missing = ready.flatMap(({ type, config }) => {
+    const references = referencesIn(type, config);
+    return REFERENCE_KINDS.flatMap((kind) => {
+      const ids = references[kind].filter((id) => !isLiveReference(world, kind, id));
+      return ids.length > 0 ? [{ kind, blockType: type, ids }] : [];
+    });
+  });
+  if (missing.length > 0) blockers.push({ code: 'BLOCK_REFERENCE_MISSING', detail: { missing } });
+  return blockers;
+}
+
+/** A saved version, written by the API on every publish (pageService.writeRevision). */
+function writeRevision(world: ContentWorld, page: CmsPage, account: FakeAccount, note: string) {
+  const saved = world.revisions[page.id] ?? [];
+  const version = saved.reduce((top, revision) => Math.max(top, revision.version), 0) + 1;
+  const editor = ADMINS.find((admin) => admin.email === account.email);
+  world.revisions[page.id] = [
+    ...saved,
+    {
+      id: `rev_${page.id.replace(/^pg_/, '')}_${version}`,
+      version,
+      editedById: editor?.id ?? null,
+      editedByName: account.name,
+      note,
+      createdAt: ago(0),
+    },
+  ].slice(-MAX_REVISIONS);
+}
+
+const sortBlocks = (page: CmsPage): void => {
+  page.blocks.sort((a, b) => a.position - b.position);
+};
+
+/** `POST /admin/cms/pages`: a draft with no blocks; the slug must be free. */
+function createPage(world: ContentWorld, body: unknown): FakeReply {
+  const parsed = pageCreateSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const input = parsed.data;
+  if (world.pages.some((page) => page.slug === input.slug)) return slugTaken(input.slug);
+  const numbers = world.pages.map((page) => Number(/^pg_(\d+)$/.exec(page.id)?.[1] ?? 0));
+  const page: CmsPage = {
+    id: `pg_${Math.max(0, ...numbers) + 1}`,
+    slug: input.slug,
+    title: input.title,
+    type: input.type,
+    status: 'DRAFT',
+    isSystem: false,
+    noIndex: input.noIndex,
+    publishedAt: null,
+    scheduledAt: null,
+    expiresAt: null,
+    updatedAt: ago(0),
+    template: input.template ?? null,
+    excerpt: input.excerpt ?? null,
+    heroMediaId: input.heroMediaId ?? null,
+    ogMediaId: input.ogMediaId ?? null,
+    seoTitle: input.seoTitle ?? null,
+    seoDescription: input.seoDescription ?? null,
+    seoKeywords: input.seoKeywords ?? null,
+    canonicalUrl: input.canonicalUrl ?? null,
+    viewCount: 0,
+    version: 0,
+    blocks: [],
+  };
+  world.pages.push(page);
+  return { status: 201, data: page };
+}
+
+/** `PATCH /admin/cms/pages/{id}`: optimistic locking on `version` (409 STALE_RESOURCE). */
+function updatePage(world: ContentWorld, id: string, body: unknown): FakeReply {
+  const parsed = pageUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const page = world.pages.find((entry) => entry.id === id);
+  if (!page) return notFound('Page');
+  const { version, ...changes } = parsed.data;
+  if (
+    changes.slug !== undefined &&
+    world.pages.some((other) => other.id !== id && other.slug === changes.slug)
+  ) {
+    return slugTaken(changes.slug);
+  }
+  if (version !== page.version) {
+    return {
+      status: 409,
+      error: {
+        code: 'STALE_RESOURCE',
+        message: 'This page was changed by someone else — reload and try again',
+        details: { entity: 'Page', id, yourVersion: version, currentVersion: page.version },
+      },
+    };
+  }
+  const sent: Partial<CmsPage> = sentFields(changes);
+  Object.assign(page, sent, { version: page.version + 1, updatedAt: ago(0) });
+  return { data: page };
+}
+
+/** `POST …/blocks`: appended unless a position is given; caps per page and per type. */
+function addBlock(world: ContentWorld, pageId: string, body: unknown): FakeReply {
+  const parsed = blockCreateSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const page = world.pages.find((entry) => entry.id === pageId);
+  if (!page) return notFound('Page');
+  const input = parsed.data;
+  if (page.blocks.length >= MAX_BLOCKS_PER_PAGE) {
+    return refused(`A page may hold at most ${MAX_BLOCKS_PER_PAGE} blocks`, {
+      max: MAX_BLOCKS_PER_PAGE,
+    });
+  }
+  const counts = new Map<BlockType, number>();
+  for (const { type } of [...page.blocks, { type: input.type }]) {
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  for (const [type, count] of counts) {
+    const max = BLOCK_REGISTRY[type].maxPerPage;
+    if (max !== undefined && count > max) {
+      return refused(`A page may have at most ${max} ${type} block(s)`, { type, count, max });
+    }
+  }
+  const checked = checkBlockConfig(input.type, input.config);
+  if (!checked.ok) return checked.reply;
+  world.blocksCreated += 1;
+  page.blocks.push({
+    id: `blk_new_${world.blocksCreated}`,
+    type: input.type,
+    position:
+      input.position ?? page.blocks.reduce((top, block) => Math.max(top, block.position), -1) + 1,
+    isActive: input.isActive,
+    deviceVisibility: input.deviceVisibility,
+    config: checked.config,
+    rawConfig: checked.rawConfig,
+    startsAt: input.startsAt?.toISOString() ?? null,
+    endsAt: input.endsAt?.toISOString() ?? null,
+    anchorId: input.anchorId ?? null,
+    cssClass: input.cssClass ?? null,
+  });
+  sortBlocks(page);
+  return { status: 201, data: page };
+}
+
+/** `PATCH …/blocks/{blockId}`: only the fields sent; a new config is validated like a new block. */
+function updateBlock(
+  world: ContentWorld,
+  pageId: string,
+  blockId: string,
+  body: unknown,
+): FakeReply {
+  const parsed = blockUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const page = world.pages.find((entry) => entry.id === pageId);
+  const block = page?.blocks.find((entry) => entry.id === blockId);
+  if (!page || !block) return notFound('Block');
+  const input = parsed.data;
+  const type = input.type ?? block.type;
+  if (input.config !== undefined || input.type) {
+    const checked = checkBlockConfig(type, input.config ?? block.config);
+    if (!checked.ok) return checked.reply;
+    block.config = checked.config;
+    block.rawConfig = checked.rawConfig;
+  }
+  block.type = type;
+  if (input.position !== undefined) block.position = input.position;
+  if (input.isActive !== undefined) block.isActive = input.isActive;
+  if (input.deviceVisibility) block.deviceVisibility = input.deviceVisibility;
+  if (input.startsAt !== undefined) block.startsAt = input.startsAt?.toISOString() ?? null;
+  if (input.endsAt !== undefined) block.endsAt = input.endsAt?.toISOString() ?? null;
+  if (input.anchorId !== undefined) block.anchorId = input.anchorId ?? null;
+  if (input.cssClass !== undefined) block.cssClass = input.cssClass ?? null;
+  sortBlocks(page);
+  return { data: page };
+}
+
+/** `DELETE …/blocks/{blockId}`: the others keep their positions. */
+function removeBlock(world: ContentWorld, pageId: string, blockId: string): FakeReply {
+  const page = world.pages.find((entry) => entry.id === pageId);
+  const index = page ? page.blocks.findIndex((entry) => entry.id === blockId) : -1;
+  if (!page || index < 0) return notFound('Block');
+  page.blocks.splice(index, 1);
+  return { data: page };
+}
+
+/** `POST …/blocks/reorder`: one transaction; ids that are not on the page are skipped. */
+function reorderBlocks(world: ContentWorld, pageId: string, body: unknown): FakeReply {
+  const parsed = blockReorderSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const page = world.pages.find((entry) => entry.id === pageId);
+  if (!page) return notFound('Page');
+  for (const { id, position } of parsed.data.order) {
+    const block = page.blocks.find((entry) => entry.id === id);
+    if (block) block.position = position;
+  }
+  sortBlocks(page);
+  return { data: page };
+}
+
+/** `POST …/publish`: refused with every blocker, else a version is saved and the page goes live. */
+function publishPage(world: ContentWorld, id: string, account: FakeAccount): FakeReply {
+  const page = world.pages.find((entry) => entry.id === id);
+  if (!page) return notFound('Page');
+  const blockers = publishBlockersOf(world, page);
+  if (blockers.length > 0) {
+    return notPublishable('This page is not ready to be published', blockers);
+  }
+  writeRevision(world, page, account, 'published');
+  page.status = 'PUBLISHED';
+  page.publishedAt = page.publishedAt ?? ago(0);
+  page.scheduledAt = null;
+  page.updatedAt = ago(0);
+  return { data: page };
+}
+
+/** `POST …/unpublish`: back to draft; the API keeps the dates. */
+function unpublishPage(world: ContentWorld, id: string): FakeReply {
+  const page = world.pages.find((entry) => entry.id === id);
+  if (!page) return notFound('Page');
+  page.status = 'DRAFT';
+  page.updatedAt = ago(0);
+  return { data: page };
+}
+
+/** `POST …/schedule`: the same gate as publishing; no version is saved until it goes live. */
+function schedulePage(world: ContentWorld, id: string, body: unknown): FakeReply {
+  const parsed = pageScheduleSchema.safeParse(body);
+  if (!parsed.success) return invalidBody(parsed.error.issues);
+  const page = world.pages.find((entry) => entry.id === id);
+  if (!page) return notFound('Page');
+  const blockers = publishBlockersOf(world, page);
+  if (blockers.length > 0) {
+    return notPublishable('This page is not ready to be scheduled', blockers);
+  }
+  const scheduledAt = parsed.data.scheduledAt.toISOString();
+  page.status = 'SCHEDULED';
+  page.scheduledAt = scheduledAt;
+  page.publishedAt = scheduledAt;
+  page.expiresAt = parsed.data.expiresAt?.toISOString() ?? null;
+  page.updatedAt = ago(0);
+  return { data: page };
+}
+
 /* -------------------------------------------------------------------------------- ordering */
 
 /** The API's orders: banners and announcements by position, newest first on a tie (DISPLAY_ORDER). */
@@ -4622,6 +5041,23 @@ export function registerContent(api: FakeApi): void {
     seoPreview(world, params.type ?? '', params.id ?? ''),
   );
   api.serve(routes.rebuildSitemap, () => ({ data: sitemapSections(world) }));
+  api.serve(routes.createPage, ({ body }) => createPage(world, body));
+  api.serve(routes.updatePage, ({ params, body }) => updatePage(world, params.id ?? '', body));
+  api.serve(routes.publishPage, ({ params, account }) =>
+    publishPage(world, params.id ?? '', account),
+  );
+  api.serve(routes.unpublishPage, ({ params }) => unpublishPage(world, params.id ?? ''));
+  api.serve(routes.schedulePage, ({ params, body }) => schedulePage(world, params.id ?? '', body));
+  api.serve(routes.addBlock, ({ params, body }) => addBlock(world, params.id ?? '', body));
+  api.serve(routes.updateBlock, ({ params, body }) =>
+    updateBlock(world, params.id ?? '', params.blockId ?? '', body),
+  );
+  api.serve(routes.removeBlock, ({ params }) =>
+    removeBlock(world, params.id ?? '', params.blockId ?? ''),
+  );
+  api.serve(routes.reorderBlocks, ({ params, body }) =>
+    reorderBlocks(world, params.id ?? '', body),
+  );
 
   api.serve(routes.banners, (call) =>
     paginate(sortBanners(world.banners), call, {

@@ -19,9 +19,25 @@ import {
   type Visibility,
 } from '../../src/contracts/shared/enums';
 import {
+  collectionCreateSchema,
+  collectionProductsSchema,
   collectionRulesSchema,
+  collectionUpdateSchema,
+  productAttributeValuesSchema,
+  productCategoriesSchema,
+  productCreateSchema,
+  productPublishSchema,
+  productUpdateSchema,
+  reorderSchema,
+  variantCreateSchema,
+  variantUpdateSchema,
   type CollectionRules,
 } from '../../src/contracts/shared/schemas/catalogAdmin';
+import {
+  productMediaAttachSchema,
+  productMediaReorderSchema,
+  productMediaUpdateSchema,
+} from '../../src/contracts/shared/schemas/media';
 import type { ResolvedCategoryAttributeDto } from '../../src/contracts/shared/types/catalog';
 import type {
   AdminCatalogSettingsDto,
@@ -45,6 +61,7 @@ import type {
 import type {
   GalleryItemDto,
   MediaAssetDto,
+  MediaUploadResultDto,
   MediaVariantDto,
   ProductGalleryDto,
   ProductMediaItemDto,
@@ -87,6 +104,14 @@ import {
  * SEO, relations, old addresses) and `prd_34` the sparse one (a draft without images, variants or
  * specifications); `col_1` is the rich manual collection (eight members) and `col_7` a rule-based
  * collection that nothing matches.
+ *
+ * Writes: the two workflows are served with the backend's validation and refusals (shared Zod
+ * schemas → 422 VALIDATION_ERROR; a stale `version` → 409 STALE_RESOURCE), and every change lands
+ * in the world, so later reads show it. A product goes from "New product" to published (create,
+ * PATCH, categories, specifications, variants, upload + gallery, publish/unpublish, the gate
+ * recomputed from its real state); a manual collection is created and curated (PUT products,
+ * reorder). New ids: products `prd_65`…, their variants `var_<n>`, `var_<n>_2`…, uploads
+ * `med_up_1`…, gallery items `pm_<n>_101`…, collections `col_30`….
  */
 
 /* ------------------------------------------------------------------- helpers */
@@ -2692,11 +2717,7 @@ function buildProduct(
     isFeatured: FEATURED.has(ref.id),
     isNewArrival: fresh,
     allowCustomization: rich || ref.id === 'prd_64' || (CUSTOMISABLE.has(code) && !draft),
-    thumbnailUrl: primary
-      ? (primary.media.variants.find(
-          (rendition) => rendition.label === 'THUMB' && rendition.format === 'WEBP',
-        )?.url ?? primary.media.url)
-      : null,
+    thumbnailUrl: primary ? thumbnailOf(primary.media) : null,
     createdAt,
     version: rich ? 27 : ref.id === SPARSE_PRODUCT ? 1 : 1 + ((n * 3) % 17),
     updatedAt,
@@ -2784,17 +2805,7 @@ function buildProduct(
     ],
     attributeValues: entriesOf(specsFor(ref, kind, n, draft), attributes),
     variants,
-    media: gallery.map((item) => ({
-      id: item.id,
-      mediaId: item.mediaId,
-      role: item.role,
-      position: item.position,
-      deviceTarget: item.deviceTarget,
-      attributeValueId: item.attributeValueId,
-      variantId: item.variantId,
-      url: item.media.url,
-      status: item.media.status,
-    })),
+    media: gallery.map(mediaEntryOf),
     relations: relationsFor(ref, n, live),
     // The pricing world's rules for this product, so the editor's count matches Price rules.
     priceAdjustmentIds: priceAdjustmentIdsFor(ref.id),
@@ -3476,6 +3487,10 @@ interface World {
   members: Map<string, string[]>;
   rules: Map<string, CollectionRules | null>;
   jobs: ImportJobDto[];
+  /** Files uploaded during the test (the Media tab's uploads), by id. */
+  uploads: Map<string, MediaAssetDto>;
+  /** The next number of each id the writes make. */
+  next: { product: number; collection: number; upload: number; item: number; redirect: number };
 }
 
 function buildWorld(): World {
@@ -3519,6 +3534,14 @@ function buildWorld(): World {
     members,
     rules,
     jobs: buildJobs(),
+    uploads: new Map(),
+    next: {
+      product: 1 + Math.max(...PRODUCTS.map((ref) => Number(ref.id.slice(4)) || 0)),
+      collection: 1 + Math.max(...COLLECTION_SEEDS.map((seed) => Number(seed.id.slice(4)) || 0)),
+      upload: 1,
+      item: 101,
+      redirect: 101,
+    },
   };
   for (const category of world.categories) {
     category.productCountCache = world.products.filter(
@@ -3803,8 +3826,16 @@ function gateFor(world: World, product: AdminProductDetailDto): PublishBlockerDt
     if (foreign.length > 0 || missing.length > 0) {
       const nameOf = (id: string) => findById(world.attributes, id)?.name ?? id;
       const parts = [
-        ...foreign.map((id) => `${nameOf(id)} is not a specification of ${category.name}`),
-        ...missing.map((attribute) => `${attribute.name} is required for ${category.name}`),
+        ...(missing.length > 0
+          ? [
+              `${listOf(missing.map((attribute) => attribute.name))} ${missing.length === 1 ? 'is' : 'are'} required for ${category.name}`,
+            ]
+          : []),
+        ...(foreign.length > 0
+          ? [
+              `${listOf(foreign.map(nameOf))} ${foreign.length === 1 ? 'is not a specification' : 'are not specifications'} of ${category.name}`,
+            ]
+          : []),
       ];
       out.push({
         code: 'INVALID_CATEGORY_ATTRIBUTES',
@@ -4140,6 +4171,1202 @@ function publicGallery(world: World, slug: string, url: URL): FakeReply {
   return { data };
 }
 
+/* --------------------------------------------------------------- the writes */
+
+/** The fixture clock's "now": every write is stamped with it. */
+const justNow = () => ago(0);
+/** The signed-in admin of every fake session (fake-api's `me`). */
+const ACTOR = 'adm_1';
+/** The media config's `minProductImageDimension` (system world): shortest side of a product image. */
+const MIN_PRODUCT_IMAGE = 1000;
+
+interface Problem {
+  path: readonly (string | number)[];
+  code: string;
+  message: string;
+}
+
+/** 422 VALIDATION_ERROR, its details listed the way the API's validate middleware lists them. */
+function invalid(problems: readonly Problem[]): FakeReply {
+  return {
+    status: 422,
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Request validation failed',
+      details: problems.map((problem) => ({
+        location: 'body',
+        path: problem.path.join('.'),
+        code: problem.code,
+        message: problem.message,
+      })),
+    },
+  };
+}
+
+const custom = (path: Problem['path'], message: string): Problem => ({
+  path,
+  code: 'custom',
+  message,
+});
+
+function refuse(status: number, code: string, message: string, details?: unknown): FakeReply {
+  return { status, error: { code, message, ...(details === undefined ? {} : { details }) } };
+}
+
+/** Optimistic locking: the version the screen loaded is no longer the stored one. */
+const stale = (what: string, yours: number, current: number): FakeReply =>
+  refuse(409, 'STALE_RESOURCE', `${what} was modified by someone else`, {
+    yourVersion: yours,
+    currentVersion: current,
+  });
+
+const inTrash = (name: string): FakeReply =>
+  refuse(409, 'CONFLICT', `${name} is in the trash. Restore it before changing it.`);
+
+const isoOf = (date: Date | null | undefined): string | null => (date ? date.toISOString() : null);
+
+function distinct<T>(values: readonly T[]): T[] {
+  return [...new Set(values)];
+}
+
+/** "A", "A and B", "A, B and C". */
+function listOf(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Sets every field `changes` carries; a field left out (undefined) keeps its value. */
+function assignDefined<T extends object>(
+  target: T,
+  changes: { [K in keyof T]?: T[K] | undefined },
+): void {
+  for (const key of Object.keys(changes) as (keyof T)[]) {
+    const value = changes[key];
+    if (value !== undefined) target[key] = value;
+  }
+}
+
+/** A URL slug made from a name, the way the API makes one when none is given. */
+function slugify(text: string): string {
+  const slug = text
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 150)
+    .replace(/-+$/, '');
+  return slug || 'untitled';
+}
+
+/** `base`, else `base-2`, `base-3`…: the first one nobody holds. */
+function freeSlug(base: string, taken: (slug: string) => boolean): string {
+  let slug = base;
+  for (let n = 2; taken(slug); n += 1) slug = `${base}-${n}`;
+  return slug;
+}
+
+const sameSku = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+
+/**
+ * Who already holds a SKU: another product, or a variant. A product's own variants may share its
+ * SKU (the default variant does), so `{ productId }` skips them; `{ productId, variantId }` checks
+ * them all but that one (pass '' when creating).
+ */
+function skuHolder(
+  world: World,
+  sku: string,
+  except: { productId?: string; variantId?: string } = {},
+): string | null {
+  for (const product of world.products) {
+    if (product.id !== except.productId && sameSku(product.sku, sku)) return product.name;
+    if (product.id === except.productId && except.variantId === undefined) continue;
+    for (const variant of product.variants) {
+      if (variant.id !== except.variantId && sameSku(variant.sku, sku)) {
+        return variant.name ? `${product.name} (${variant.name})` : product.name;
+      }
+    }
+  }
+  return null;
+}
+
+/** A slug is taken by another product, or still forwards to one (an old address). */
+function productSlugTaken(world: World, slug: string, except?: string): boolean {
+  return (
+    world.products.some((product) => product.id !== except && product.slug === slug) ||
+    [...world.productRedirects.values()].some((list) =>
+      list.some((redirect) => redirect.entityId !== except && redirect.fromSlug === slug),
+    )
+  );
+}
+
+const collectionSlugTaken = (world: World, slug: string, except?: string) =>
+  world.collections.some((row) => row.id !== except && row.slug === slug);
+
+/** Categories a product is put in: each must exist, and a service line cannot hold products. */
+function refuseCategories(world: World, ids: readonly string[]): FakeReply | null {
+  for (const id of ids) {
+    const category = findById(world.categories, id);
+    if (!category || category.deletedAt) return notFound('Category');
+    if (category.kind === 'SERVICE') {
+      return refuse(
+        422,
+        'CATEGORY_NOT_PURCHASABLE',
+        `${category.name} is a service category: customers send an enquiry there, so it cannot hold products.`,
+        { categoryId: category.id },
+      );
+    }
+  }
+  return null;
+}
+
+function recountCategories(world: World): void {
+  for (const category of world.categories) {
+    category.productCountCache = world.products.filter(
+      (product) =>
+        !product.deletedAt && product.categories.some((link) => link.categoryId === category.id),
+    ).length;
+  }
+}
+
+const thumbnailOf = (media: MediaAssetDto): string =>
+  media.variants.find((rendition) => rendition.label === 'THUMB' && rendition.format === 'WEBP')
+    ?.url ?? media.url;
+
+/** A gallery item as the product detail lists it. */
+function mediaEntryOf(item: ProductMediaItemDto): AdminProductDetailDto['media'][number] {
+  return {
+    id: item.id,
+    mediaId: item.mediaId,
+    role: item.role,
+    position: item.position,
+    deviceTarget: item.deviceTarget,
+    attributeValueId: item.attributeValueId,
+    variantId: item.variantId,
+    url: item.media.url,
+    status: item.media.status,
+  };
+}
+
+/** What the detail derives from its parts (gallery, variants, categories), after a write. */
+function settleProduct(world: World, product: AdminProductDetailDto): void {
+  const gallery = (world.galleries.get(product.id) ?? []).sort((a, b) => a.position - b.position);
+  gallery.forEach((item, position) => {
+    item.position = position;
+  });
+  const primary = gallery.find(
+    (item) => item.role === 'PRIMARY' && item.media.status === 'READY' && !item.media.deletedAt,
+  );
+  product.media = gallery.map(mediaEntryOf);
+  product.mediaCount = gallery.length;
+  product.thumbnailUrl = primary ? thumbnailOf(primary.media) : null;
+  for (const variant of product.variants) {
+    variant.availableQty = variant.stockQty - variant.reservedQty;
+    variant.stockStatus = stockStatusOf(variant, product.isMadeToOrder);
+  }
+  product.variantCount = product.variants.length;
+  product.totalStock = sum(product.variants.map((variant) => variant.stockQty));
+  product.primaryCategoryId = product.categories.find((link) => link.isPrimary)?.categoryId ?? null;
+  product.completeness = completenessOf(product);
+  product.completenessScore = product.completeness.score;
+}
+
+/** A changed slug: the old address forwards to the new one once customers could have used it. */
+function moveAddress(world: World, product: AdminProductDetailDto, from: string): void {
+  const list = (world.productRedirects.get(product.id) ?? []).filter(
+    (redirect) => redirect.fromSlug !== product.slug,
+  );
+  for (const redirect of list) redirect.toSlug = product.slug;
+  if (product.lastPublishedAt !== null) {
+    list.unshift({
+      id: `red_${product.id.slice(4)}_${world.next.redirect++}`,
+      entityType: 'PRODUCT',
+      fromSlug: from,
+      toSlug: product.slug,
+      entityId: product.id,
+      statusCode: 301,
+      hitCount: 0,
+      createdAt: justNow(),
+    });
+  }
+  world.productRedirects.set(product.id, list);
+}
+
+/* ----------------------------------------------------- the writes: products */
+
+/** `POST /admin/catalog/products`: a draft with the essentials; the rest is added in the editor. */
+function createProduct(world: World, body: unknown): FakeReply {
+  const parsed = productCreateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const input = parsed.data;
+  const holder = skuHolder(world, input.sku);
+  if (holder) {
+    return refuse(409, 'CONFLICT', `SKU ${input.sku} is already used by ${holder}.`, {
+      field: 'sku',
+    });
+  }
+  if (input.slug && productSlugTaken(world, input.slug)) {
+    return refuse(
+      409,
+      'CONFLICT',
+      `The URL slug ${input.slug} is already used by another product.`,
+      {
+        field: 'slug',
+      },
+    );
+  }
+  const categoryIds = distinct([
+    ...(input.primaryCategoryId ? [input.primaryCategoryId] : []),
+    ...(input.categoryIds ?? []),
+  ]);
+  const refused = refuseCategories(world, categoryIds);
+  if (refused) return refused;
+  if (input.brandId && !findById(world.brands, input.brandId)) return notFound('Brand');
+  const id = `prd_${world.next.product++}`;
+  const stamp = justNow();
+  const product: AdminProductDetailDto = {
+    id,
+    sku: input.sku,
+    slug: input.slug ?? freeSlug(slugify(input.name), (slug) => productSlugTaken(world, slug)),
+    name: input.name,
+    status: 'DRAFT',
+    productType: input.productType,
+    visibility: input.visibility,
+    brandId: input.brandId ?? null,
+    taxClassId: input.taxClassId ?? null,
+    basePricePaise: input.basePricePaise,
+    completenessScore: 0,
+    variantCount: 0,
+    mediaCount: 0,
+    totalStock: 0,
+    primaryCategoryId: categoryIds[0] ?? null,
+    publishedAt: null,
+    lastPublishedAt: null,
+    publication: 'DRAFT',
+    isFeatured: input.isFeatured,
+    isNewArrival: input.isNewArrival,
+    allowCustomization: input.allowCustomization,
+    thumbnailUrl: null,
+    createdAt: stamp,
+    version: 1,
+    updatedAt: stamp,
+    deletedAt: null,
+    subtitle: input.subtitle ?? null,
+    shortDescription: input.shortDescription ?? null,
+    description: input.description ?? null,
+    compareAtPricePaise: input.compareAtPricePaise ?? null,
+    costPricePaise: input.costPricePaise ?? null,
+    isMadeToOrder: input.isMadeToOrder || input.productType === 'MADE_TO_ORDER',
+    leadTimeDays: input.leadTimeDays ?? null,
+    manufacturedInHouse: input.manufacturedInHouse,
+    manufacturingNote: input.manufacturingNote ?? null,
+    warrantyMonths: input.warrantyMonths ?? null,
+    careInstructions: input.careInstructions ?? null,
+    assemblyRequired: input.assemblyRequired,
+    weightGrams: input.weightGrams ?? null,
+    lengthMm: input.lengthMm ?? null,
+    widthMm: input.widthMm ?? null,
+    heightMm: input.heightMm ?? null,
+    seatHeightMm: input.seatHeightMm ?? null,
+    featuredUntil: isoOf(input.featuredUntil),
+    isSpecialCollection: input.isSpecialCollection,
+    isBestSeller: input.isBestSeller,
+    badgeText: input.badgeText ?? null,
+    badgeColor: input.badgeColor ?? null,
+    minOrderQty: input.minOrderQty,
+    maxOrderQty: input.maxOrderQty ?? null,
+    seoTitle: input.seoTitle ?? null,
+    seoDescription: input.seoDescription ?? null,
+    seoKeywords: input.seoKeywords ?? null,
+    searchKeywords: input.searchKeywords ?? null,
+    categories: categoryIds.map((categoryId, position) => ({
+      categoryId,
+      isPrimary: position === 0,
+      position,
+    })),
+    attributeValues: [],
+    variants: [],
+    media: [],
+    relations: [],
+    priceAdjustmentIds: priceAdjustmentIdsFor(id),
+    completeness: { score: 0, factors: [] },
+    publishBlockers: [],
+  };
+  world.products.push(product);
+  world.galleries.set(id, []);
+  world.productRedirects.set(id, []);
+  settleProduct(world, product);
+  recountCategories(world);
+  return { status: 201, data: product };
+}
+
+/**
+ * `PATCH /admin/catalog/products/{id}` (General, Pricing, SEO…): only the fields sent change, on
+ * the version the screen loaded (else 409 STALE_RESOURCE). A new SKU or slug must be free; a new
+ * slug leaves the old address forwarding once the product has been live.
+ */
+function updateProduct(world: World, id: string, body: unknown): FakeReply {
+  const product = findById(world.products, id);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const { version, featuredUntil, position: _position, ...changes } = parsed.data;
+  if (version !== product.version) return stale('Product', version, product.version);
+  if (changes.sku !== undefined && !sameSku(changes.sku, product.sku)) {
+    const holder = skuHolder(world, changes.sku, { productId: product.id });
+    if (holder) {
+      return refuse(409, 'CONFLICT', `SKU ${changes.sku} is already used by ${holder}.`, {
+        field: 'sku',
+      });
+    }
+  }
+  const previousSlug = product.slug;
+  if (
+    changes.slug !== undefined &&
+    changes.slug !== previousSlug &&
+    productSlugTaken(world, changes.slug, product.id)
+  ) {
+    return refuse(
+      409,
+      'CONFLICT',
+      `The URL slug ${changes.slug} is already used by another product.`,
+      { field: 'slug' },
+    );
+  }
+  if (changes.brandId && !findById(world.brands, changes.brandId)) return notFound('Brand');
+  assignDefined(product, changes);
+  if (featuredUntil !== undefined) product.featuredUntil = isoOf(featuredUntil);
+  if (product.slug !== previousSlug) moveAddress(world, product, previousSlug);
+  product.version += 1;
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: product };
+}
+
+/** `PUT …/categories`: the primary category first, then the other listings. */
+function setProductCategories(world: World, id: string, body: unknown): FakeReply {
+  const product = findById(world.products, id);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productCategoriesSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const ids = distinct([parsed.data.primaryCategoryId, ...parsed.data.categoryIds]);
+  const refused = refuseCategories(world, ids);
+  if (refused) return refused;
+  product.categories = ids.map((categoryId, position) => ({
+    categoryId,
+    isPrimary: position === 0,
+    position,
+  }));
+  product.version += 1;
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  recountCategories(world);
+  return { data: product };
+}
+
+type ValueField = 'attributeValueId' | 'valueText' | 'valueNumber' | 'valueBoolean';
+
+const VALUE_FIELDS: readonly ValueField[] = [
+  'attributeValueId',
+  'valueText',
+  'valueNumber',
+  'valueBoolean',
+];
+
+const VALUE_WORDS: Record<ValueField, string> = {
+  attributeValueId: 'one of its values',
+  valueText: 'text',
+  valueNumber: 'a whole number',
+  valueBoolean: 'yes or no',
+};
+
+/** The value field each kind of attribute input takes. */
+function valueFieldOf(inputType: string): ValueField {
+  switch (inputType) {
+    case 'SELECT':
+    case 'MULTISELECT':
+    case 'SWATCH_COLOR':
+    case 'SWATCH_IMAGE':
+      return 'attributeValueId';
+    case 'NUMBER':
+      return 'valueNumber';
+    case 'BOOLEAN':
+      return 'valueBoolean';
+    default:
+      return 'valueText';
+  }
+}
+
+interface SpecInput {
+  attributeId: string;
+  attributeValueId?: string | null;
+  valueText?: string | null;
+  valueNumber?: number | null;
+  valueBoolean?: boolean | null;
+}
+
+const sameSpec = (held: AttributeEntry, entry: SpecInput) =>
+  held.attributeId === entry.attributeId &&
+  held.attributeValueId === (entry.attributeValueId ?? null) &&
+  held.valueText === (entry.valueText ?? null) &&
+  held.valueNumber === (entry.valueNumber ?? null) &&
+  held.valueBoolean === (entry.valueBoolean ?? null);
+
+/**
+ * `PUT …/attribute-values` (Specifications): the whole set. Each value must fit its attribute; a
+ * new value for an attribute the primary category does not resolve (its links and its parents')
+ * is refused with 422 INVALID_CATEGORY_ATTRIBUTES, while a value the product already holds is
+ * kept (backend 524633b) and only blocks publishing. Leaving a required one out is allowed:
+ * publishing checks that.
+ */
+function setSpecifications(world: World, id: string, body: unknown): FakeReply {
+  const product = findById(world.products, id);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productAttributeValuesSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const entries = parsed.data.values;
+  const primary = product.categories.find((link) => link.isPrimary);
+  const allowed = new Set(
+    primary ? resolvedAttributes(world, primary.categoryId).map((row) => row.id) : [],
+  );
+  const problems: Problem[] = [];
+  const foreign: string[] = [];
+  entries.forEach((entry, index) => {
+    const attribute = findById(world.attributes, entry.attributeId);
+    if (!attribute) {
+      problems.push(custom(['values', index, 'attributeId'], 'No such attribute'));
+      return;
+    }
+    const kept = product.attributeValues.some((held) => sameSpec(held, entry));
+    const field = valueFieldOf(attribute.inputType);
+    const given = VALUE_FIELDS.filter((name) => entry[name] !== null && entry[name] !== undefined);
+    if (given.length !== 1 || given[0] !== field) {
+      problems.push(
+        custom(['values', index, field], `${attribute.name} takes ${VALUE_WORDS[field]}`),
+      );
+    } else if (entry.attributeValueId) {
+      const value = attribute.values.find((row) => row.id === entry.attributeValueId);
+      if (!value) {
+        problems.push(
+          custom(['values', index, 'attributeValueId'], `Not a value of ${attribute.name}`),
+        );
+      } else if (!value.isActive && !kept) {
+        problems.push(
+          custom(['values', index, 'attributeValueId'], `${value.label} is switched off`),
+        );
+      }
+    }
+    if (!allowed.has(attribute.id) && !kept && !foreign.includes(attribute.id)) {
+      foreign.push(attribute.id);
+    }
+  });
+  for (const attribute of world.attributes) {
+    if (attribute.inputType === 'MULTISELECT') continue;
+    if (entries.filter((entry) => entry.attributeId === attribute.id).length > 1) {
+      problems.push(custom(['values'], `${attribute.name} takes one value`));
+    }
+  }
+  if (problems.length > 0) return invalid(problems);
+  if (foreign.length > 0) {
+    const names = foreign.map((attributeId) => findById(world.attributes, attributeId)?.name ?? '');
+    const category = primary ? findById(world.categories, primary.categoryId) : undefined;
+    return refuse(
+      422,
+      'INVALID_CATEGORY_ATTRIBUTES',
+      category
+        ? `${listOf(names)} ${names.length === 1 ? 'is not a specification' : 'are not specifications'} of ${category.name} or the categories above it.`
+        : 'Choose a primary category first: it decides which specifications the product can have.',
+      { attributeIds: foreign },
+    );
+  }
+  product.attributeValues = entries.map((entry, position) => ({
+    attributeId: entry.attributeId,
+    attributeValueId: entry.attributeValueId ?? null,
+    valueText: entry.valueText ?? null,
+    valueNumber: entry.valueNumber ?? null,
+    valueBoolean: entry.valueBoolean ?? null,
+    position,
+  }));
+  product.version += 1;
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: product };
+}
+
+/**
+ * `POST …/publish`: the gate runs on the product as it is now. Blocked, it answers 422
+ * PRODUCT_NOT_PUBLISHABLE listing every blocker (kept on the product as its last attempt);
+ * otherwise the product goes live, or is scheduled when `publishAt` is in the future.
+ */
+function publishProduct(world: World, id: string, body: unknown): FakeReply {
+  const product = findById(world.products, id);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productPublishSchema.safeParse(body ?? {});
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const stamp = justNow();
+  const at = isoOf(parsed.data.publishAt);
+  const later = at !== null && at > stamp;
+  if (product.publication === 'LIVE' && !later) {
+    return refuse(409, 'CONFLICT', `${product.name} is already live.`);
+  }
+  const blockers = gateFor(world, product);
+  product.publishBlockers = blockers;
+  if (blockers.length > 0) {
+    return refuse(
+      422,
+      'PRODUCT_NOT_PUBLISHABLE',
+      `${product.name} cannot be published yet: ${blockers.length === 1 ? 'one thing needs' : `${blockers.length} things need`} fixing first.`,
+      { blockers },
+    );
+  }
+  product.status = 'ACTIVE';
+  product.publication = later ? 'SCHEDULED' : 'LIVE';
+  product.publishedAt = later ? at : stamp;
+  if (!later) product.lastPublishedAt = stamp;
+  product.version += 1;
+  product.updatedAt = stamp;
+  settleProduct(world, product);
+  return { data: product };
+}
+
+/** `POST …/unpublish`: back to a draft customers cannot see; nothing else changes. */
+function unpublishProduct(world: World, id: string): FakeReply {
+  const product = findById(world.products, id);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  if (product.publication !== 'LIVE' && product.publication !== 'SCHEDULED') {
+    return refuse(409, 'CONFLICT', `${product.name} is not published.`);
+  }
+  product.status = 'DRAFT';
+  product.publication = 'DRAFT';
+  product.publishedAt = null;
+  product.version += 1;
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: product };
+}
+
+/* ----------------------------------------------------- the writes: variants */
+
+interface OptionPick {
+  attributeId: string;
+  attributeValueId: string;
+}
+
+const optionKey = (picks: readonly OptionPick[]) =>
+  picks
+    .map((entry) => `${entry.attributeId}=${entry.attributeValueId}`)
+    .sort()
+    .join('&');
+
+/**
+ * A variant's options: one active value per variant-defining attribute, the same attributes as
+ * the product's other variants, and a combination no other variant has (`except`: the variant
+ * being edited).
+ */
+function refuseOptions(
+  world: World,
+  product: AdminProductDetailDto,
+  picks: readonly OptionPick[],
+  except: string | null,
+): FakeReply | null {
+  const problems: Problem[] = [];
+  const seen = new Set<string>();
+  const current = product.variants.find((variant) => variant.id === except);
+  for (let index = 0; index < picks.length; index += 1) {
+    const entry = picks[index];
+    if (!entry) continue;
+    const attribute = findById(world.attributes, entry.attributeId);
+    if (!attribute) {
+      problems.push(custom(['attributeValues', index, 'attributeId'], 'No such attribute'));
+      continue;
+    }
+    if (!attribute.isVariantDefining || !attribute.isActive) {
+      return refuse(
+        422,
+        'ATTRIBUTE_NOT_VARIANT_DEFINING',
+        `${attribute.name} does not define variants.`,
+        { attributeId: attribute.id },
+      );
+    }
+    if (seen.has(attribute.id)) {
+      problems.push(
+        custom(['attributeValues', index, 'attributeId'], `${attribute.name} is given twice`),
+      );
+    }
+    seen.add(attribute.id);
+    const value = attribute.values.find((row) => row.id === entry.attributeValueId);
+    const kept =
+      current?.attributeValues.some((held) => held.attributeValueId === entry.attributeValueId) ??
+      false;
+    if (!value) {
+      problems.push(
+        custom(['attributeValues', index, 'attributeValueId'], `Not a value of ${attribute.name}`),
+      );
+    } else if (!value.isActive && !kept) {
+      problems.push(
+        custom(['attributeValues', index, 'attributeValueId'], `${value.label} is switched off`),
+      );
+    }
+  }
+  if (problems.length > 0) return invalid(problems);
+  const others = product.variants.filter((variant) => variant.id !== except);
+  const first = others[0];
+  if (first) {
+    const expected = distinct(first.attributeValues.map((entry) => entry.attributeId)).sort();
+    if (expected.join() !== [...seen].sort().join()) {
+      const names = expected.map(
+        (attributeId) => findById(world.attributes, attributeId)?.name ?? attributeId,
+      );
+      return refuse(
+        422,
+        'VARIANT_OPTIONS_INCONSISTENT',
+        names.length > 0
+          ? `Every variant of ${product.name} is chosen by ${listOf(names)}.`
+          : `The variants of ${product.name} have no options.`,
+        { attributeIds: expected },
+      );
+    }
+  }
+  const key = optionKey(picks);
+  const twin = others.find((variant) => optionKey(variant.attributeValues) === key);
+  if (twin) {
+    return refuse(
+      409,
+      'VARIANT_COMBINATION_EXISTS',
+      `${twin.name ?? twin.sku} already has these options.`,
+      { variantId: twin.id },
+    );
+  }
+  return null;
+}
+
+/** The SKU a variant gets when none is typed: the product's, plus its option codes or a number. */
+function variantSkuFor(
+  world: World,
+  product: AdminProductDetailDto,
+  picks: readonly OptionPick[],
+): string {
+  const codes = picks.flatMap((entry) => {
+    const code = findById(world.attributes, entry.attributeId)?.values.find(
+      (row) => row.id === entry.attributeValueId,
+    )?.code;
+    return code ? [SKU_SUFFIX[code] ?? code.replace(/_/g, '').slice(0, 3)] : [];
+  });
+  const base =
+    codes.length > 0
+      ? `${product.sku}-${codes.join('-')}`
+      : product.variants.length === 0
+        ? product.sku
+        : `${product.sku}-${product.variants.length + 1}`;
+  const taken = (sku: string) => skuHolder(world, sku, { productId: product.id, variantId: '' });
+  let sku = base;
+  for (let n = 2; taken(sku); n += 1) sku = `${base}-${n}`;
+  return sku;
+}
+
+/**
+ * `POST …/variants` (Add variant): options checked as above, a typed SKU must be free (an empty
+ * one is made), and opening stock is written through the stock history. The first variant, or
+ * one sent as default, becomes the default.
+ */
+function createVariant(world: World, productId: string, body: unknown): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = variantCreateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const input = parsed.data;
+  const refused = refuseOptions(world, product, input.attributeValues, null);
+  if (refused) return refused;
+  if (input.sku) {
+    const holder = skuHolder(world, input.sku, { productId: product.id, variantId: '' });
+    if (holder) {
+      return refuse(409, 'CONFLICT', `SKU ${input.sku} is already used by ${holder}.`, {
+        field: 'sku',
+      });
+    }
+  }
+  const base = product.id.replace('prd_', 'var_');
+  let id = base;
+  for (let n = 2; variantOf(world, id); n += 1) id = `${base}_${n}`;
+  const stamp = justNow();
+  const stock = input.openingStock ?? 0;
+  const variant: AdminVariantDto = {
+    id,
+    productId: product.id,
+    sku: input.sku ?? variantSkuFor(world, product, input.attributeValues),
+    name: input.name ?? null,
+    pricePaise: input.pricePaise ?? null,
+    compareAtPricePaise: input.compareAtPricePaise ?? null,
+    costPricePaise: input.costPricePaise ?? null,
+    position: input.position,
+    isDefault: input.isDefault || !product.variants.some((row) => row.isDefault),
+    isActive: input.isActive,
+    stockQty: stock,
+    reservedQty: 0,
+    availableQty: stock,
+    stockStatus: 'IN_STOCK',
+    lowStockThreshold: input.lowStockThreshold,
+    allowBackorder: input.allowBackorder,
+    barcode: input.barcode ?? null,
+    weightGrams: input.weightGrams ?? null,
+    leadTimeDays: input.leadTimeDays ?? null,
+    lengthMm: input.lengthMm ?? null,
+    widthMm: input.widthMm ?? null,
+    heightMm: input.heightMm ?? null,
+    attributeValues: input.attributeValues.map((entry) => ({
+      attributeId: entry.attributeId,
+      attributeValueId: entry.attributeValueId,
+    })),
+    version: 1,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  if (variant.isDefault) for (const row of product.variants) row.isDefault = false;
+  product.variants.push(variant);
+  product.variants.sort((a, b) => a.position - b.position);
+  world.ledgers.set(
+    id,
+    stock > 0
+      ? [
+          {
+            id: `led_${id}_1`,
+            variantId: id,
+            delta: stock,
+            balanceAfter: stock,
+            reason: 'INITIAL_STOCK',
+            refType: null,
+            refId: null,
+            note: 'Opening stock',
+            actorType: 'ADMIN',
+            actorId: ACTOR,
+            createdAt: stamp,
+          },
+        ]
+      : [],
+  );
+  product.updatedAt = stamp;
+  settleProduct(world, product);
+  return { status: 201, data: variant };
+}
+
+/** `PATCH …/variants/{variantId}` (Edit variant): the fields sent, on the loaded version. */
+function updateVariant(
+  world: World,
+  productId: string,
+  variantId: string,
+  body: unknown,
+): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  const variant = product.variants.find((row) => row.id === variantId);
+  if (!variant) return notFound('Variant');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = variantUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const { version, attributeValues, sku, isDefault, ...changes } = parsed.data;
+  if (version !== variant.version) return stale('Variant', version, variant.version);
+  if (attributeValues !== undefined) {
+    const refused = refuseOptions(world, product, attributeValues, variant.id);
+    if (refused) return refused;
+  }
+  if (sku !== undefined && !sameSku(sku, variant.sku)) {
+    const holder = skuHolder(world, sku, { productId: product.id, variantId: variant.id });
+    if (holder) {
+      return refuse(409, 'CONFLICT', `SKU ${sku} is already used by ${holder}.`, {
+        field: 'sku',
+      });
+    }
+  }
+  assignDefined(variant, changes);
+  if (sku !== undefined) variant.sku = sku;
+  if (attributeValues !== undefined) {
+    variant.attributeValues = attributeValues.map((entry) => ({
+      attributeId: entry.attributeId,
+      attributeValueId: entry.attributeValueId,
+    }));
+  }
+  if (isDefault) for (const row of product.variants) row.isDefault = row.id === variant.id;
+  variant.version += 1;
+  variant.updatedAt = justNow();
+  product.variants.sort((a, b) => a.position - b.position);
+  product.updatedAt = variant.updatedAt;
+  settleProduct(world, product);
+  return { data: variant };
+}
+
+/* -------------------------------------------------------- the writes: media */
+
+/** A file the world holds: uploaded in this test, or in a product's gallery. */
+function assetById(world: World, id: string): MediaAssetDto | undefined {
+  const uploaded = world.uploads.get(id);
+  if (uploaded) return uploaded;
+  for (const gallery of world.galleries.values()) {
+    const found = gallery.find((item) => item.mediaId === id);
+    if (found) return found.media;
+  }
+  return undefined;
+}
+
+/**
+ * `POST /admin/media/upload` (multipart, one file per request): the fake cannot read the file, so
+ * each upload becomes a ready 2400 × 2400 photo named like a phone camera's, with artwork.
+ */
+function uploadMedia(world: World): FakeReply {
+  const n = world.next.upload++;
+  const id = `med_up_${n}`;
+  const file = `IMG_20261207_${1030 + n}${String((n * 17) % 60).padStart(2, '0')}.jpg`;
+  const shot: Shot = {
+    id,
+    seed: `upload-${n}`,
+    role: 'GALLERY',
+    file,
+    alt: null,
+    width: 2400,
+    height: 2400,
+    createdAt: justNow(),
+    folder: '',
+  };
+  const media: MediaAssetDto = {
+    ...assetOf(shot),
+    folderId: null,
+    folderPath: null,
+    path: `uploads/2026/12/${file}`,
+    usageCount: 0,
+  };
+  world.uploads.set(id, media);
+  const uploaded: MediaUploadResultDto[] = [{ media, deduplicated: false }];
+  return { status: 201, data: { uploaded } };
+}
+
+/**
+ * `POST /admin/products/{productId}/media`: files join the gallery, at the end unless a position
+ * is given. A file already in it is 409 (the Media tab reads it as "already in this gallery"); a
+ * new Primary demotes the old one to Gallery.
+ */
+function attachMedia(world: World, productId: string, body: unknown): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productMediaAttachSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const gallery = world.galleries.get(product.id) ?? [];
+  const items = parsed.data.items;
+  const assets: MediaAssetDto[] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (!item) continue;
+    const asset = assetById(world, item.mediaId);
+    if (!asset) return notFound('Media file');
+    if (asset.deletedAt) {
+      return refuse(
+        409,
+        'CONFLICT',
+        `${asset.originalName} is in the media library's trash. Restore it before adding it to a product.`,
+        { mediaId: asset.id },
+      );
+    }
+    if (gallery.some((entry) => entry.mediaId === asset.id) || assets.includes(asset)) {
+      return refuse(409, 'CONFLICT', `${asset.originalName} is already in this gallery.`, {
+        mediaId: asset.id,
+      });
+    }
+    if (
+      asset.kind === 'IMAGE' &&
+      asset.width !== null &&
+      asset.height !== null &&
+      Math.min(asset.width, asset.height) < MIN_PRODUCT_IMAGE
+    ) {
+      return refuse(
+        422,
+        'IMAGE_TOO_SMALL',
+        `${asset.width} × ${asset.height} px is too small for a product image: it needs at least ${MIN_PRODUCT_IMAGE} px on the shortest side.`,
+        { mediaId: asset.id },
+      );
+    }
+    if (item.variantId && !product.variants.some((variant) => variant.id === item.variantId)) {
+      return invalid([custom(['items', index, 'variantId'], 'Not a variant of this product')]);
+    }
+    assets.push(asset);
+  }
+  const created: ProductMediaItemDto[] = [];
+  items.forEach((item, index) => {
+    const media = assets[index];
+    if (!media) return;
+    if (item.role === 'PRIMARY') {
+      for (const entry of gallery) if (entry.role === 'PRIMARY') entry.role = 'GALLERY';
+    }
+    if (item.position !== undefined) {
+      for (const entry of gallery) if (entry.position >= item.position) entry.position += 1;
+    }
+    media.usageCount += 1;
+    const entry: ProductMediaItemDto = {
+      id: `pm_${product.id.slice(4)}_${world.next.item++}`,
+      mediaId: media.id,
+      role: item.role,
+      position: item.position ?? gallery.length,
+      altText: item.altText || null,
+      deviceTarget: item.deviceTarget,
+      attributeValueId: item.attributeValueId ?? null,
+      variantId: item.variantId ?? null,
+      media,
+    };
+    gallery.push(entry);
+    created.push(entry);
+  });
+  world.galleries.set(product.id, gallery);
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { status: 201, data: created };
+}
+
+/** `PATCH /admin/products/{productId}/media/{id}`: role, alt text, device, where it shows. */
+function updateMediaItem(
+  world: World,
+  productId: string,
+  itemId: string,
+  body: unknown,
+): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  const gallery = world.galleries.get(product.id) ?? [];
+  const item = gallery.find((entry) => entry.id === itemId);
+  if (!item) return notFound('Product image');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productMediaUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const change = parsed.data;
+  if (change.variantId && !product.variants.some((variant) => variant.id === change.variantId)) {
+    return invalid([custom(['variantId'], 'Not a variant of this product')]);
+  }
+  if (change.role === 'PRIMARY') {
+    for (const entry of gallery) if (entry.role === 'PRIMARY') entry.role = 'GALLERY';
+  }
+  if (change.role !== undefined) item.role = change.role;
+  if (change.altText !== undefined) item.altText = change.altText || null;
+  if (change.deviceTarget !== undefined) item.deviceTarget = change.deviceTarget;
+  if (change.variantId !== undefined) item.variantId = change.variantId ?? null;
+  if (change.attributeValueId !== undefined)
+    item.attributeValueId = change.attributeValueId ?? null;
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: item };
+}
+
+/** `PATCH /admin/products/{productId}/media/reorder`: new positions; the rest keep theirs. */
+function reorderMedia(world: World, productId: string, body: unknown): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  if (product.deletedAt) return inTrash(product.name);
+  const parsed = productMediaReorderSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const gallery = world.galleries.get(product.id) ?? [];
+  const problems = parsed.data.items.flatMap((entry, index) =>
+    gallery.some((item) => item.id === entry.id)
+      ? []
+      : [custom(['items', index, 'id'], 'Not in this gallery')],
+  );
+  if (problems.length > 0) return invalid(problems);
+  const moved = new Map(parsed.data.items.map((entry) => [entry.id, entry.position]));
+  const place = (item: ProductMediaItemDto) => moved.get(item.id) ?? item.position;
+  gallery.sort((a, b) => place(a) - place(b) || Number(moved.has(b.id)) - Number(moved.has(a.id)));
+  gallery.forEach((item, position) => {
+    item.position = position;
+  });
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: gallery };
+}
+
+/** `DELETE /admin/products/{productId}/media/{id}`: off this product; the file stays. */
+function detachMedia(world: World, productId: string, itemId: string): FakeReply {
+  const product = findById(world.products, productId);
+  if (!product) return notFound('Product');
+  const gallery = world.galleries.get(product.id) ?? [];
+  const item = gallery.find((entry) => entry.id === itemId);
+  if (!item) return notFound('Product image');
+  if (product.deletedAt) return inTrash(product.name);
+  world.galleries.set(
+    product.id,
+    gallery.filter((entry) => entry.id !== itemId),
+  );
+  item.media.usageCount = Math.max(0, item.media.usageCount - 1);
+  product.updatedAt = justNow();
+  settleProduct(world, product);
+  return { data: null };
+}
+
+/* -------------------------------------------------- the writes: collections */
+
+/** `POST /admin/catalog/collections`: manual ones start empty, automatic ones with their rules. */
+function createCollection(world: World, body: unknown): FakeReply {
+  const parsed = collectionCreateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const input = parsed.data;
+  if (input.slug && collectionSlugTaken(world, input.slug)) {
+    return refuse(
+      409,
+      'CONFLICT',
+      `The URL slug ${input.slug} is already used by another collection.`,
+      { field: 'slug' },
+    );
+  }
+  const stamp = justNow();
+  const automatic = input.type === 'AUTOMATIC';
+  const rules = automatic ? (input.rules ?? null) : null;
+  const collection: CollectionDetail = {
+    id: `col_${world.next.collection++}`,
+    slug: input.slug ?? freeSlug(slugify(input.name), (slug) => collectionSlugTaken(world, slug)),
+    name: input.name,
+    type: input.type,
+    description: input.description ?? null,
+    isActive: input.isActive,
+    position: input.position,
+    startsAt: isoOf(input.startsAt),
+    endsAt: isoOf(input.endsAt),
+    lastEvaluatedAt: rules ? stamp : null,
+    evaluatedCount: null,
+    updatedAt: stamp,
+    rulesJson: rules ? JSON.stringify(rules) : null,
+    imageMediaId: input.imageMediaId ?? null,
+    bannerMediaId: input.bannerMediaId ?? null,
+    mobileBannerMediaId: input.mobileBannerMediaId ?? null,
+    seoTitle: input.seoTitle ?? null,
+    seoDescription: input.seoDescription ?? null,
+    version: 1,
+    deletedAt: null,
+  };
+  world.collections.push(collection);
+  if (automatic) world.rules.set(collection.id, rules);
+  else world.members.set(collection.id, []);
+  return { status: 201, data: collectionView(world, collection) };
+}
+
+/** `PATCH /admin/catalog/collections/{id}` (Details, Rules): the fields sent, on the loaded version. */
+function updateCollection(world: World, id: string, body: unknown): FakeReply {
+  const collection = findById(world.collections, id);
+  if (!collection) return notFound('Collection');
+  if (collection.deletedAt) return inTrash(collection.name);
+  const parsed = collectionUpdateSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const { version, rules, startsAt, endsAt, type, ...changes } = parsed.data;
+  if (version !== collection.version) return stale('Collection', version, collection.version);
+  if (
+    changes.slug !== undefined &&
+    changes.slug !== collection.slug &&
+    collectionSlugTaken(world, changes.slug, collection.id)
+  ) {
+    return refuse(
+      409,
+      'CONFLICT',
+      `The URL slug ${changes.slug} is already used by another collection.`,
+      { field: 'slug' },
+    );
+  }
+  const starts = startsAt === undefined ? collection.startsAt : isoOf(startsAt);
+  const ends = endsAt === undefined ? collection.endsAt : isoOf(endsAt);
+  if (starts && ends && ends <= starts) {
+    return invalid([custom(['endsAt'], 'endsAt must be after startsAt')]);
+  }
+  const stamp = justNow();
+  assignDefined(collection, changes);
+  collection.startsAt = starts;
+  collection.endsAt = ends;
+  if (type !== undefined && type !== collection.type) {
+    collection.type = type;
+    collection.rulesJson = null;
+    collection.lastEvaluatedAt = null;
+    if (type === 'AUTOMATIC') {
+      world.members.delete(collection.id);
+      world.rules.set(collection.id, null);
+    } else {
+      world.rules.delete(collection.id);
+      world.members.set(collection.id, []);
+    }
+  }
+  if (rules !== undefined && collection.type === 'AUTOMATIC') {
+    world.rules.set(collection.id, rules ?? null);
+    collection.rulesJson = rules ? JSON.stringify(rules) : null;
+    collection.lastEvaluatedAt = stamp;
+  }
+  collection.version += 1;
+  collection.updatedAt = stamp;
+  return { data: collectionView(world, collection) };
+}
+
+/** Membership is chosen by hand only in a manual collection that is not in the trash. */
+function refuseMembership(collection: CollectionDetail): FakeReply | null {
+  if (collection.deletedAt) return inTrash(collection.name);
+  if (collection.type === 'MANUAL') return null;
+  return refuse(
+    409,
+    'COLLECTION_NOT_MANUAL',
+    `${collection.name} chooses its products by rules: change the rules instead.`,
+  );
+}
+
+/**
+ * `PUT …/collections/{id}/products`: the whole membership. Products already in keep their place,
+ * new ones join at the end in the order sent, and those left out leave.
+ */
+function setCollectionProducts(world: World, id: string, body: unknown): FakeReply {
+  const collection = findById(world.collections, id);
+  if (!collection) return notFound('Collection');
+  const refused = refuseMembership(collection);
+  if (refused) return refused;
+  const parsed = collectionProductsSchema.safeParse(body ?? {});
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const wanted = parsed.data.productIds;
+  const problems = wanted.flatMap((productId, index) => {
+    const product = findById(world.products, productId);
+    return product && !product.deletedAt ? [] : [custom(['productIds', index], 'No such product')];
+  });
+  if (problems.length > 0) return invalid(problems);
+  const keep = new Set(wanted);
+  const current = world.members.get(collection.id) ?? [];
+  world.members.set(
+    collection.id,
+    distinct([...current.filter((productId) => keep.has(productId)), ...wanted]),
+  );
+  collection.updatedAt = justNow();
+  return { data: collectionView(world, collection) };
+}
+
+/** `POST …/collections/{id}/products/reorder`: new positions; the products not sent keep theirs. */
+function reorderCollectionProducts(world: World, id: string, body: unknown): FakeReply {
+  const collection = findById(world.collections, id);
+  if (!collection) return notFound('Collection');
+  const refused = refuseMembership(collection);
+  if (refused) return refused;
+  const parsed = reorderSchema.safeParse(body);
+  if (!parsed.success) return invalid(parsed.error.issues);
+  const current = world.members.get(collection.id) ?? [];
+  const problems = parsed.data.items.flatMap((item, index) =>
+    current.includes(item.id) ? [] : [custom(['items', index, 'id'], 'Not in this collection')],
+  );
+  if (problems.length > 0) return invalid(problems);
+  const moved = new Map(parsed.data.items.map((item) => [item.id, item.position]));
+  const next = current
+    .map((productId, index) => ({ productId, index, place: moved.get(productId) ?? index }))
+    .sort(
+      (a, b) =>
+        a.place - b.place ||
+        Number(moved.has(b.productId)) - Number(moved.has(a.productId)) ||
+        a.index - b.index,
+    )
+    .map((entry) => entry.productId);
+  world.members.set(collection.id, next);
+  collection.updatedAt = justNow();
+  return { data: collectionView(world, collection) };
+}
+
 /* ------------------------------------------------------------------ the API */
 
 export function registerCatalog(api: FakeApi): void {
@@ -4355,14 +5582,9 @@ export function registerCatalog(api: FakeApi): void {
     const input = typeof body === 'object' && body !== null ? body : {};
     const parsed = collectionRulesSchema.safeParse('rules' in input ? input.rules : undefined);
     if (!parsed.success) {
-      return {
-        status: 422,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Request validation failed',
-          details: parsed.error.issues,
-        },
-      };
+      return invalid(
+        parsed.error.issues.map((issue) => ({ ...issue, path: ['rules', ...issue.path] })),
+      );
     }
     const size =
       'sampleSize' in input && typeof input.sampleSize === 'number' ? input.sampleSize : 10;
@@ -4409,5 +5631,48 @@ export function registerCatalog(api: FakeApi): void {
   );
   api.serve(endpoints.media.publicGallery, ({ params, url }) =>
     publicGallery(world, params.slug, url),
+  );
+
+  /* writes: a product from "New product" to published */
+  api.serve(endpoints.products.create, ({ body }) => createProduct(world, body));
+  api.serve(endpoints.products.update, ({ params, body }) => updateProduct(world, params.id, body));
+  api.serve(endpoints.products.setCategories, ({ params, body }) =>
+    setProductCategories(world, params.id, body),
+  );
+  api.serve(endpoints.products.setAttributeValues, ({ params, body }) =>
+    setSpecifications(world, params.id, body),
+  );
+  api.serve(endpoints.products.publish, ({ params, body }) =>
+    publishProduct(world, params.id, body),
+  );
+  api.serve(endpoints.products.unpublish, ({ params }) => unpublishProduct(world, params.id));
+  api.serve(endpoints.variants.create, ({ params, body }) => createVariant(world, params.id, body));
+  api.serve(endpoints.variants.update, ({ params, body }) =>
+    updateVariant(world, params.id, params.variantId, body),
+  );
+  api.serve(endpoints.media.upload, () => uploadMedia(world));
+  api.serve(endpoints.media.attachProductMedia, ({ params, body }) =>
+    attachMedia(world, params.productId, body),
+  );
+  api.serve(endpoints.media.reorderProductMedia, ({ params, body }) =>
+    reorderMedia(world, params.productId, body),
+  );
+  api.serve(endpoints.media.updateProductMedia, ({ params, body }) =>
+    updateMediaItem(world, params.productId, params.id, body),
+  );
+  api.serve(endpoints.media.removeProductMedia, ({ params }) =>
+    detachMedia(world, params.productId, params.id),
+  );
+
+  /* writes: a collection curated by hand */
+  api.serve(endpoints.collections.create, ({ body }) => createCollection(world, body));
+  api.serve(endpoints.collections.update, ({ params, body }) =>
+    updateCollection(world, params.id, body),
+  );
+  api.serve(endpoints.collections.setProducts, ({ params, body }) =>
+    setCollectionProducts(world, params.id, body),
+  );
+  api.serve(endpoints.collections.reorderProducts, ({ params, body }) =>
+    reorderCollectionProducts(world, params.id, body),
   );
 }
