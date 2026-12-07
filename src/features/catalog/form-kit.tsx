@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useState, type ReactNode } from 'react';
 import {
@@ -315,6 +316,10 @@ export class FormProblem extends Error {
   }
 }
 
+/** What to do after a stale save in a form that cannot load the other person's version. */
+export const STALE_NEXT_STEP =
+  'Nothing was saved. Close this and open it again to start from their version.';
+
 interface EditorFormProps<Values extends FieldValues, Output, Record> {
   schema: z.ZodType<Output, z.ZodTypeDef, Values>;
   defaultValues: DefaultValues<Values>;
@@ -360,9 +365,11 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
     defaultValues,
     disabled: Boolean(readOnly),
   });
+  const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [formMessages, setFormMessages] = useState<string[]>([]);
   const [conflicted, setConflicted] = useState<Output | null>(null);
+  const [stale, setStale] = useState(false);
   const { isDirty, isSubmitting } = form.formState;
   useUnsavedChangesGuard(isDirty && !isSubmitting);
 
@@ -377,8 +384,18 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
         setFormMessages(error.messages);
         return;
       }
-      if (conflict && hasCode(error, 'STALE_RESOURCE')) {
-        setConflicted(values);
+      if (hasCode(error, 'STALE_RESOURCE')) {
+        if (conflict) {
+          setConflicted(values);
+          return;
+        }
+        // Without `conflict` there is no read of "theirs" to compare (most record dialogs have no
+        // read-by-id route). Re-read what the screen shows, so opening the record again starts from
+        // their version, and stop offering a save the server can only refuse again.
+        void queryClient.invalidateQueries();
+        setStale(true);
+        setSubmitError(error);
+        setFormMessages([STALE_NEXT_STEP]);
         return;
       }
       const mapped = applyServerErrors(error, form.setError, { aliases });
@@ -406,7 +423,7 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
             >
               Discard
             </Button>
-            <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
+            <Button type="submit" loading={isSubmitting} disabled={!isDirty || stale}>
               {submitLabel}
             </Button>
           </div>

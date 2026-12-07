@@ -7,7 +7,14 @@ import { z } from 'zod';
 import { ApiError } from '@/lib/api/errors';
 import { renderWithProviders } from '@/tests/render';
 
-import { EditorForm, MoneyField, SelectField, paiseInput, rupees } from './form-kit';
+import {
+  EditorForm,
+  MoneyField,
+  STALE_NEXT_STEP,
+  SelectField,
+  paiseInput,
+  rupees,
+} from './form-kit';
 
 const schema = z.object({
   brandId: z.string().transform((value) => value || null),
@@ -95,6 +102,41 @@ describe('form kit', () => {
       await screen.findByRole('dialog', { name: 'Someone else changed this record' }),
     ).toBeInTheDocument();
     expect(yours).toHaveBeenCalledWith({ brandId: null, price: 1_349_900 });
+  });
+
+  it('without a compare, a stale save re-reads the screen, says what to do and stops offering save', async () => {
+    const { queryClient } = renderWithProviders(
+      <EditorForm
+        schema={schema}
+        defaultValues={{ brandId: '', price: paiseInput(1_299_950) }}
+        successMessage="Saved"
+        onSubmit={() =>
+          Promise.reject(
+            new ApiError({
+              status: 409,
+              code: 'STALE_RESOURCE',
+              message: 'Price adjustment was modified by someone else',
+              requestId: 'req-1',
+              method: 'PATCH',
+              path: '/admin/catalog/price-adjustments/{id}',
+            }),
+          )
+        }
+      >
+        <MoneyField<Values> name="price" label="Price" />
+      </EditorForm>,
+    );
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText('Price'));
+    await user.type(screen.getByLabelText('Price'), '13499');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Someone else changed this record');
+    expect(alert).toHaveTextContent(STALE_NEXT_STEP);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
   it('turns typed rupees into paise and explains a malformed amount', async () => {
