@@ -40,3 +40,18 @@ export function pageOnStorefront(
   if (from && Date.parse(from) > now) return `From ${format.dateTime(from)}`;
   return row.expiresAt ? `Live until ${format.date(row.expiresAt)}` : 'Live';
 }
+
+/**
+ * What "Publish" leads to. The backend's publish (page.service `publish`) keeps a stored
+ * `publishedAt` and `expiresAt`, so a page scheduled for later still waits for its time, and a
+ * page whose end date has passed stays off the storefront; anything else goes live now.
+ */
+export function publishOutcome(
+  row: Pick<CmsPageRow, 'publishedAt' | 'expiresAt'>,
+  now = Date.now(),
+): { kind: 'live' } | { kind: 'later'; from: string } | { kind: 'ended'; at: string } {
+  if (row.expiresAt && Date.parse(row.expiresAt) <= now) return { kind: 'ended', at: row.expiresAt };
+  if (row.publishedAt && Date.parse(row.publishedAt) > now)
+    return { kind: 'later', from: row.publishedAt };
+  return { kind: 'live' };
+}

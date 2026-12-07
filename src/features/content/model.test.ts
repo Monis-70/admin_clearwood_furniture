@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { windowState } from './model';
-import { pageOnStorefront } from './page-labels';
+import { pageOnStorefront, publishOutcome } from './page-labels';
 
 const now = Date.parse('2026-12-07T05:00:00.000Z');
 const format = { date: (iso: string) => iso.slice(0, 10), dateTime: (iso: string) => iso };
@@ -51,5 +51,18 @@ describe('what customers see now', () => {
     expect(pageOnStorefront({ ...page, status: 'DRAFT' }, format, now)).toBe(
       'Not on the storefront',
     );
+  });
+
+  it('knows what Publish leads to: publishing keeps the stored start and end (page.service publish)', () => {
+    expect(publishOutcome({ publishedAt: null, expiresAt: null }, now)).toEqual({ kind: 'live' });
+    expect(
+      publishOutcome({ publishedAt: '2026-12-20T03:30:00.000Z', expiresAt: null }, now),
+    ).toEqual({ kind: 'later', from: '2026-12-20T03:30:00.000Z' });
+    expect(
+      publishOutcome(
+        { publishedAt: '2026-11-01T00:00:00.000Z', expiresAt: '2026-11-30T18:29:59.000Z' },
+        now,
+      ),
+    ).toEqual({ kind: 'ended', at: '2026-11-30T18:29:59.000Z' });
   });
 });

@@ -180,6 +180,36 @@ describe('PageEditorScreen', () => {
     expect(screen.getByText('3 questions')).toBeInTheDocument();
   });
 
+  it('says when a page shows on the storefront, and what Publish will really do', async () => {
+    const ended = page({
+      status: 'SCHEDULED',
+      scheduledAt: '2020-11-01T04:30:00.000Z',
+      publishedAt: '2020-11-01T04:30:00.000Z',
+      expiresAt: '2020-11-05T18:29:59.000Z',
+    });
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(() => ok(ended)),
+      ),
+      http.get(
+        `${API}/admin/cms/block-types`,
+        guarded(() => ok(blockTypes)),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<PageEditorScreen />, 'CONTENT_MANAGER', '/content/pages/edit', 'id=pg_1');
+
+    expect(await screen.findByText('Ended 05 Nov 2020')).toBeInTheDocument();
+    expect(screen.queryByText(/^Publishes/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    const confirm = await screen.findByRole('alertdialog');
+    expect(confirm).toHaveTextContent(
+      '/summer-sale stays off the storefront: its end date, 05 Nov 2020, has passed and publishing keeps it. To show it again, use Schedule with a new end date.',
+    );
+    expect(confirm).not.toHaveTextContent('goes live');
+  });
+
   it('lists the server blockers when publishing is refused', async () => {
     server.use(
       http.get(

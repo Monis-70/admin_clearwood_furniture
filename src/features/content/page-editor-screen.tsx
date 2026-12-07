@@ -34,7 +34,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { contentRoutes } from '@/lib/api/routes/content';
-import { formatCount, formatDateTime } from '@/lib/format/datetime';
+import { formatCount, formatDate, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -50,6 +50,7 @@ import {
 } from './api';
 import { dateTimeLocal, fromDateTimeLocal } from './dialogs/datetime';
 import { ReorderList } from './kit';
+import { pageOnStorefront, publishOutcome } from './page-labels';
 import { RowActions } from './row-actions';
 import {
   DEVICE_LABELS,
@@ -77,6 +78,16 @@ const PagePreview = dynamic(() => import('./page-extra-tabs').then((m) => m.Page
 const PageSeo = dynamic(() => import('./page-extra-tabs').then((m) => m.PageSeo), { ssr: false });
 
 const e = contentRoutes;
+
+/** The Publish confirmation says what publishing will really do (see `publishOutcome`). */
+function publishDescription(p: Pick<CmsPage, 'slug' | 'publishedAt' | 'expiresAt'>): string {
+  const outcome = publishOutcome(p);
+  if (outcome.kind === 'ended')
+    return `/${p.slug} stays off the storefront: its end date, ${formatDate(outcome.at)}, has passed and publishing keeps it. To show it again, use Schedule with a new end date.`;
+  if (outcome.kind === 'later')
+    return `/${p.slug} stays off the storefront until ${formatDateTime(outcome.from)}, the time it was scheduled for: publishing keeps that time. To show it now, use Schedule and start it now.`;
+  return `/${p.slug} goes live on the storefront within seconds (at most a few minutes). The server checks every block first.`;
+}
 const TABS = [
   { id: 'blocks', label: 'Blocks' },
   { id: 'settings', label: 'Settings & SEO' },
@@ -161,11 +172,8 @@ function PageEditor({ id }: { id: string }) {
             <StatusBadge status={p.status} registry={PAGE_STATUS} />
             <span>{PAGE_TYPE_LABELS[p.type] ?? p.type}</span>
             {p.isSystem ? <Badge tone="neutral">System</Badge> : null}
-            {p.status === 'SCHEDULED' && p.scheduledAt ? (
-              <span>
-                Publishes {formatDateTime(p.scheduledAt)}
-                {p.expiresAt ? `, until ${formatDateTime(p.expiresAt)}` : ''}
-              </span>
+            {live ? (
+              <span>{pageOnStorefront(p, { date: formatDate, dateTime: formatDateTime })}</span>
             ) : null}
           </span>
         }
@@ -255,7 +263,7 @@ function PageEditor({ id }: { id: string }) {
           open
           onOpenChange={(o) => (o ? undefined : setConfirming(null))}
           title={`Publish "${p.title}"?`}
-          description={`/${p.slug} goes live on the storefront within seconds (at most a few minutes). The server checks every block first.`}
+          description={publishDescription(p)}
           confirmLabel="Publish now"
           onConfirm={async () => {
             setBlockers(null);
