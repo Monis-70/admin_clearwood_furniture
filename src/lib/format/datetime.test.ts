@@ -8,6 +8,9 @@ import {
   formatNumber,
   formatRelative,
   greetingFor,
+  istDate,
+  istDayEnd,
+  istDayStart,
 } from './datetime';
 
 describe('date formatting (IST)', () => {
@@ -47,5 +50,12 @@ describe('date formatting (IST)', () => {
     expect(greetingFor(new Date('2026-09-25T03:00:00.000Z'))).toBe('Good morning');
     expect(greetingFor(new Date('2026-09-25T09:00:00.000Z'))).toBe('Good afternoon');
     expect(greetingFor(new Date('2026-09-25T13:00:00.000Z'))).toBe('Good evening');
+  });
+
+  it('works in IST calendar days: 01:30 IST is already the next day, which starts at 18:30 UTC', () => {
+    expect(istDate(Date.parse('2026-12-06T20:00:00.000Z'))).toBe('2026-12-07');
+    expect(istDate(Date.parse('2026-12-07T18:29:59.999Z'))).toBe('2026-12-07');
+    expect(istDayStart('2026-12-07')).toBe('2026-12-06T18:30:00.000Z');
+    expect(istDayEnd('2026-12-07')).toBe('2026-12-07T18:29:59.999Z');
   });
 });

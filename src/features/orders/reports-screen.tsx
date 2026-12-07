@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
 import { ordersRoutes } from '@/lib/api/routes/orders';
-import { formatNumber } from '@/lib/format/datetime';
+import { formatNumber, istDate, istDayEnd, istDayStart } from '@/lib/format/datetime';
 import { useSession } from '@/lib/auth/session';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -63,8 +63,9 @@ const REPORTS: { kind: string; label: string; description: string; permission: P
   },
 ];
 
-const today = () => new Date().toISOString().slice(0, 10);
-const monthAgo = () => new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+const today = () => istDate();
+const monthAgo = () => istDate(Date.now() - 30 * 86_400_000);
+const DAY = 86_400_000;
 
 export function ReportsScreen() {
   const { canCall } = usePermissions();
@@ -78,13 +79,10 @@ export function ReportsScreen() {
     setProblem(null);
     if (!from || !to) return (setProblem('Choose both dates.'), null);
     if (from > to) return (setProblem('"From" must not be after "To".'), null);
-    if (Date.parse(to) - Date.parse(from) > 366 * 86_400_000)
+    // 366 calendar days at most: the API refuses a span (first instant to last) over 366 × 24 h.
+    if (Date.parse(to) - Date.parse(from) > 365 * DAY)
       return (setProblem('A report can cover at most 366 days.'), null);
-    return {
-      kind,
-      from: new Date(`${from}T00:00:00`).toISOString(),
-      to: new Date(`${to}T23:59:59`).toISOString(),
-    };
+    return { kind, from: istDayStart(from), to: istDayEnd(to) };
   };
   const csv = useMutation({
     mutationFn: async (query: { kind: string; from: string; to: string }) =>

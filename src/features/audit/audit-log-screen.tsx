@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { auditRoutes } from '@/lib/api/routes/audit';
-import { formatDateTime, formatRelative } from '@/lib/format/datetime';
+import { formatDateTime, formatRelative, istDayEnd, istDayStart } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -51,12 +51,12 @@ const ENTITY_OPTIONS = Object.entries(AUDIT_ENTITY_LABELS).map(([value, label]) 
   label,
 }));
 
-/** Day boundaries in the admin's own time zone, sent as instants. */
+/** Day boundaries in IST (the dates the list shows), sent as instants. */
 function dayStart(value: string | undefined): string | undefined {
-  return value ? new Date(`${value}T00:00:00`).toISOString() : undefined;
+  return value ? istDayStart(value) : undefined;
 }
 function dayEnd(value: string | undefined): string | undefined {
-  return value ? new Date(`${value}T23:59:59.999`).toISOString() : undefined;
+  return value ? istDayEnd(value) : undefined;
 }
 
 const AuditEntrySheet = dynamic(

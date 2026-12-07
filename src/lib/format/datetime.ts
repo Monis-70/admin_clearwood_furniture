@@ -1,4 +1,21 @@
 const IST = 'Asia/Kolkata';
+/** IST is UTC+05:30 all year (India has no daylight saving). */
+const IST_OFFSET_MS = 330 * 60_000;
+
+/** The IST calendar date ("2026-12-07") of an instant: the day an operator in India means. */
+export function istDate(at: Date | number = Date.now()): string {
+  return new Date(Number(at) + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** The instant an IST calendar date ("2026-12-07") starts, for `from` filters read as instants. */
+export function istDayStart(date: string): string {
+  return new Date(`${date}T00:00:00.000+05:30`).toISOString();
+}
+
+/** The last instant of an IST calendar date, for `to` filters read as instants. */
+export function istDayEnd(date: string): string {
+  return new Date(`${date}T23:59:59.999+05:30`).toISOString();
+}
 
 const dateTime = new Intl.DateTimeFormat('en-IN', {
   day: '2-digit',

@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -954,5 +954,38 @@ describe('Reports', () => {
     expect(within(totals).getByText(/₹\s?75,000/)).toBeInTheDocument();
     expect(asked!.get('kind')).toBe('SALES_SUMMARY');
     expect(asked!.get('format')).toBe('json');
+  });
+
+  it('defaults to the last 30 IST days and sends IST day boundaries', async () => {
+    // 01:30 IST on 7 December is still 6 December in UTC.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T20:00:00.000Z'));
+    onTestFinished(() => void vi.useRealTimers());
+    let asked: URLSearchParams | null = null;
+    server.use(
+      http.get(
+        `${API}/admin/reports`,
+        guarded((_a, request) => {
+          asked = new URL(request.url).searchParams;
+          return ok({ kind: 'SALES_SUMMARY', rowCount: 0, totals: {} });
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ReportsScreen />, 'ORDER_MANAGER', '/orders/reports');
+
+    expect(await screen.findByLabelText('To')).toHaveValue('2026-12-07');
+    expect(screen.getByLabelText('From')).toHaveValue('2026-11-07');
+    await user.click(screen.getByRole('button', { name: 'Show totals' }));
+    await waitFor(() => expect(asked).not.toBeNull());
+    expect(asked!.get('from')).toBe('2026-11-06T18:30:00.000Z');
+    expect(asked!.get('to')).toBe('2026-12-07T18:29:59.999Z');
+
+    // 366 calendar days is the most the API accepts (its span limit is 366 × 24 h).
+    asked = null;
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-12-06' } });
+    await user.click(screen.getByRole('button', { name: 'Show totals' }));
+    expect(await screen.findByText('A report can cover at most 366 days.')).toBeInTheDocument();
+    expect(asked).toBeNull();
   });
 });
