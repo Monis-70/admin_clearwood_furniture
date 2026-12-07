@@ -18,7 +18,7 @@ import {
 import { formatDateTime } from '@/lib/format/datetime';
 
 import { renditionUrl } from '@/features/media/api';
-import { formatBytes } from '@/features/media/model';
+import { MEDIA_STATUS, fileTypeLabel, formatBytes } from '@/features/media/model';
 
 import { DEVICE_LABELS, ROLE_LABELS, type DraftItem, type ScopeOption } from './gallery-model';
 
@@ -247,14 +247,16 @@ export function ImageDetailsSheet({
             <dt className="text-muted-foreground">File</dt>
             <dd className="min-w-0 break-words">{media.originalName}</dd>
             <dt className="text-muted-foreground">Type</dt>
-            <dd>{media.mimeType}</dd>
+            <dd>{fileTypeLabel(media)}</dd>
             <dt className="text-muted-foreground">Size</dt>
             <dd>
               {media.width && media.height ? `${media.width} × ${media.height} px · ` : ''}
               {formatBytes(media.sizeBytes)}
             </dd>
             <dt className="text-muted-foreground">Status</dt>
-            <dd>{media.deletedAt ? 'In trash' : media.status}</dd>
+            <dd>
+              {media.deletedAt ? 'In trash' : (MEDIA_STATUS[media.status]?.label ?? media.status)}
+            </dd>
             <dt className="text-muted-foreground">Used in</dt>
             <dd>
               {media.usageCount} place{media.usageCount === 1 ? '' : 's'}

@@ -29,7 +29,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { EditorForm, SelectField, TextField, optionalText, textInput } from '../catalog/form-kit';
 
 import { mediaApi, mediaKeys, renditionUrl } from './api';
-import { USAGE_LABELS, formatBytes, type FlatFolder } from './model';
+import { MEDIA_STATUS, USAGE_LABELS, fileTypeLabel, formatBytes, type FlatFolder } from './model';
 
 const TAG = /^[\w][\w .-]*$/;
 const schema = z.object({
@@ -126,7 +126,7 @@ function Detail({
       <SheetHeader className="p-0">
         <SheetTitle className="break-all">{asset.title ?? asset.originalName}</SheetTitle>
         <SheetDescription>
-          {asset.mimeType} · {formatBytes(asset.sizeBytes)}
+          {fileTypeLabel(asset)} · {formatBytes(asset.sizeBytes)}
           {asset.width ? ` · ${asset.width}×${asset.height}px` : ''}
         </SheetDescription>
       </SheetHeader>
@@ -137,10 +137,12 @@ function Detail({
       ) : null}
       {asset.status !== 'READY' ? (
         <Alert
-          tone={asset.status === 'FAILED' ? 'danger' : 'info'}
-          title={`Status: ${asset.status.toLowerCase()}`}
+          tone={MEDIA_STATUS[asset.status]?.tone === 'danger' ? 'danger' : 'info'}
+          title={MEDIA_STATUS[asset.status]?.label ?? asset.status}
         >
-          {asset.processingError ?? 'The server is still preparing this file.'}
+          {asset.processingError ??
+            MEDIA_STATUS[asset.status]?.description ??
+            'The server is still preparing this file.'}
         </Alert>
       ) : null}
       {image && asset.status === 'READY' ? (

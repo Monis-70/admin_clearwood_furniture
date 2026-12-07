@@ -25,7 +25,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { mediaApi, mediaKeys, renditionUrl, type MediaListQuery } from './api';
-import { flattenFolders, formatBytes } from './model';
+import { MEDIA_STATUS, fileTypeLabel, flattenFolders, formatBytes } from './model';
 import { UploadDropzone, UploadPanel } from './upload-panel';
 import { fileProblem, summarize } from './upload-queue';
 import { useUploadQueue } from './use-upload-queue';
@@ -395,7 +395,9 @@ function MediaTile({
             />
           ) : (
             <span className="p-2 text-center text-xs text-muted-foreground">
-              {asset.kind === 'IMAGE' ? asset.status : asset.mimeType}
+              {asset.kind === 'IMAGE'
+                ? (MEDIA_STATUS[asset.status]?.label ?? asset.status)
+                : fileTypeLabel(asset)}
             </span>
           )}
         </span>
@@ -405,9 +407,10 @@ function MediaTile({
             {formatBytes(asset.sizeBytes)} ·{' '}
             {asset.usageCount ? `used ${asset.usageCount}×` : 'unused'}
             {asset.deletedAt ? <Badge tone="danger">In trash</Badge> : null}
-            {!asset.altText && asset.kind === 'IMAGE' ? (
-              <Badge tone="warning">No alt text</Badge>
+            {asset.status === 'FAILED' || asset.status === 'QUARANTINED' ? (
+              <Badge tone="danger">{MEDIA_STATUS[asset.status].label}</Badge>
             ) : null}
+            {image && !asset.altText ? <Badge tone="warning">No alt text</Badge> : null}
           </span>
         </span>
       </button>

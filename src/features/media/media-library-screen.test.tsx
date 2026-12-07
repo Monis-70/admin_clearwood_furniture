@@ -3,6 +3,8 @@ import { http } from 'msw';
 import { File as NodeFile } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MediaAssetDto } from '@shared/types/media';
+
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
@@ -108,5 +110,67 @@ describe('Media library uploads', () => {
     expect(screen.queryByText(/Drag files here/)).toBeNull();
     expect(callsTo('/api/v1/admin/media', 'GET')).toHaveLength(0);
     expect(callsTo('/api/v1/admin/media/config', 'GET')).toHaveLength(0);
+  });
+});
+
+describe('Media library tiles', () => {
+  const tile = (over: Partial<MediaAssetDto>): MediaAssetDto =>
+    ({
+      id: 'med_1',
+      kind: 'IMAGE',
+      status: 'READY',
+      url: 'http://localhost/media/a.jpg',
+      mimeType: 'image/jpeg',
+      originalName: 'a.jpg',
+      title: null,
+      altText: null,
+      sizeBytes: 204_800,
+      width: 1600,
+      height: 1600,
+      usageCount: 0,
+      deletedAt: null,
+      variants: [],
+      ...over,
+    }) as MediaAssetDto;
+
+  it('names statuses and file types in words, and asks for alt text only on a ready image', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/media`,
+        guarded(() =>
+          ok(
+            [
+              tile({ id: 'med_up', originalName: 'sofa-front.jpg', status: 'UPLOADING' }),
+              tile({ id: 'med_q', originalName: 'scan.png', status: 'QUARANTINED' }),
+              tile({
+                id: 'med_pdf',
+                kind: 'DOCUMENT',
+                originalName: 'care-guide.pdf',
+                mimeType: 'application/pdf',
+              }),
+            ],
+            200,
+            { page: 1, limit: 48, total: 3, totalPages: 1, hasNext: false },
+          ),
+        ),
+      ),
+    );
+    signInAs(account({ role: 'CATALOG_MANAGER' }));
+    renderWithProviders(
+      <AuthGate>
+        <MediaLibraryScreen />
+      </AuthGate>,
+    );
+
+    const uploading = (await screen.findByText('sofa-front.jpg')).closest('li')!;
+    expect(within(uploading).getByText('Uploading')).toBeInTheDocument();
+    expect(within(uploading).queryByText('No alt text')).not.toBeInTheDocument();
+    const quarantined = screen.getByText('scan.png').closest('li')!;
+    expect(within(quarantined).getAllByText('Quarantined').length).toBeGreaterThan(0);
+    const pdf = screen.getByText('care-guide.pdf').closest('li')!;
+    expect(within(pdf).getByText('PDF document')).toBeInTheDocument();
+    for (const code of ['UPLOADING', 'QUARANTINED', 'application/pdf']) {
+      expect(screen.queryByText(code)).not.toBeInTheDocument();
+    }
   });
 });
