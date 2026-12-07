@@ -304,14 +304,17 @@ export function ProductWorkbench({
   const { canCall } = usePermissions();
   const actions = useProductActions(product);
   const gate = usePublishBlockers(product);
-  const issues: WorkbenchIssue[] = (gate.data ?? product.publishBlockers).map((blocker) => {
-    const target = blockerTab(blocker);
-    return {
-      key: `${blocker.code}:${blocker.field ?? ''}`,
-      label: blocker.message,
-      href: target ? productHref(product.id, target) : undefined,
-    };
-  });
+  // The publish gate is not read for a trashed product: the trash itself is what blocks it.
+  const issues: WorkbenchIssue[] = product.deletedAt
+    ? [{ key: 'trash', label: 'In the trash: restore it before it can be edited or published.' }]
+    : (gate.data ?? product.publishBlockers).map((blocker) => {
+        const target = blockerTab(blocker);
+        return {
+          key: `${blocker.code}:${blocker.field ?? ''}`,
+          label: blocker.message,
+          href: target ? productHref(product.id, target) : undefined,
+        };
+      });
   const live = isLive(product);
   const canPublish = canCall(productsRoutes.publish) && !product.deletedAt;
   const blockerCodes = new Set((gate.data ?? product.publishBlockers).map((b) => b.code));

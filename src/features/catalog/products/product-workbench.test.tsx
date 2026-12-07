@@ -127,6 +127,22 @@ describe('ProductWorkbench', () => {
     expect(within(media).queryByRole('link')).toBeNull();
   });
 
+  it('never calls a trashed product ready: the trash is what blocks it', async () => {
+    signInAs(account({ role: 'CATALOG_MANAGER' }));
+    serveGate([]);
+    renderWorkbench(
+      productDetail({ deletedAt: '2026-12-01T04:30:00.000Z', publishBlockers: [] }),
+    );
+
+    const panel = await screen.findByRole('complementary', { name: 'Product workbench' });
+    expect(within(panel).getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+    expect(within(panel).queryByRole('heading', { name: 'Ready' })).not.toBeInTheDocument();
+    expect(
+      within(panel).getByText('In the trash: restore it before it can be edited or published.'),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Publish now' })).not.toBeInTheDocument();
+  });
+
   it('offers Unpublish for a live product', async () => {
     signInAs(account({ role: 'CATALOG_MANAGER' }));
     serveGate([]);
