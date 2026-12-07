@@ -189,6 +189,11 @@ describe('Customers', () => {
     expect(await screen.findByRole('button', { name: 'Unblock…' })).toBeInTheDocument();
     expect(callsTo(DETAIL, 'GET').length).toBeGreaterThan(reads);
     expect(screen.getByText('Reason: Repeated chargebacks')).toBeInTheDocument();
+    // The blocked notice itself says why, so nobody has to find the account card's hint.
+    const notice = screen.getByText('Blocked', { selector: 'p' }).parentElement!;
+    expect(notice).toHaveTextContent(
+      'Reason given on 06 Dec 2026, 15:30 IST: Repeated chargebacks',
+    );
 
     const unblock = await openStatusDialog('Unblock…', 'Unblock Kiran Shah?', 'Bank cleared it');
     expect(
@@ -291,6 +296,8 @@ describe('Customers', () => {
               name: null,
               email: null,
               phone: null,
+              lastLoginAt: null,
+              marketingOptIn: false,
               closedAt: '2026-11-01T04:00:00.000Z',
             }),
           ),
@@ -301,6 +308,13 @@ describe('Customers', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Closed account' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /^(Block|Unblock)/ })).not.toBeInTheDocument();
     expect(screen.queryByText('kiran@example.test')).not.toBeInTheDocument();
+    // Closing clears the sign-in record and unlinks the carts; the customer never "changed status".
+    const lastSignIn = screen.getByText('Last sign-in').nextElementSibling;
+    expect(lastSignIn).not.toHaveTextContent('Never');
+    expect(lastSignIn).toHaveTextContent('Not kept once an account is closed.');
+    expect(screen.queryByText('Never changed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Live cart' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Orders' })).toBeVisible();
     await expectNoA11yViolations(container);
   });
 });

@@ -96,7 +96,8 @@ function CustomerView({ id }: { id: string }) {
   const closed = c.status === 'CLOSED';
   const canChange = !closed && canCall(customersRoutes.setStatus);
   const showOrders = canCall(ordersRoutes.list);
-  const showCart = canCall(cartsRoutes.customerCart);
+  // Closing an account unlinks its carts (backend closeAccount): it never has a live cart.
+  const showCart = !closed && canCall(cartsRoutes.customerCart);
   /** Every change is followed by a fresh read of the customer and of the list. */
   const reread = () => {
     setDialog(null);
@@ -148,7 +149,14 @@ function CustomerView({ id }: { id: string }) {
         </Alert>
       ) : c.status === 'BLOCKED' ? (
         <Alert tone="warning" title="Blocked" className="mb-4">
-          They can’t sign in or check out until someone unblocks them.
+          <p>They can’t sign in or check out until someone unblocks them.</p>
+          {c.statusReason ? (
+            <p>
+              Reason given
+              {c.statusChangedAt ? ` on ${formatDateTime(c.statusChangedAt)}` : ''}:{' '}
+              {c.statusReason}
+            </p>
+          ) : null}
         </Alert>
       ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -171,7 +179,9 @@ function CustomerView({ id }: { id: string }) {
                 { label: 'WhatsApp updates', value: c.acceptsWhatsapp ? 'Yes' : 'No' },
                 {
                   label: 'Last sign-in',
-                  value: c.lastLoginAt ? formatDateTime(c.lastLoginAt) : 'Never',
+                  // Closing an account clears its sign-in record (backend closeAccount).
+                  value: closed ? '—' : c.lastLoginAt ? formatDateTime(c.lastLoginAt) : 'Never',
+                  hint: closed ? 'Not kept once an account is closed.' : undefined,
                 },
                 ...(c.lockedUntil && new Date(c.lockedUntil).getTime() > customer.dataUpdatedAt
                   ? [
@@ -183,8 +193,9 @@ function CustomerView({ id }: { id: string }) {
                     ]
                   : []),
                 {
-                  label: 'Last status change',
-                  value: c.statusChangedAt ? formatDateTime(c.statusChangedAt) : 'Never changed',
+                  // Only an admin's block or unblock sets it; closing an account does not.
+                  label: 'Last block or unblock',
+                  value: c.statusChangedAt ? formatDateTime(c.statusChangedAt) : 'Never',
                   hint: c.statusReason ? `Reason: ${c.statusReason}` : undefined,
                 },
               ]}
