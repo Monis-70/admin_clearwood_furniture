@@ -196,6 +196,11 @@ export class FakeApi {
     this.holdRules.push(match);
   }
 
+  /** Answers data reads again after `holdReads` (reads already held stay unanswered). */
+  releaseReads(): void {
+    this.holdRules.length = 0;
+  }
+
   private variantFor(path: string): ReadVariant {
     return (
       this.variantRules.find((rule) => !rule.match || rule.match.test(path))?.variant ?? 'populated'

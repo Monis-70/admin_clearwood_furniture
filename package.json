@@ -28,6 +28,8 @@
     "coverage:doc": "tsx scripts/coverage-doc.ts",
     "matrix:doc": "tsx scripts/capability-matrix.ts",
     "bundle:report": "node scripts/bundle-report.mjs",
+    "ux:capture": "playwright test -c playwright.ux.config.ts && node scripts/ux-gallery.mjs",
+    "ux:gallery": "node scripts/ux-gallery.mjs",
     "verify": "npm run contracts:check && npm run coverage:check && npm run coverage:doc -- --check && npm run matrix:doc -- --check && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build && npm run bundle:report"
   },
   "dependencies": {

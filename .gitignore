@@ -12,6 +12,8 @@ next-env.d.ts
 playwright-report/
 test-results/
 blob-report/
+# UX capture screenshots and gallery (npm run ux:capture)
+.artifacts/
 
 # env (only .env.example is committed)
 .env
