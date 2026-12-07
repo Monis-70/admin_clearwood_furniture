@@ -15,8 +15,28 @@ import {
 
 describe('date formatting (IST)', () => {
   it('shows UTC instants in India time', () => {
-    expect(formatDateTime('2026-09-25T09:37:00.000Z')).toMatch(/^25 Sept? 2026, 15:07 IST$/);
-    expect(formatDate('2026-09-24T20:00:00.000Z')).toMatch(/^25 Sep/);
+    expect(formatDateTime('2026-09-25T09:37:00.000Z')).toBe('25 Sep 2026, 15:07 IST');
+    expect(formatDate('2026-09-24T20:00:00.000Z')).toBe('25 Sep 2026');
+  });
+
+  it('writes every month in three letters, September too', () => {
+    const months = Array.from({ length: 12 }, (_, m) =>
+      formatDate(Date.UTC(2026, m, 15, 6)).slice(3, -5),
+    );
+    expect(months).toEqual([
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ]);
   });
 
   it('shows a dash for missing or invalid values', () => {

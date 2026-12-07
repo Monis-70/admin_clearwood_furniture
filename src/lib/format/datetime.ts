@@ -36,6 +36,21 @@ const dateOnly = new Intl.DateTimeFormat('en-IN', {
 
 const relative = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
 
+/**
+ * en-IN spells September "Sept" in current browsers (CLDR) and every other month in three letters,
+ * so dates read unevenly ("25 Sept", "05 Nov"). The month is always written from this list.
+ */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthNumber = new Intl.DateTimeFormat('en-GB', { month: 'numeric', timeZone: IST });
+
+function evenMonths(format: Intl.DateTimeFormat, date: Date): string {
+  const month = Number(monthNumber.format(date));
+  return format
+    .formatToParts(date)
+    .map((part) => (part.type === 'month' ? (MONTHS[month - 1] ?? part.value) : part.value))
+    .join('');
+}
+
 function toDate(value: string | number | Date | null | undefined): Date | null {
   if (value === null || value === undefined || value === '') return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -48,12 +63,12 @@ export function formatDateTime(
   empty = '—',
 ): string {
   const date = toDate(value);
-  return date ? `${dateTime.format(date)} IST` : empty;
+  return date ? `${evenMonths(dateTime, date)} IST` : empty;
 }
 
 export function formatDate(value: string | number | Date | null | undefined, empty = '—'): string {
   const date = toDate(value);
-  return date ? dateOnly.format(date) : empty;
+  return date ? evenMonths(dateOnly, date) : empty;
 }
 
 /** "5 minutes ago": a secondary hint next to an absolute time, never on its own. */
