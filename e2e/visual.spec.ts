@@ -1,0 +1,81 @@
+import type { Page } from '@playwright/test';
+
+import { expect, signIn, superAdmin, test } from './fake-api';
+import { NOW } from './fixtures/kit';
+
+/*
+ * Visual baselines (Pass 4, U4): twelve key screens on the fixture world, at a phone (390 px) and a
+ * wide desktop (1440 px), with the clock frozen at the fixtures' NOW, animations off and fonts
+ * loaded. A change to layout, spacing, colour or copy on these screens shows up as a diff; accept it
+ * only after looking at it (`npx playwright test e2e/visual.spec.ts --update-snapshots`).
+ */
+const SCREENS: { name: string; route: string; signedOut?: boolean }[] = [
+  { name: 'login', route: '/login', signedOut: true },
+  { name: 'dashboard', route: '/' },
+  { name: 'orders', route: '/orders' },
+  { name: 'order', route: '/orders/view?id=ord_1' },
+  { name: 'attention', route: '/orders/attention' },
+  { name: 'products', route: '/catalog/products' },
+  { name: 'product', route: '/catalog/products/edit?id=prd_1' },
+  { name: 'customer', route: '/customers/view?id=cus_1' },
+  { name: 'page-editor', route: '/content/pages/edit?id=pg_1' },
+  { name: 'price-rules', route: '/pricing/price-rules' },
+  { name: 'users', route: '/system/users' },
+  { name: 'media', route: '/media' },
+];
+
+/**
+ * Settled as far as the screenshot can see: no skeleton or spinner and no undecoded image inside
+ * the viewport. Below the fold may still be loading on purpose (the dashboard's tiles and lazy
+ * images read only when scrolled to).
+ */
+async function settledInView(page: Page) {
+  await page.waitForLoadState('load');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForFunction(
+    () => {
+      const inView = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight;
+      };
+      const busy = [...document.querySelectorAll('[data-slot="skeleton"], .animate-spin')].some(
+        inView,
+      );
+      const decoded = [...document.images].filter(inView).every((image) => image.complete);
+      return !busy && decoded && Boolean(document.querySelector('h1, [role="alert"]'));
+    },
+    undefined,
+    { timeout: 15_000, polling: 100 },
+  );
+  await page.waitForTimeout(300);
+}
+const WIDTHS = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'desktop', width: 1440, height: 900 },
+];
+
+test.describe('visual baselines (Pass 4)', () => {
+  for (const screen of SCREENS) {
+    for (const size of WIDTHS) {
+      test(`${screen.name} at ${size.width} px`, async ({ page, api }) => {
+        test.slow();
+        const admin = superAdmin();
+        api.accounts = [admin];
+        await page.setViewportSize({ width: size.width, height: size.height });
+        await page.clock.setFixedTime(NOW);
+        if (!screen.signedOut) {
+          await page.goto('/login');
+          await signIn(page, admin.email, admin.password);
+          await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+        }
+        await page.goto(screen.route);
+        await settledInView(page);
+        await expect(page).toHaveScreenshot(`${screen.name}-${size.name}.png`, {
+          animations: 'disabled',
+          caret: 'hide',
+          maxDiffPixelRatio: 0.01,
+        });
+      });
+    }
+  }
+});
