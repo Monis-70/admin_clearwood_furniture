@@ -428,7 +428,7 @@ export function CouponSheet({
   });
   return (
     <Sheet open onOpenChange={(o) => (o ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-xl">
         {coupon.isPending ? (
           <>
             <SheetTitle className="sr-only">Coupon</SheetTitle>
@@ -443,7 +443,7 @@ export function CouponSheet({
           </>
         ) : (
           <div className="flex flex-col gap-5">
-            <SheetHeader className="p-0">
+            <SheetHeader className="p-0 pr-10">
               <SheetTitle className="font-mono">{coupon.data.code}</SheetTitle>
               <SheetDescription>{coupon.data.name}</SheetDescription>
             </SheetHeader>

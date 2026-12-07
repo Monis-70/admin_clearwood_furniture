@@ -108,7 +108,7 @@ export function CategoryEditor({
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-3xl">
         {category.isPending ? (
           <>
             <SheetTitle className="sr-only">Category</SheetTitle>
@@ -157,7 +157,7 @@ function Editor({
 
   return (
     <div className="flex flex-col gap-4">
-      <SheetHeader className="p-0">
+      <SheetHeader className="p-0 pr-10">
         <SheetTitle>{category.name}</SheetTitle>
         <SheetDescription>
           {categoryTrail(categories, category.id) || category.path}

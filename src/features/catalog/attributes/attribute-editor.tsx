@@ -99,10 +99,10 @@ export function AttributeEditor({
   });
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-2xl">
         {!id ? (
           <>
-            <SheetHeader className="p-0">
+            <SheetHeader className="p-0 pr-10">
               <SheetTitle>New attribute</SheetTitle>
               <SheetDescription>Values can be added once it exists.</SheetDescription>
             </SheetHeader>
@@ -124,7 +124,7 @@ export function AttributeEditor({
           </>
         ) : (
           <div className="flex flex-col gap-6">
-            <SheetHeader className="p-0">
+            <SheetHeader className="p-0 pr-10">
               <SheetTitle>{attribute.data.name}</SheetTitle>
               <SheetDescription>
                 <span className="font-mono">{attribute.data.code}</span> ·{' '}

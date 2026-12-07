@@ -99,3 +99,48 @@ test.describe('every screen (Pass 4 sweep)', () => {
     });
   }
 });
+
+/*
+ * The record sheets. SheetContent has no padding of its own (its header and footer pad
+ * themselves), so a sheet that lays out its own body must pad it: the title and the form never
+ * touch the sheet's edge, and the title never runs under the close button.
+ */
+const SHEETS = [
+  { label: 'Category', route: '/catalog/categories?id=cat_sofas' },
+  { label: 'Attribute', route: '/catalog/attributes?id=att_material' },
+  { label: 'New attribute', route: '/catalog/attributes?id=new' },
+  { label: 'Media file', route: '/media?id=med_p1_front' },
+  { label: 'Customer group', route: '/pricing/customer-groups?id=cg_employees' },
+  { label: 'Delivery zone', route: '/pricing/delivery?zone=zone_metro' },
+  { label: 'Price list', route: '/pricing/price-lists?id=pl_trade_2026' },
+  { label: 'Coupon', route: '/pricing/coupons?id=cpn_flash7dec' },
+];
+
+test.describe('record sheets (Pass 4 sweep)', () => {
+  for (const sheet of SHEETS) {
+    test(`${sheet.label} sheet keeps its content off the edges`, async ({ page, api }) => {
+      const admin = superAdmin();
+      api.accounts = [admin];
+      await page.clock.setFixedTime(NOW);
+      await signInAs(page, admin);
+      await page.goto(sheet.route);
+      const dialog = page.getByRole('dialog');
+      const title = dialog.locator('[data-slot="sheet-title"]:not(.sr-only)').first();
+      await expect(title).toBeVisible();
+      for (const width of [1366, 375]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [sheetBox, titleBox, closeBox] = await Promise.all([
+          dialog.boundingBox(),
+          title.boundingBox(),
+          dialog.getByRole('button', { name: 'Close', exact: true }).boundingBox(),
+        ]);
+        expect(titleBox!.x - sheetBox!.x, `left inset at ${width} px`).toBeGreaterThanOrEqual(16);
+        expect(titleBox!.y - sheetBox!.y, `top inset at ${width} px`).toBeGreaterThanOrEqual(16);
+        expect(titleBox!.x + titleBox!.width, `clear of Close at ${width} px`).toBeLessThanOrEqual(
+          closeBox!.x,
+        );
+      }
+      expect(await axeViolations(page), 'axe with the sheet open').toEqual([]);
+    });
+  }
+});

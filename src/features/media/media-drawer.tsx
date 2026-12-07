@@ -68,7 +68,7 @@ export function MediaDrawer({
   });
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-xl">
         {asset.isPending ? (
           <>
             <SheetTitle className="sr-only">Media</SheetTitle>
@@ -123,7 +123,7 @@ function Detail({
 
   return (
     <div className="flex flex-col gap-5">
-      <SheetHeader className="p-0">
+      <SheetHeader className="p-0 pr-10">
         <SheetTitle className="break-all">{asset.title ?? asset.originalName}</SheetTitle>
         <SheetDescription>
           {fileTypeLabel(asset)} · {formatBytes(asset.sizeBytes)}
