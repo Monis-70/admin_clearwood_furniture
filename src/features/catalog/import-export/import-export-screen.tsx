@@ -258,6 +258,13 @@ const pendingFiles = new Map<string, File>();
 
 /** The API answers upload and apply when they finish; these states are only seen mid-run. */
 const IN_PROGRESS = new Set(['PENDING', 'VALIDATING', 'IMPORTING']);
+/** Summary keys the job's Rows / Fine / With errors already show (backend import.service). */
+const SHOWN_ABOVE: ReadonlySet<string> = new Set(['total', 'success', 'errors']);
+/** "createdRows" reads "Created rows". */
+const wordsOf = (key: string) => {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 function JobDetail({
   id,
@@ -328,13 +335,18 @@ function JobDetail({
               </div>
             ))}
           </dl>
-          {job.data.summary ? (
-            <p className="text-sm text-muted-foreground">
-              {Object.entries(job.data.summary)
-                .map(([key, value]) => `${key}: ${formatNumber(value)}`)
-                .join(' · ')}
-            </p>
-          ) : null}
+          {(() => {
+            // The backend's summary repeats the three figures above (total, success, errors);
+            // anything else it adds is shown in words.
+            const extra = Object.entries(job.data.summary ?? {}).filter(
+              ([key]) => !SHOWN_ABOVE.has(key),
+            );
+            return extra.length ? (
+              <p className="text-sm text-muted-foreground">
+                {extra.map(([key, value]) => `${wordsOf(key)}: ${formatNumber(value)}`).join(' · ')}
+              </p>
+            ) : null;
+          })()}
           {job.data.errors.length > 0 ? (
             <div
               tabIndex={0}

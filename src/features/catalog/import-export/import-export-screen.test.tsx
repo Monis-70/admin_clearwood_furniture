@@ -26,7 +26,7 @@ const job = (overrides: Partial<ImportJobDto> = {}): ImportJobDto => ({
   successRows: 2,
   errorRows: 0,
   errors: [],
-  summary: { created: 1, updated: 1 },
+  summary: { total: 2, success: 2, errors: 0, created: 1, updated: 1 },
   startedAt: '2026-09-25T09:30:00.000Z',
   finishedAt: '2026-09-25T09:30:01.000Z',
   createdAt: '2026-09-25T09:30:00.000Z',
@@ -120,7 +120,9 @@ describe('ImportExportScreen', () => {
     expect(callsTo('/api/v1/admin/catalog/import/PRODUCT', 'POST')).toHaveLength(1);
     expect(uploaded).toEqual([{ dryRun: 'true', file: 'products.csv' }]);
     expect(await within(check).findByText('Checked: ready to apply')).toBeInTheDocument();
-    expect(within(check).getByText('created: 1 · updated: 1')).toBeInTheDocument();
+    // In words, and never the total/success/errors the figures above already show.
+    expect(within(check).getByText('Created: 1 · Updated: 1')).toBeInTheDocument();
+    expect(within(check).queryByText(/total:|success:/)).not.toBeInTheDocument();
     await user.click(within(check).getByRole('button', { name: 'Apply 2 rows' }));
 
     expect(
