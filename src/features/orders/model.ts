@@ -40,6 +40,27 @@ export const ORDER_STATUS: StatusRegistry<string> = {
   EXPIRED: { label: 'Expired', tone: 'neutral', description: 'Never paid; closed automatically.' },
 };
 
+/**
+ * Interim mirrors of two server rules at the pinned backend, so the order page does not offer a
+ * control the API refuses every time (UX-03). The server still decides and refuses anything else;
+ * these go once the order detail carries the actions it allows (an ask in docs/UX_AUDIT_ADMIN.md).
+ * - `shipment.service.ts` SHIPPABLE_ORDER_STATUSES: a forward shipment only from these statuses
+ *   (anything else is 422 ORDER_NOT_SHIPPABLE).
+ * - `orderStateMachine.ts`: CANCELLED, REFUNDED and EXPIRED move nowhere.
+ */
+export const SHIPPABLE_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  'CONFIRMED',
+  'PROCESSING',
+  'READY_TO_SHIP',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+]);
+export const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  'CANCELLED',
+  'REFUNDED',
+  'EXPIRED',
+]);
+
 export const PAYMENT_STATUS: StatusRegistry<string> = {
   PENDING: { label: 'Unpaid', tone: 'warning', description: 'No payment received yet.' },
   AUTHORIZED: { label: 'Authorised', tone: 'info', description: 'Approved, not captured.' },

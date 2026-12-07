@@ -37,11 +37,13 @@ import { formatRupees } from '../catalog/model';
 import { orderKeys, ordersApi, saveDownload } from './api';
 import {
   DOCUMENT_LABELS,
+  FINAL_ORDER_STATUSES,
   FULFILMENT_STATUS,
   ORDER_STATUS,
   PAYMENT_STATUS,
   RESERVATION_STATUS,
   SHIPMENT_STATUS,
+  SHIPPABLE_ORDER_STATUSES,
   cancelBlockedText,
   codToCollect,
   shipmentRead,
@@ -137,13 +139,13 @@ function OrderView({ id }: { id: string }) {
         actions={
           <div className="flex flex-col items-start gap-1 sm:items-end">
             <div className="flex flex-wrap gap-2">
-              {canCall(ordersRoutes.setStatus) ? (
+              {canCall(ordersRoutes.setStatus) && !FINAL_ORDER_STATUSES.has(o.status) ? (
                 <Button variant="outline" onClick={() => setDialog('status')}>
                   <Workflow aria-hidden />
                   Change status
                 </Button>
               ) : null}
-              {canCall(ordersRoutes.createShipment) ? (
+              {canCall(ordersRoutes.createShipment) && SHIPPABLE_ORDER_STATUSES.has(o.status) ? (
                 <Button variant="outline" onClick={() => setDialog('ship')}>
                   <PackagePlus aria-hidden />
                   Ship items
@@ -431,7 +433,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
         <EmptyState
           title="Nothing shipped yet"
           action={
-            canCall(ordersRoutes.createShipment) ? (
+            canCall(ordersRoutes.createShipment) && SHIPPABLE_ORDER_STATUSES.has(order.status) ? (
               <Button onClick={onShip}>
                 <PackagePlus aria-hidden />
                 Ship items

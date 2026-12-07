@@ -248,6 +248,36 @@ describe('Orders', () => {
     expect(screen.queryByText('Only this customer’s orders are listed.')).not.toBeInTheDocument();
   });
 
+  it('offers no status change or shipping on a closed order, and no shipping once delivered', async () => {
+    let current: unknown = {
+      ...detail,
+      status: 'CANCELLED',
+      paymentStatus: 'CANCELLED',
+      order: {
+        ...detail.order,
+        status: 'CANCELLED',
+        cancellable: false,
+        cancelBlockedReason: 'CANCELLED',
+      },
+    };
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(current)),
+      ),
+    );
+    const { unmount } = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Order CW-1001' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Change status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
+    unmount();
+
+    current = { ...detail, status: 'DELIVERED', order: { ...detail.order, status: 'DELIVERED' } };
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByRole('button', { name: 'Change status' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
+  });
+
   it('shows what the server allows when a status change is refused', async () => {
     server.use(
       http.get(
