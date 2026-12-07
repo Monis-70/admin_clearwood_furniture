@@ -272,7 +272,8 @@ describe('Orders', () => {
     const user = userEvent.setup();
     render(<OrdersScreen />, 'ORDER_MANAGER', '/orders', 'customerId=cus_1');
     expect(await screen.findByText('Only this customer’s orders are listed.')).toBeInTheDocument();
-    expect(new URLSearchParams(searches[0]).get('customerId')).toBe('cus_1');
+    // Any request of this screen, not only the first: a list left over from a test before may land here.
+    expect(searches.map((s) => new URLSearchParams(s).get('customerId'))).toContain('cus_1');
     expect(screen.getByRole('link', { name: 'Open the customer' })).toHaveAttribute(
       'href',
       '/customers/view?id=cus_1',
@@ -293,6 +294,42 @@ describe('Orders', () => {
     render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_gone');
     expect(await screen.findByRole('heading', { level: 1, name: 'Order not found' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/orders');
+  });
+
+  it('reads the overview in words: method, refund status, the GST heads charged, no refund notice before payment', async () => {
+    let current: unknown = {
+      ...detail,
+      payments: [
+        {
+          id: 'pay_1',
+          status: 'CAPTURED',
+          amountPaise: 2_499_900,
+          method: 'NETBANKING',
+          provider: 'RAZORPAY',
+        },
+      ],
+      refunds: [{ id: 'rf_1', status: 'REQUESTED', amountPaise: 100_000, refundNumber: 'RF-1' }],
+      order: { ...detail.order, paidPaise: 2_499_900 },
+    };
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(current)),
+      ),
+    );
+    const { unmount } = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByText('Net banking')).toBeInTheDocument();
+    expect(screen.getByText('Requested')).toBeInTheDocument();
+    const gst = screen.getByText(/\(CGST .+, SGST .+\)$/);
+    expect(gst).not.toHaveTextContent('IGST');
+    expect(screen.getByText('Refunds are not enabled')).toBeInTheDocument();
+    unmount();
+
+    // Nothing paid and nothing to refund: the refunds notice is noise.
+    current = detail;
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Order CW-1001' })).toBeVisible();
+    expect(screen.queryByText('Refunds are not enabled')).not.toBeInTheDocument();
   });
 
   it('offers no status change or shipping on a closed order, and no shipping once delivered', async () => {

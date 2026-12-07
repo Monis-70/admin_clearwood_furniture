@@ -43,12 +43,15 @@ import {
   FINAL_ORDER_STATUSES,
   FULFILMENT_STATUS,
   ORDER_STATUS,
+  PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS,
+  REFUND_STATUS,
   RESERVATION_STATUS,
   SHIPMENT_STATUS,
   SHIPPABLE_ORDER_STATUSES,
   cancelBlockedText,
   codToCollect,
+  gstText,
   shipmentRead,
   viewHref,
 } from './model';
@@ -295,7 +298,7 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
             { label: 'Delivery', value: formatRupees(o.shippingPaise) },
             {
               label: 'GST',
-              value: `${formatRupees(o.taxPaise)} (CGST ${formatRupees(o.cgstPaise)}, SGST ${formatRupees(o.sgstPaise)}, IGST ${formatRupees(o.igstPaise)})`,
+              value: gstText(o),
             },
             { label: 'Grand total', value: formatRupees(o.grandTotalPaise) },
             { label: 'Paid', value: formatRupees(o.paidPaise) },
@@ -321,7 +324,7 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
                 <tr className="text-left text-muted-foreground">
                   <th className="py-1 font-medium">SKU</th>
                   <th className="py-1 text-right font-medium">Qty</th>
-                  <th className="py-1 font-medium">Stock</th>
+                  <th className="py-1 pl-4 font-medium">Stock</th>
                   <th className="py-1 font-medium">Since</th>
                 </tr>
               </thead>
@@ -330,7 +333,7 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
                   <tr key={r.id} className="border-t align-top">
                     <td className="py-1.5 font-mono text-xs">{r.sku ?? r.variantId}</td>
                     <td className="tabular py-1.5 text-right">{r.qty}</td>
-                    <td className="py-1.5">
+                    <td className="py-1.5 pl-4">
                       <StatusBadge status={r.status} registry={RESERVATION_STATUS} />
                     </td>
                     <td className="py-1.5 text-muted-foreground">
@@ -398,7 +401,9 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
                 <li key={p.id} className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={p.status} registry={PAYMENT_STATUS} />
                   <span className="tabular">{formatRupees(p.amountPaise)}</span>
-                  <span className="text-muted-foreground">{p.method ?? p.provider}</span>
+                  <span className="text-muted-foreground">
+                    {p.method ? (PAYMENT_METHOD_LABELS[p.method] ?? p.method) : p.provider}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -409,7 +414,7 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
               <ul className="flex flex-col gap-1">
                 {order.refunds.map((r) => (
                   <li key={r.id} className="flex flex-wrap gap-2">
-                    <Badge tone="neutral">{r.status.toLowerCase()}</Badge>
+                    <StatusBadge status={r.status} registry={REFUND_STATUS} />
                     <span className="tabular">{formatRupees(r.amountPaise)}</span>
                     <span className="text-muted-foreground">{r.refundNumber}</span>
                   </li>
@@ -417,7 +422,10 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
               </ul>
             </>
           ) : null}
-          <OnHoldNotice domain="refunds" className="mt-2" />
+          {/* Refunds only matter once money was paid. */}
+          {o.paidPaise > 0 || order.refunds.length > 0 ? (
+            <OnHoldNotice domain="refunds" className="mt-2" />
+          ) : null}
         </section>
       </aside>
     </div>

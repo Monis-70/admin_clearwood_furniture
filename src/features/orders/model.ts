@@ -1,5 +1,11 @@
 import type { ShipmentDto } from '@shared/types/fulfilment';
-import type { CancelBlockedReason, ReservationStatus, ReturnStatus } from '@shared/enums';
+import type {
+  CancelBlockedReason,
+  PaymentMethodType,
+  RefundStatus,
+  ReservationStatus,
+  ReturnStatus,
+} from '@shared/enums';
 
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
@@ -75,6 +81,55 @@ export const PAYMENT_STATUS: StatusRegistry<string> = {
   },
   EXPIRED: { label: 'Expired', tone: 'neutral', description: 'The payment window closed.' },
 };
+
+/** How a payment was made (`payments[].method`), typed by the pinned enum so a new one needs words. */
+export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethodType, string>> = {
+  CARD: 'Card',
+  NETBANKING: 'Net banking',
+  UPI: 'UPI',
+  WALLET: 'Wallet',
+  EMI: 'EMI',
+  PAY_LATER: 'Pay later',
+  COD: 'Cash on delivery',
+  MANUAL: 'Recorded by hand',
+  UNKNOWN: 'Method not known',
+};
+
+/** A refund request's status (`refunds[].status`), typed by the pinned enum. */
+export const REFUND_STATUS: StatusRegistry<RefundStatus> = {
+  REQUESTED: { label: 'Requested', tone: 'info', description: 'Asked for; not approved yet.' },
+  APPROVED: { label: 'Approved', tone: 'info', description: 'Approved; not sent yet.' },
+  PROCESSING: { label: 'Processing', tone: 'info', description: 'Sent to the payment provider.' },
+  PENDING_VERIFICATION: {
+    label: 'Being checked',
+    tone: 'warning',
+    description: 'The provider did not confirm whether the money moved; reconciliation finds out.',
+  },
+  PROCESSED: { label: 'Paid out', tone: 'success', description: 'The money went back.' },
+  FAILED: { label: 'Failed', tone: 'danger', description: 'The provider refused it.' },
+  REJECTED: { label: 'Rejected', tone: 'neutral', description: 'Turned down by an admin.' },
+  CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Withdrawn before it was paid.' },
+};
+
+/** The order's GST with only the heads it was charged (CGST + SGST within the state, else IGST). */
+export function gstText(o: {
+  taxPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+}): string {
+  const heads = (
+    [
+      ['CGST', o.cgstPaise],
+      ['SGST', o.sgstPaise],
+      ['IGST', o.igstPaise],
+    ] as const
+  ).filter(([, paise]) => paise > 0);
+  const total = formatRupees(o.taxPaise);
+  return heads.length
+    ? `${total} (${heads.map(([head, paise]) => `${head} ${formatRupees(paise)}`).join(', ')})`
+    : total;
+}
 
 export const FULFILMENT_STATUS: Record<string, string> = {
   UNFULFILLED: 'Not shipped',
