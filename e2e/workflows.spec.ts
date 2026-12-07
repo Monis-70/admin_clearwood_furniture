@@ -321,17 +321,12 @@ test.describe('top workflows (Pass 4)', () => {
     await steps.run('Primary category', () =>
       page.getByLabel(/^Primary category/).selectOption('cat_sofas'),
     );
+    await steps.run('Tax class', () => page.getByLabel(/^Tax class/).selectOption('tax_gst18'));
     await steps.run('Create draft', () =>
       page.getByRole('button', { name: 'Create draft' }).click(),
     );
     await page.waitForURL(/\/catalog\/products\/edit\?id=prd_65/);
 
-    await steps.run('Pricing', () => sections.getByRole('link', { name: /^Pricing/ }).click());
-    await steps.run('Tax class', () => page.getByLabel(/^Tax class/).selectOption('tax_gst18'));
-    await steps.run('Save pricing', () =>
-      page.getByRole('button', { name: 'Save changes' }).click(),
-    );
-    await expect(page.getByText('Pricing saved').first()).toBeVisible();
     await steps.run('Variants', () => sections.getByRole('link', { name: /^Variants/ }).click());
     await steps.run('Add variant', () => page.getByRole('button', { name: 'Add variant' }).click());
     const variant = page.getByRole('dialog', { name: 'Add a variant' });
@@ -372,7 +367,7 @@ test.describe('top workflows (Pass 4)', () => {
       page.getByRole('button', { name: 'Publish now' }).first().click(),
     );
     await expect(page.getByText('Product published').first()).toBeVisible();
-    steps.report(22);
+    steps.report(20);
   });
 
   test('a hand-picked collection: created, two products added, reordered, one removed', async ({

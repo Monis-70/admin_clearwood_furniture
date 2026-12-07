@@ -27,7 +27,7 @@ import {
   requiredText,
   rupees,
 } from '../form-kit';
-import { flattenTree, useCategoryOptions } from '../lookups';
+import { flattenTree, useCategoryOptions, useTaxClassOptions } from '../lookups';
 
 import { productsApi, productKeys } from './api';
 import { PRODUCT_TYPE_LABELS, productHref } from './model';
@@ -45,6 +45,7 @@ const schema = z.object({
   productType: z.string(),
   basePricePaise: rupees('Base price'),
   primaryCategoryId: z.string().transform((value) => value || undefined),
+  taxClassId: z.string().transform((value) => value || undefined),
 });
 type Values = z.input<typeof schema>;
 
@@ -52,6 +53,7 @@ export function ProductCreateForm() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const categories = useCategoryOptions();
+  const taxClasses = useTaxClassOptions();
   const keyFor = useIdempotencyKey();
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [messages, setMessages] = useState<string[]>([]);
@@ -64,6 +66,7 @@ export function ProductCreateForm() {
       productType: 'VARIABLE',
       basePricePaise: '',
       primaryCategoryId: '',
+      taxClassId: '',
     },
   });
   const { isDirty, isSubmitting, isSubmitSuccessful } = form.formState;
@@ -132,6 +135,18 @@ export function ProductCreateForm() {
               value: category.id,
               label: `${'\u00a0\u00a0'.repeat(category.depth)}${category.name}`,
               disabled: !category.isActive,
+            }))}
+          />
+          {/* Publishing needs one; choosing it here spares a visit to the Pricing tab. */}
+          <SelectField<Values>
+            name="taxClassId"
+            label="Tax class"
+            placeholder="Choose later"
+            description="Needed before publishing: the GST rate and HSN code come from it."
+            options={(taxClasses.data ?? []).map((tax) => ({
+              value: tax.id,
+              label: `${tax.name}${tax.hsnCode ? ` · HSN ${tax.hsnCode}` : ''}`,
+              disabled: !tax.isActive,
             }))}
           />
         </FormSection>
