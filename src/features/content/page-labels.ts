@@ -50,7 +50,8 @@ export function publishOutcome(
   row: Pick<CmsPageRow, 'publishedAt' | 'expiresAt'>,
   now = Date.now(),
 ): { kind: 'live' } | { kind: 'later'; from: string } | { kind: 'ended'; at: string } {
-  if (row.expiresAt && Date.parse(row.expiresAt) <= now) return { kind: 'ended', at: row.expiresAt };
+  if (row.expiresAt && Date.parse(row.expiresAt) <= now)
+    return { kind: 'ended', at: row.expiresAt };
   if (row.publishedAt && Date.parse(row.publishedAt) > now)
     return { kind: 'later', from: row.publishedAt };
   return { kind: 'live' };

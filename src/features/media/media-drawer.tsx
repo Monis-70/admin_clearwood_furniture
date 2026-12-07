@@ -68,7 +68,7 @@ export function MediaDrawer({
   });
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
         {asset.isPending ? (
           <>
             <SheetTitle className="sr-only">Media</SheetTitle>

@@ -108,7 +108,7 @@ export function CategoryEditor({
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-3xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-3xl sm:p-6">
         {category.isPending ? (
           <>
             <SheetTitle className="sr-only">Category</SheetTitle>

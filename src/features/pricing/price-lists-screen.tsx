@@ -224,7 +224,7 @@ function PriceLists() {
       ) : null}
       {params.filters.id ? (
         <Sheet open onOpenChange={(o) => (o ? undefined : params.setFilter('id', null))}>
-          <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-2xl">
+          <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-2xl sm:p-6">
             <SheetHeader className="p-0 pr-10">
               <SheetTitle>{open?.name ?? 'Price list'}</SheetTitle>
               <SheetDescription>

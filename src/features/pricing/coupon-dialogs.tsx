@@ -428,7 +428,7 @@ export function CouponSheet({
   });
   return (
     <Sheet open onOpenChange={(o) => (o ? undefined : onClose())}>
-      <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
         {coupon.isPending ? (
           <>
             <SheetTitle className="sr-only">Coupon</SheetTitle>

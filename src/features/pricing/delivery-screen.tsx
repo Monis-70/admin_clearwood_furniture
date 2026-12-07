@@ -278,7 +278,7 @@ function Delivery() {
       ) : null}
       {params.filters.zone ? (
         <Sheet open onOpenChange={(o) => (o ? undefined : params.setFilter('zone', null))}>
-          <SheetContent className="w-full overflow-y-auto p-4 sm:p-6 sm:max-w-xl">
+          <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
             <SheetHeader className="p-0 pr-10">
               <SheetTitle>Pincodes · {openZone?.name ?? 'Zone'}</SheetTitle>
               <SheetDescription>

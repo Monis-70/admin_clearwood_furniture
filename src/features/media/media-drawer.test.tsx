@@ -54,9 +54,7 @@ function renderDrawer(detail: MediaDetailDto) {
 
 describe('MediaDrawer', () => {
   it('names the file type and a held file’s status in words, as a warning to act on', async () => {
-    renderDrawer(
-      asset({ originalName: 'scan.png', mimeType: 'image/png', status: 'QUARANTINED' }),
-    );
+    renderDrawer(asset({ originalName: 'scan.png', mimeType: 'image/png', status: 'QUARANTINED' }));
     const sheet = await screen.findByRole('dialog', { name: 'scan.png' });
     expect(within(sheet).getByText(/^PNG image · 200 KB/)).toBeInTheDocument();
     const held = within(sheet).getByText('Quarantined').closest('[data-slot="alert"]')!;
