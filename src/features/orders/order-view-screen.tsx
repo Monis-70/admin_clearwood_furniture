@@ -11,6 +11,7 @@ import type { AdminOrderDetailDto } from '@shared/types/order';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { KeyValueList } from '@/components/patterns/key-value-list';
+import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
@@ -474,6 +475,7 @@ function Documents({ order }: { order: AdminOrderDetailDto }) {
   const queryClient = useQueryClient();
   const keyFor = useIdempotencyKey();
   const [downloadError, setDownloadError] = useState<unknown>(null);
+  const [confirmingInvoice, setConfirmingInvoice] = useState(false);
   const docs = useQuery({
     queryKey: orderKeys.documents(order.orderNumber),
     queryFn: ({ signal }) => ordersApi.documents(order.orderNumber, signal),
@@ -490,18 +492,30 @@ function Documents({ order }: { order: AdminOrderDetailDto }) {
   const hasInvoice = docs.data?.some((d) => d.type === 'TAX_INVOICE') ?? false;
   return (
     <section aria-label="Documents" className="flex flex-col gap-3">
-      <FormAlert error={issue.error ?? downloadError} />
+      <FormAlert error={downloadError} />
       {canCall(ordersRoutes.issueInvoice) && !hasInvoice ? (
         <Alert tone="info" title="Tax invoice">
           <p>
             A GST invoice is issued once per order with a permanent number; corrections are made
             with a credit note, never by replacing it.
           </p>
-          <Button className="mt-2" onClick={() => issue.mutate()} loading={issue.isPending}>
+          <Button className="mt-2" onClick={() => setConfirmingInvoice(true)}>
             <FileText aria-hidden />
             Issue tax invoice
           </Button>
         </Alert>
+      ) : null}
+      {confirmingInvoice ? (
+        <LazyConfirmDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setConfirmingInvoice(false))}
+          title={`Issue the tax invoice for ${order.orderNumber}?`}
+          description="It gets the next invoice number for good. It cannot be withdrawn or issued again: a correction is a credit note."
+          confirmLabel="Issue tax invoice"
+          onConfirm={async () => {
+            await issue.mutateAsync();
+          }}
+        />
       ) : null}
       {docs.isPending ? (
         <SectionLoader label="Loading documents…" />

@@ -713,6 +713,12 @@ describe('Orders', () => {
     expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'GET').length).toBeGreaterThanOrEqual(2);
     await user.click(screen.getByRole('tab', { name: 'Documents' }));
     await user.click(await screen.findByRole('button', { name: 'Issue tax invoice' }));
+    // A permanent document: nothing is issued until the operator confirms.
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Issue the tax invoice for CW-1001?',
+    });
+    expect(callsTo(`${V1}/orders/CW-1001/documents/invoice`, 'POST')).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: 'Issue tax invoice' }));
     await waitFor(() =>
       expect(callsTo(`${V1}/orders/CW-1001/documents/invoice`, 'POST')).toHaveLength(1),
     );
