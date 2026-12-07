@@ -124,6 +124,6 @@ export function fakeMediaSvg(url: URL): string {
     // bed
     `<rect x="14%" y="34%" width="10%" height="40%" rx="2%" fill="${dark}"/><rect x="20%" y="50%" width="66%" height="16%" rx="2%" fill="${mid}"/><rect x="24%" y="44%" width="14%" height="8%" rx="3%" fill="${light}" stroke="${mid}"/><rect x="82%" y="56%" width="4%" height="18%" fill="${dark}"/>`,
   ];
-  const shape = shapes[(n >> 3) % shapes.length]!;
+  const shape = shapes[(n >>> 3) % shapes.length]!;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><rect x="0" y="80%" width="100%" height="20%" fill="${light}" opacity=".7"/>${shape}</svg>`;
 }

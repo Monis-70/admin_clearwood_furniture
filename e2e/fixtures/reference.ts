@@ -69,7 +69,7 @@ const PLACES: [string, string | null, string, string, string, string][] = [
   ['12, Carter Road', 'Bandra West', 'Mumbai', 'Maharashtra', 'MH', '400050'],
   ['C-14, Defence Colony', null, 'New Delhi', 'Delhi', 'DL', '110024'],
   ['7/3, Besant Nagar 3rd Avenue', null, 'Chennai', 'Tamil Nadu', 'TN', '600090'],
-  ['Plot 22, Road No. 10', 'Banjara Hills', 'Hyderabad', 'Telangana', 'TS', '500034'],
+  ['Plot 22, Road No. 10', 'Banjara Hills', 'Hyderabad', 'Telangana', 'TG', '500034'],
   ['B-1103, Amanora Gateway Towers', 'Hadapsar', 'Pune', 'Maharashtra', 'MH', '411028'],
   ['45/1, Ballygunge Circular Road', null, 'Kolkata', 'West Bengal', 'WB', '700019'],
   ['18, Sindhu Bhavan Marg', 'Bodakdev', 'Ahmedabad', 'Gujarat', 'GJ', '380054'],
@@ -78,7 +78,7 @@ const PLACES: [string, string | null, string, string, string, string][] = [
   ['3/112, Vibhuti Khand', 'Gomti Nagar', 'Lucknow', 'Uttar Pradesh', 'UP', '226010'],
   ['House 1027, Sector 21-B', null, 'Chandigarh', 'Chandigarh', 'CH', '160022'],
   ['204, Scheme No. 54', 'Vijay Nagar', 'Indore', 'Madhya Pradesh', 'MP', '452010'],
-  ['Plot 7, Saheed Nagar', null, 'Bhubaneswar', 'Odisha', 'OD', '751007'],
+  ['Plot 7, Saheed Nagar', null, 'Bhubaneswar', 'Odisha', 'OR', '751007'],
   ['Lane 4, Zoo Road Tiniali', null, 'Guwahati', 'Assam', 'AS', '781024'],
   ['1880, Vijayanagar 2nd Stage', null, 'Mysuru', 'Karnataka', 'KA', '570017'],
 ];

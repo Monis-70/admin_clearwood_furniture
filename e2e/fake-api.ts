@@ -236,7 +236,8 @@ export class FakeApi {
         status: 'ACTIVE',
         avatarMediaId: null,
         mustChangePassword: account.mustChangePassword,
-        lastLoginAt: null,
+        // The fixture world's clock (fixtures/kit NOW): signed in 1 h 12 min before, like the sessions list.
+        lastLoginAt: '2026-12-07T03:48:00.000Z',
         createdAt: '2026-09-01T04:30:00.000Z',
         roles: [{ id: 'role_1', code: account.roleCode, name: account.roleName }],
       },
