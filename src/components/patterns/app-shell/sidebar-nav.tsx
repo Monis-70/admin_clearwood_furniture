@@ -22,6 +22,16 @@ interface SidebarNavProps {
   onNavigate?: () => void;
 }
 
+/** The nearest ancestor that scrolls its content vertically (the sidebar, or the phone drawer). */
+function scrollParent(element: HTMLElement | null): HTMLElement | null {
+  for (let node = element?.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight)
+      return node;
+  }
+  return null;
+}
+
 /** Only entries this admin may open are listed; the API still checks every request. */
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { permissions } = useSession();
@@ -30,10 +40,16 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const navRef = useRef<HTMLElement>(null);
 
   // A long menu scrolls: keep the current entry in view (at 1366×800 the system entries sit
-  // below the fold), without moving the page itself.
+  // below the fold). The menu's own scroller moves, by its scrollTop: never the page, and never
+  // scrollIntoView, which would also move the keyboard's starting point off the skip link.
   useEffect(() => {
     const current = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    current?.scrollIntoView?.({ block: 'nearest' });
+    const scroller = scrollParent(navRef.current);
+    if (!current || !scroller) return;
+    const item = current.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    if (item.top < view.top) scroller.scrollTop -= view.top - item.top;
+    else if (item.bottom > view.bottom) scroller.scrollTop += item.bottom - view.bottom;
   }, [pathname, groups]);
 
   return (
