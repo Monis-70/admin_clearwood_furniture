@@ -67,6 +67,53 @@ const today = () => istDate();
 const monthAgo = () => istDate(Date.now() - 30 * 86_400_000);
 const DAY = 86_400_000;
 
+/** The totals each report kind returns (backend report.service), in words. */
+const TOTAL_LABELS: Readonly<Record<string, string>> = {
+  orders: 'Orders',
+  subtotalPaise: 'Subtotal',
+  discountPaise: 'Discounts',
+  shippingPaise: 'Delivery charges',
+  taxPaise: 'GST',
+  grandTotalPaise: 'Grand total',
+  paidPaise: 'Paid',
+  refundedPaise: 'Refunded',
+  netReceivedPaise: 'Received after refunds',
+  hsnCodes: 'HSN codes',
+  lineItems: 'Order lines',
+  qty: 'Units',
+  taxablePaise: 'Taxable value',
+  cgstPaise: 'CGST',
+  sgstPaise: 'SGST',
+  igstPaise: 'IGST',
+  products: 'Products',
+  revenuePaise: 'Revenue',
+  movements: 'Stock movements',
+  inwardUnits: 'Units in',
+  outwardUnits: 'Units out',
+  netUnits: 'Net change in units',
+  refunds: 'Refunds',
+  processedRefunds: 'Refunds paid out',
+  requestedPaise: 'Amount requested',
+  processedPaise: 'Amount paid out',
+  transfers: 'Transfers',
+  reversals: 'Reversals',
+  transferredPaise: 'Transferred',
+  reversedFromRowsPaise: 'Reversed',
+  reversedFromCountersPaise: 'Reversed (counters)',
+  netPayoutPaise: 'Net payout',
+};
+
+/** A total the list above does not know yet, still in words: "grossPaise" reads "Gross". */
+function totalLabel(key: string): string {
+  const known = TOTAL_LABELS[key];
+  if (known) return known;
+  const words = key
+    .replace(/Paise$/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function ReportsScreen() {
   const { canCall } = usePermissions();
   const { permissions } = useSession();
@@ -181,7 +228,7 @@ export function ReportsScreen() {
               <dd className="tabular">{formatNumber(totals.data.rowCount)}</dd>
               {Object.entries(totals.data.totals).map(([k, v]) => (
                 <div key={k} className="contents">
-                  <dt className="text-muted-foreground">{k}</dt>
+                  <dt className="text-muted-foreground">{totalLabel(k)}</dt>
                   <dd className="tabular">
                     {/Paise$/.test(k) ? formatRupees(v) : formatNumber(v)}
                   </dd>

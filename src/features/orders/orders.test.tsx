@@ -929,7 +929,7 @@ describe('Reports', () => {
             ? ok({
                 kind: 'SALES_SUMMARY',
                 rowCount: 3,
-                totals: { orders: 3, revenuePaise: 7_500_000 },
+                totals: { orders: 3, revenuePaise: 7_500_000, grossMarginPaise: 1_000_000 },
               })
             : new HttpResponse('a,b\n1,2\n', { headers: { 'content-type': 'text/csv' } });
         }),
@@ -952,6 +952,12 @@ describe('Reports', () => {
     await user.click(screen.getByRole('button', { name: 'Show totals' }));
     const totals = await screen.findByLabelText('Report totals');
     expect(within(totals).getByText(/₹\s?75,000/)).toBeInTheDocument();
+    // In words, not the API's keys; a key the screen does not know yet still reads as words.
+    expect(
+      within(totals)
+        .getAllByRole('term')
+        .map((t) => t.textContent),
+    ).toEqual(['Rows', 'Orders', 'Revenue', 'Gross margin']);
     expect(asked!.get('kind')).toBe('SALES_SUMMARY');
     expect(asked!.get('format')).toBe('json');
   });
