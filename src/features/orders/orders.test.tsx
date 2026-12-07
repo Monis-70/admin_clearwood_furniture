@@ -282,6 +282,18 @@ describe('Orders', () => {
     expect(screen.queryByText('Only this customer’s orders are listed.')).not.toBeInTheDocument();
   });
 
+  it('says an unknown order no longer exists, as the page heading, with a way back', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_gone`,
+        guarded(() => errorBody(404, 'NOT_FOUND', 'Order not found')),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_gone');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Order not found' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/orders');
+  });
+
   it('offers no status change or shipping on a closed order, and no shipping once delivered', async () => {
     let current: unknown = {
       ...detail,

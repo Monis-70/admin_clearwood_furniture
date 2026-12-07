@@ -13,9 +13,9 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { GuardedButton } from '@/components/patterns/guarded-button';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
+  DetailErrorState,
   EmptyState,
   ErrorState,
-  NotFoundState,
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
@@ -23,7 +23,6 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
 import { rolesRoutes } from '@/lib/api/routes/roles';
-import { isApiError } from '@/lib/api/errors';
 import { useRecentItems } from '@/lib/local-history';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -156,12 +155,15 @@ function RoleDetail({ id }: { id: string }) {
 
   if (role.isPending) return <SectionLoader label="Loading role…" />;
   if (role.error) {
-    if (isApiError(role.error) && role.error.status === 404) {
-      return (
-        <NotFoundState title="Role not found" backHref="/system/roles" backLabel="All roles" />
-      );
-    }
-    return <ErrorState error={role.error} onRetry={() => void role.refetch()} />;
+    return (
+      <DetailErrorState
+        error={role.error}
+        onRetry={() => void role.refetch()}
+        notFoundTitle="Role not found"
+        backHref="/system/roles"
+        backLabel="All roles"
+      />
+    );
   }
 
   const data = role.data;

@@ -54,6 +54,8 @@ interface StateShellProps {
   tone?: 'neutral' | 'danger' | 'warning';
   compact?: boolean;
   role?: 'alert' | 'status';
+  /** `h1` when the state is the whole page (a detail that could not be read, a 404). */
+  heading?: 'h1' | 'h2';
   className?: string;
 }
 
@@ -65,6 +67,7 @@ export function StateShell({
   tone = 'neutral',
   compact,
   role,
+  heading: Heading = 'h2',
   className,
 }: StateShellProps) {
   return (
@@ -86,7 +89,7 @@ export function StateShell({
       >
         <Icon aria-hidden className="size-5" />
       </span>
-      <h2 className="text-base font-semibold">{title}</h2>
+      <Heading className="text-base font-semibold">{title}</Heading>
       {children ? <div className="max-w-md text-sm text-muted-foreground">{children}</div> : null}
       {actions ? <div className="mt-1 flex flex-wrap justify-center gap-2">{actions}</div> : null}
     </div>
@@ -185,6 +188,8 @@ interface ErrorStateProps {
   retrying?: boolean;
   title?: string;
   compact?: boolean;
+  /** The state is the whole page: its title is the page's h1 and it links back. */
+  back?: { href: string; label: string };
   className?: string;
 }
 
@@ -194,6 +199,7 @@ export function ErrorState({
   retrying,
   title,
   compact,
+  back,
   className,
 }: ErrorStateProps) {
   const presentation = describeError(error);
@@ -203,6 +209,12 @@ export function ErrorState({
     : isApiError(error) && error.status >= 500
       ? ServerCrash
       : CircleAlert;
+  const retry =
+    presentation.retryable && onRetry ? (
+      <Button variant="outline" onClick={onRetry} loading={retrying}>
+        Try again
+      </Button>
+    ) : null;
   return (
     <StateShell
       icon={icon}
@@ -210,12 +222,18 @@ export function ErrorState({
       tone={presentation.tone === 'error' ? 'danger' : 'warning'}
       role="alert"
       compact={compact}
+      heading={back ? 'h1' : 'h2'}
       className={className}
       actions={
-        presentation.retryable && onRetry ? (
-          <Button variant="outline" onClick={onRetry} loading={retrying}>
-            Try again
-          </Button>
+        retry || back ? (
+          <>
+            {retry}
+            {back ? (
+              <Button asChild variant={retry ? 'ghost' : 'outline'}>
+                <Link href={back.href}>{back.label}</Link>
+              </Button>
+            ) : null}
+          </>
         ) : undefined
       }
     >
@@ -234,12 +252,15 @@ export const PermissionNotice = dynamic(
   { ssr: false },
 );
 
+/** A whole page that is not there: a wrong address, or a record chosen by an id that is gone. */
 export function NotFoundState({
   title = 'Page not found',
+  description = 'The page you asked for does not exist, or it was moved.',
   backHref = '/',
   backLabel = 'Go to the dashboard',
 }: {
   title?: string;
+  description?: React.ReactNode;
   backHref?: string;
   backLabel?: string;
 }) {
@@ -247,15 +268,47 @@ export function NotFoundState({
     <StateShell
       icon={SearchX}
       title={title}
+      heading="h1"
       actions={
         <Button asChild variant="outline">
           <Link href={backHref}>{backLabel}</Link>
         </Button>
       }
     >
-      <p>The page you asked for does not exist, or it was moved.</p>
+      <p>{description}</p>
     </StateShell>
   );
+}
+
+/**
+ * A detail screen whose record could not be read. The state is the whole page, so its title is the
+ * page's h1 and it always links back; a 404 says the item no longer exists (state model §5).
+ */
+export function DetailErrorState({
+  error,
+  onRetry,
+  notFoundTitle,
+  backHref,
+  backLabel,
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  /** "Order not found". */
+  notFoundTitle: string;
+  backHref: string;
+  backLabel: string;
+}) {
+  if (isApiError(error) && error.code === 'NOT_FOUND') {
+    return (
+      <NotFoundState
+        title={notFoundTitle}
+        description="This item no longer exists, or the link to it is wrong."
+        backHref={backHref}
+        backLabel={backLabel}
+      />
+    );
+  }
+  return <ErrorState error={error} onRetry={onRetry} back={{ href: backHref, label: backLabel }} />;
 }
 
 /** Start-up could not reach the API: not the same as being signed out. */

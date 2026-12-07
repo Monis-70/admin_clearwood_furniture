@@ -13,8 +13,9 @@ import { FormAlert } from '@/components/patterns/form/form-alert';
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
+  DetailErrorState,
   EmptyState,
-  ErrorState,
+  NotFoundState,
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
@@ -91,14 +92,11 @@ export function PageEditorScreen() {
   if (!canCall(e.page)) return <PermissionNotice area="pages" all={['cms.page.read']} />;
   if (!id)
     return (
-      <EmptyState
-        icon={LayoutTemplate}
+      <NotFoundState
         title="No page chosen"
-        action={
-          <Button asChild variant="outline">
-            <Link href="/content/pages">Back to pages</Link>
-          </Button>
-        }
+        description="Open a page from the list."
+        backHref="/content/pages"
+        backLabel="Back to pages"
       />
     );
   return <PageEditor id={id} />;
@@ -132,7 +130,16 @@ function PageEditor({ id }: { id: string }) {
     );
 
   if (page.isPending) return <SectionLoader label="Loading page…" />;
-  if (page.error) return <ErrorState error={page.error} onRetry={() => void page.refetch()} />;
+  if (page.error)
+    return (
+      <DetailErrorState
+        error={page.error}
+        onRetry={() => void page.refetch()}
+        notFoundTitle="Content page not found"
+        backHref="/content/pages"
+        backLabel="Back to pages"
+      />
+    );
   const p = page.data;
   const canUpdate = canCall(e.updatePage);
   const live = p.status === 'PUBLISHED' || p.status === 'SCHEDULED';

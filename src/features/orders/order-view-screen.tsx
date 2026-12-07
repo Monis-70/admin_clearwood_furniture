@@ -15,8 +15,10 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
+  DetailErrorState,
   EmptyState,
   ErrorState,
+  NotFoundState,
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
@@ -88,13 +90,11 @@ export function OrderViewScreen() {
     return <PermissionNotice area="orders" all={['order.order.read']} />;
   if (!id)
     return (
-      <EmptyState
+      <NotFoundState
         title="No order chosen"
-        action={
-          <Button asChild variant="outline">
-            <Link href="/orders">Back to orders</Link>
-          </Button>
-        }
+        description="Open an order from the list."
+        backHref="/orders"
+        backLabel="Back to orders"
       />
     );
   return <OrderView id={id} />;
@@ -115,7 +115,16 @@ function OrderView({ id }: { id: string }) {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: orderKeys.all });
 
   if (order.isPending) return <SectionLoader label="Loading order…" />;
-  if (order.error) return <ErrorState error={order.error} onRetry={() => void order.refetch()} />;
+  if (order.error)
+    return (
+      <DetailErrorState
+        error={order.error}
+        onRetry={() => void order.refetch()}
+        notFoundTitle="Order not found"
+        backHref="/orders"
+        backLabel="Back to orders"
+      />
+    );
   const o = order.data;
 
   return (

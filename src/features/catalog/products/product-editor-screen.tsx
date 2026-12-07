@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
-import { ErrorState, NotFoundState, PermissionNotice } from '@/components/patterns/states';
+import { DetailErrorState, NotFoundState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { Workbench, type WorkbenchIssue } from '@/components/patterns/workbench';
 import { Alert } from '@/components/ui/alert';
@@ -26,7 +26,6 @@ import { Skeleton } from '@/components/ui/surface';
 import { auditRoutes } from '@/lib/api/routes/audit';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
 import { productsRoutes } from '@/lib/api/routes/products';
-import { hasCode } from '@/lib/api/errors';
 import { formatCount, formatDateTime, formatNumber, formatRelative } from '@/lib/format/datetime';
 import { useRecentItems } from '@/lib/local-history';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -91,6 +90,7 @@ export function ProductEditorScreen() {
     return (
       <NotFoundState
         title="No product selected"
+        description="Open a product from the list."
         backHref="/catalog/products"
         backLabel="Back to products"
       />
@@ -130,14 +130,14 @@ function ProductEditor({ id, tab: current }: { id: string; tab: ProductTab }) {
     );
   }
   if (product.error) {
-    return hasCode(product.error, 'NOT_FOUND') ? (
-      <NotFoundState
-        title="Product not found"
+    return (
+      <DetailErrorState
+        error={product.error}
+        onRetry={() => void product.refetch()}
+        notFoundTitle="Product not found"
         backHref="/catalog/products"
         backLabel="Back to products"
       />
-    ) : (
-      <ErrorState error={product.error} onRetry={() => void product.refetch()} />
     );
   }
 

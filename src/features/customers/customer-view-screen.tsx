@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { KeyValueList } from '@/components/patterns/key-value-list';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
-  ErrorState,
+  DetailErrorState,
   NotFoundState,
   PermissionNotice,
   SectionLoader,
@@ -20,7 +20,6 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/surface';
-import { hasCode } from '@/lib/api/errors';
 import { cartsRoutes } from '@/lib/api/routes/carts';
 import { customersRoutes } from '@/lib/api/routes/customers';
 import { ordersRoutes } from '@/lib/api/routes/orders';
@@ -47,7 +46,14 @@ export function CustomerViewScreen() {
   const id = useSearchParams().get('id');
   if (!canCall(customersRoutes.get))
     return <PermissionNotice area="customers" all={['order.customer.read']} />;
-  if (!id) return <NotFoundState title="No customer chosen" {...BACK} />;
+  if (!id)
+    return (
+      <NotFoundState
+        title="No customer chosen"
+        description="Open a customer from the list."
+        {...BACK}
+      />
+    );
   return <CustomerView id={id} />;
 }
 
@@ -75,10 +81,13 @@ function CustomerView({ id }: { id: string }) {
 
   if (customer.isPending) return <SectionLoader label="Loading customer…" />;
   if (customer.error) {
-    return hasCode(customer.error, 'NOT_FOUND') ? (
-      <NotFoundState title="Customer not found" {...BACK} />
-    ) : (
-      <ErrorState error={customer.error} onRetry={() => void customer.refetch()} />
+    return (
+      <DetailErrorState
+        error={customer.error}
+        onRetry={() => void customer.refetch()}
+        notFoundTitle="Customer not found"
+        {...BACK}
+      />
     );
   }
   const c = customer.data;

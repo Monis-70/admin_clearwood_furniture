@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
-import { ErrorState, NotFoundState, PermissionNotice } from '@/components/patterns/states';
+import { DetailErrorState, NotFoundState, PermissionNotice } from '@/components/patterns/states';
 import { Workbench, type WorkbenchIssue } from '@/components/patterns/workbench';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/surface';
 import { auditRoutes } from '@/lib/api/routes/audit';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
-import { hasCode } from '@/lib/api/errors';
 import { formatCount, formatRelative } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -68,6 +67,7 @@ export function CollectionEditorScreen() {
     return (
       <NotFoundState
         title="No collection selected"
+        description="Open a collection from the list."
         backHref="/catalog/collections"
         backLabel="Back to collections"
       />
@@ -87,14 +87,14 @@ function CollectionEditor({ id, tab }: { id: string; tab: CollectionTab }) {
   });
   if (collection.isPending) return <Skeleton className="h-96 w-full" />;
   if (collection.error) {
-    return hasCode(collection.error, 'NOT_FOUND') ? (
-      <NotFoundState
-        title="Collection not found"
+    return (
+      <DetailErrorState
+        error={collection.error}
+        onRetry={() => void collection.refetch()}
+        notFoundTitle="Collection not found"
         backHref="/catalog/collections"
         backLabel="Back to collections"
       />
-    ) : (
-      <ErrorState error={collection.error} onRetry={() => void collection.refetch()} />
     );
   }
   const data = collection.data;
