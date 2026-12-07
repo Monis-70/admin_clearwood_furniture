@@ -208,11 +208,14 @@ function Detail({
           refresh();
         }}
       >
-        <TextField<Values>
-          name="altText"
-          label="Alt text"
-          description="Describes the image for screen readers and search engines."
-        />
+        {/* Alt text describes an image; a document or video has none to give. */}
+        {image ? (
+          <TextField<Values>
+            name="altText"
+            label="Alt text"
+            description="Describes the image for screen readers and search engines."
+          />
+        ) : null}
         <TextField<Values> name="title" label="Title" />
         <TextField<Values> name="tags" label="Tags" description="Separate with commas." />
         <SelectField<Values>
@@ -292,7 +295,8 @@ function Detail({
             >
               Replace file…
             </Button>
-            {canCall(mediaRoutes.reprocess) ? (
+            {/* Only images get renditions (backend image.processor supportsRenditions). */}
+            {image && canCall(mediaRoutes.reprocess) ? (
               <Button
                 variant="outline"
                 size="sm"

@@ -66,4 +66,28 @@ describe('MediaDrawer', () => {
     expect(held.className).toMatch(/bg-danger-bg/);
     expect(within(sheet).queryByText(/image\/png|quarantined/)).not.toBeInTheDocument();
   });
+
+  it('offers a document no alt text and no sizes to regenerate; an image keeps both', async () => {
+    const { unmount } = renderDrawer(
+      asset({
+        id: 'med_pdf',
+        kind: 'DOCUMENT',
+        originalName: 'care-guide.pdf',
+        mimeType: 'application/pdf',
+        width: null,
+        height: null,
+      }),
+    );
+    const pdf = await screen.findByRole('dialog', { name: 'care-guide.pdf' });
+    expect(within(pdf).getByLabelText('Title')).toBeInTheDocument();
+    expect(within(pdf).queryByLabelText(/Alt text/)).not.toBeInTheDocument();
+    expect(within(pdf).queryByRole('button', { name: 'Regenerate sizes' })).not.toBeInTheDocument();
+    expect(within(pdf).getByRole('button', { name: 'Replace file…' })).toBeInTheDocument();
+    unmount();
+
+    renderDrawer(asset({ id: 'med_img', originalName: 'sofa.jpg' }));
+    const image = await screen.findByRole('dialog', { name: 'sofa.jpg' });
+    expect(within(image).getByLabelText(/Alt text/)).toBeInTheDocument();
+    expect(within(image).getByRole('button', { name: 'Regenerate sizes' })).toBeInTheDocument();
+  });
 });
