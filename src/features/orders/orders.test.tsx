@@ -589,19 +589,25 @@ describe('Orders', () => {
       'id=ord_1&tab=integrity',
     );
 
-    const rows = within(await screen.findByRole('list', { name: 'Checks' })).getAllByRole(
+    const failing = within(
+      await screen.findByRole('list', { name: 'Checks that fail' }),
+    ).getAllByRole('listitem');
+    expect(screen.getByText('2 of 4 checks fail. Each one says what to do.')).toBeInTheDocument();
+    expect(failing[0]).toHaveTextContent('A closed order keeps no money');
+    expect(failing[0]).toHaveTextContent(/Expected ₹\s?0, found ₹\s?24,999/);
+    expect(failing[0]).toHaveTextContent(/What to do: .*refunded in full/);
+    expect(failing[1]).toHaveTextContent('No more shipped than ordered (SKU OSLO-3)');
+    expect(failing[1]).toHaveTextContent('Expected 2, found 3');
+    // Passing checks carry no figures: a limit would read "expected X, found 0" as if it failed.
+    expect(screen.getByText('The other 2 checks pass')).toBeInTheDocument();
+    const passing = within(screen.getByRole('list', { name: 'Checks that pass' })).getAllByRole(
       'listitem',
     );
-    expect(screen.getByText('2 of 4 checks fail. Each one says what to do.')).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent('A closed order keeps no money');
-    expect(rows[0]).toHaveTextContent(/Expected ₹\s?0, found ₹\s?24,999/);
-    expect(rows[0]).toHaveTextContent(/What to do: .*refunded in full/);
-    expect(rows[1]).toHaveTextContent('No more shipped than ordered (SKU OSLO-3)');
-    expect(rows[1]).toHaveTextContent('Expected 2, found 3');
-    expect(rows[2]).toHaveTextContent('The confirmed order has taken its stock off');
-    expect(rows[2]).not.toHaveTextContent('What to do');
-    expect(rows[3]).toHaveTextContent('check_from_a_later_phase');
-    expect(rows[3]).toHaveTextContent('A sentence from the server.');
+    expect(passing[0]).toHaveTextContent('The confirmed order has taken its stock off');
+    expect(passing[0]).not.toHaveTextContent(/What to do|Expected/);
+    expect(passing[1]).toHaveTextContent('check_from_a_later_phase');
+    expect(passing[1]).toHaveTextContent('A sentence from the server.');
+    expect(passing[1]).not.toHaveTextContent('Expected');
     await expectNoA11yViolations(container);
   });
 

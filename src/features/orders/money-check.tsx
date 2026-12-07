@@ -32,7 +32,7 @@ export function MoneyCheck({ order }: { order: AdminOrderDetailDto }) {
   });
   const data = check.data ?? order.integrity;
   const failed = data.checks.filter((c) => !c.ok);
-  const rows = [...failed, ...data.checks.filter((c) => c.ok)];
+  const passed = data.checks.filter((c) => c.ok);
   return (
     <section aria-label="Money check" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,14 +58,46 @@ export function MoneyCheck({ order }: { order: AdminOrderDetailDto }) {
           ? `All ${formatNumber(data.checks.length)} checks pass.`
           : `${formatNumber(failed.length)} of ${formatNumber(data.checks.length)} checks fail. Each one says what to do.`}
       </Alert>
-      {rows.length > 0 ? (
-        <ul aria-label="Checks" className="flex flex-col divide-y rounded-md border text-sm">
-          {rows.map((c) => (
+      {failed.length > 0 ? (
+        <ul
+          aria-label="Checks that fail"
+          className="flex flex-col divide-y rounded-md border text-sm"
+        >
+          {failed.map((c) => (
             <CheckRow key={c.name} check={c} />
           ))}
         </ul>
       ) : null}
+      {passed.length > 0 ? (
+        // Passing checks need no figures: a limit ("no more refunded than paid") would read
+        // "expected ₹2,13,192, found ₹0" as if it failed.
+        <details className="rounded-md border text-sm">
+          <summary className="cursor-pointer px-4 py-2 font-medium">
+            {failed.length > 0
+              ? `The other ${formatNumber(passed.length)} checks pass`
+              : `Show the ${formatNumber(passed.length)} checks`}
+          </summary>
+          <ul aria-label="Checks that pass" className="flex flex-col divide-y border-t">
+            {passed.map((c) => (
+              <PassRow key={c.name} check={c} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </section>
+  );
+}
+
+function PassRow({ check }: { check: Check }) {
+  const copy = describeCheck(check.name);
+  return (
+    <li className="flex flex-col gap-1 px-4 py-2">
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge tone="success">Passes</Badge>
+        <span className={copy.known ? '' : 'font-mono text-xs'}>{copy.label}</span>
+      </span>
+      {copy.known ? null : <span className="text-muted-foreground">{check.message}</span>}
+    </li>
   );
 }
 
@@ -75,14 +107,14 @@ function CheckRow({ check }: { check: Check }) {
   return (
     <li className="flex flex-col gap-1 px-4 py-2">
       <span className="flex flex-wrap items-center gap-2">
-        <Badge tone={check.ok ? 'success' : 'danger'}>{check.ok ? 'Passes' : 'Fails'}</Badge>
+        <Badge tone="danger">Fails</Badge>
         <span className={copy.known ? 'font-medium' : 'font-mono text-xs'}>{copy.label}</span>
       </span>
       {copy.known ? null : <span className="text-muted-foreground">{check.message}</span>}
       <span className="tabular text-muted-foreground">
         Expected {figure(check.expected, unit)}, found {figure(check.actual, unit)}
       </span>
-      {!check.ok && copy.known ? (
+      {copy.known ? (
         <span>
           <span className="font-medium">What to do: </span>
           {copy.todo}
