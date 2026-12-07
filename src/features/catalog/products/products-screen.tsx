@@ -202,7 +202,10 @@ function ProductsList() {
           ) : (
             <>
               <StatusBadge status={row.original.status} registry={PRODUCT_STATUS} />
-              <StatusBadge status={row.original.publication} registry={PUBLICATION} />
+              {/* A draft is never published and an archived product never shown: one word says it. */}
+              {row.original.publication === row.original.status ? null : (
+                <StatusBadge status={row.original.publication} registry={PUBLICATION} />
+              )}
             </>
           )}
         </span>

@@ -78,11 +78,14 @@ function Orders() {
       id: 'status',
       meta: { label: 'Status', mobile: 'detail' },
       header: 'Status',
+      cell: ({ row }) => <StatusBadge status={row.original.status} registry={ORDER_STATUS} />,
+    },
+    {
+      id: 'payment',
+      meta: { label: 'Payment', mobile: 'detail' },
+      header: 'Payment',
       cell: ({ row }) => (
-        <span className="flex flex-wrap gap-1">
-          <StatusBadge status={row.original.status} registry={ORDER_STATUS} />
-          <StatusBadge status={row.original.paymentStatus} registry={PAYMENT_STATUS} />
-        </span>
+        <StatusBadge status={row.original.paymentStatus} registry={PAYMENT_STATUS} />
       ),
     },
     {

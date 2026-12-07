@@ -223,6 +223,40 @@ describe('Orders', () => {
     expect(await screen.findByText("You don't have access to orders")).toBeInTheDocument();
   });
 
+  it('says the order status and the payment status in their own columns', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders`,
+        guarded(() =>
+          ok(
+            [
+              {
+                ...row,
+                id: 'ord_2',
+                orderNumber: 'CW-1002',
+                status: 'CANCELLED',
+                paymentStatus: 'CANCELLED',
+              },
+            ],
+            200,
+            meta(1),
+          ),
+        ),
+      ),
+    );
+    render(<OrdersScreen />, 'ORDER_MANAGER', '/orders');
+    const table = await screen.findByRole('table', { name: 'Orders' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    const cells = within(within(table).getByRole('link', { name: 'CW-1002' }).closest('tr')!)
+      .getAllByRole('cell')
+      .map((c) => c.textContent);
+    expect(cells[headers.indexOf('Status')]).toContain('Stopped; stock returned.');
+    expect(cells[headers.indexOf('Status')]).not.toContain('The payment was cancelled.');
+    expect(cells[headers.indexOf('Payment')]).toContain('The payment was cancelled.');
+  });
+
   it("lists one customer's orders when the customer page links here, and says so", async () => {
     const searches: string[] = [];
     server.use(
