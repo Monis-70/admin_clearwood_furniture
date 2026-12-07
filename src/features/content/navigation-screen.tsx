@@ -73,7 +73,13 @@ function Navigation() {
     ...cachePolicy.list,
   });
   if (menus.isPending) return <SectionLoader label="Loading menus…" />;
-  if (menus.error) return <ErrorState error={menus.error} onRetry={() => void menus.refetch()} />;
+  if (menus.error)
+    return (
+      <>
+        <PageHeader title="Navigation menus" />
+        <ErrorState error={menus.error} onRetry={() => void menus.refetch()} />
+      </>
+    );
   const key = menuParam ?? menus.data[0]?.key ?? null;
   return (
     <>

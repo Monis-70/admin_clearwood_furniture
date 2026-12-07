@@ -69,13 +69,16 @@ function Faqs() {
   if (faqs.isPending || groups.isPending) return <SectionLoader label="Loading FAQs…" />;
   if (faqs.error || groups.error)
     return (
-      <ErrorState
-        error={faqs.error ?? groups.error}
-        onRetry={() => {
-          void faqs.refetch();
-          void groups.refetch();
-        }}
-      />
+      <>
+        <PageHeader title="FAQs" />
+        <ErrorState
+          error={faqs.error ?? groups.error}
+          onRetry={() => {
+            void faqs.refetch();
+            void groups.refetch();
+          }}
+        />
+      </>
     );
 
   const sortedGroups = [...groups.data].sort((a, b) => a.position - b.position);

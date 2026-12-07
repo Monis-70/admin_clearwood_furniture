@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import { renderWithProviders } from '@/tests/render';
 
+import { PermissionNotice } from './permission-notice';
 import { DetailErrorState } from './states';
 
 const failure = (status: number, code: string) =>
@@ -48,5 +49,22 @@ describe('DetailErrorState', () => {
     );
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/orders');
+  });
+});
+
+describe('PermissionNotice', () => {
+  it('is the page heading when it is the whole page, and a section heading inside one', () => {
+    const { unmount } = renderWithProviders(
+      <PermissionNotice area="the audit log" all={['system.audit.read']} />,
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: "You don't have access to the audit log" }),
+    ).toBeVisible();
+    unmount();
+
+    renderWithProviders(<PermissionNotice area="page history" all={['cms.page.read']} compact />);
+    expect(
+      screen.getByRole('heading', { level: 2, name: "You don't have access to page history" }),
+    ).toBeVisible();
   });
 });

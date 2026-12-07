@@ -301,6 +301,22 @@ describe('FaqsScreen', () => {
     version: 1,
   });
 
+  it('keeps its heading when the questions cannot be read', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/faqs`,
+        guarded(() => errorBody(503, 'SERVICE_UNAVAILABLE', 'Service unavailable')),
+      ),
+      http.get(
+        `${API}/admin/cms/faq-categories`,
+        guarded(() => ok([])),
+      ),
+    );
+    render(<FaqsScreen />, 'CONTENT_MANAGER', '/content/faqs');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
+    expect(screen.getByRole('heading', { level: 1, name: 'FAQs' })).toBeVisible();
+  });
+
   it('reorders questions and saves every position in one request', async () => {
     server.use(
       http.get(

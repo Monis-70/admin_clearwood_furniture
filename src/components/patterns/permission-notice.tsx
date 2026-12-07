@@ -15,6 +15,7 @@ interface PermissionNoticeProps {
   area: string;
   all?: readonly Permission[];
   any?: readonly Permission[];
+  /** Inside a screen (a tab, a panel); otherwise the notice is the whole page and its h1. */
   compact?: boolean;
 }
 
@@ -27,6 +28,7 @@ export function PermissionNotice({ area, all = [], any = [], compact }: Permissi
       title={`You don't have access to ${area}`}
       tone="warning"
       compact={compact}
+      heading={compact ? 'h2' : 'h1'}
       actions={
         compact ? undefined : (
           <Button asChild variant="outline">

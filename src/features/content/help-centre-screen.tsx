@@ -77,13 +77,16 @@ function HelpCentre() {
   if (tree.isPending || articles.isPending) return <SectionLoader label="Loading help centre…" />;
   if (tree.error || articles.error)
     return (
-      <ErrorState
-        error={tree.error ?? articles.error}
-        onRetry={() => {
-          void tree.refetch();
-          void articles.refetch();
-        }}
-      />
+      <>
+        <PageHeader title="Help centre" />
+        <ErrorState
+          error={tree.error ?? articles.error}
+          onRetry={() => {
+            void tree.refetch();
+            void articles.refetch();
+          }}
+        />
+      </>
     );
 
   const flat = flattenHelp(tree.data);
