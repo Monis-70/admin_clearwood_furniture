@@ -307,6 +307,29 @@ const BY_CODE: Record<string, Rule> = {
     action: 'reload',
     tone: 'warning',
   },
+  ORDER_NOT_SHIPPABLE: {
+    title: 'This order cannot be shipped',
+    message:
+      'Only a confirmed order that is being prepared, is packed or is on its way can be shipped.',
+    tone: 'warning',
+  },
+  SHIPMENT_OVER_QUANTITY: {
+    title: 'More than is left to ship',
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'warning',
+  },
+  SHIPMENT_EMPTY: {
+    title: 'Nothing left to ship',
+    message: 'Every item on this order is already in a parcel or was cancelled.',
+    tone: 'info',
+  },
+  SHIPMENT_ITEM_INVALID: {
+    title: 'Not on this order',
+    message: 'An item you chose is no longer on this order. Reload the order and try again.',
+    action: 'reload',
+    tone: 'warning',
+  },
   REFUND_LINE_EXCEEDED: {
     title: 'Items already refunded',
     message: "Another refund has already returned some of these items. Check the order's refunds.",

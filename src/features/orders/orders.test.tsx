@@ -178,6 +178,16 @@ const shipment = {
   version: 1,
   createdAt: '2026-09-25T05:00:00.000Z',
 };
+/** One line of the server's `remaining` (backend `shipmentService.remainingQuantities`). */
+const left = (counts: { shipped: number; remaining: number }) => ({
+  orderItemId: 'oi_1',
+  sku: 'OSLO-3',
+  productName: 'Oslo sofa',
+  variantName: null,
+  ordered: 2,
+  cancelled: 0,
+  ...counts,
+});
 
 function render(
   ui: React.ReactElement,
@@ -582,7 +592,12 @@ describe('Orders', () => {
       ),
       http.get(
         `${API}/admin/orders/CW-1001/shipments`,
-        guarded(() => ok({ shipments: created ? [shipment] : [] })),
+        guarded(() =>
+          ok({
+            shipments: created ? [shipment] : [],
+            remaining: [left({ shipped: created ? 1 : 0, remaining: created ? 1 : 2 })],
+          }),
+        ),
       ),
       http.post(
         `${API}/admin/orders/CW-1001/shipments`,
@@ -639,6 +654,43 @@ describe('Orders', () => {
     );
     expect(keys).toHaveLength(2);
     expect(keys.every((k) => typeof k === 'string' && k.length > 10)).toBe(true);
+  });
+
+  it('offers only what the server says is left to ship, never units already in a packed parcel', async () => {
+    // One of the two sofas sits in a packed parcel; the order line still says nothing is fulfilled.
+    let counts = { shipped: 1, remaining: 1 };
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() =>
+          ok({ shipments: [{ ...shipment, status: 'READY' }], remaining: [left(counts)] }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+
+    await user.click(await screen.findByRole('button', { name: 'Ship items' }));
+    const dialog = await screen.findByRole('dialog');
+    const qty = await within(dialog).findByLabelText('Quantity of Oslo sofa to ship');
+    expect(qty).toHaveValue('1');
+    expect(within(qty.closest('tr')!).getAllByRole('cell')[1]).toHaveTextContent('1');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Both sofas are in parcels now: the dialog says so and offers nothing to create.
+    counts = { shipped: 2, remaining: 0 };
+    await user.click(screen.getByRole('button', { name: 'Ship items' }));
+    const again = await screen.findByRole('dialog');
+    expect(await within(again).findByText('Nothing left to ship')).toBeInTheDocument();
+    expect(
+      within(again).queryByRole('button', { name: 'Create shipment' }),
+    ).not.toBeInTheDocument();
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')).toHaveLength(0);
   });
 });
 

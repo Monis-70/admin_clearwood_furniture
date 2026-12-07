@@ -1,11 +1,14 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
+import { ErrorState, SectionLoader } from '@/components/patterns/states';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,8 +23,9 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
+import { cachePolicy } from '@/lib/query/policies';
 
-import { ordersApi } from './api';
+import { orderKeys, ordersApi, type ShipmentRemainingLine } from './api';
 import { ORDER_STATUS, REFUND_REASON_LABELS, allowedFrom } from './model';
 
 function Frame({
@@ -283,7 +287,9 @@ export function CancelOrderDialog({
 
 /**
  * A manual shipment for some or all items still to ship. Courier booking is on hold, so the
- * shipment is recorded by hand and tracked with the tracking number the courier gives.
+ * shipment is recorded by hand and tracked with the tracking number the courier gives. What is left
+ * to ship is the server's `remaining` (units already in a packed parcel count as shipped), never a
+ * figure worked out here.
  */
 export function CreateShipmentDialog({
   order,
@@ -294,14 +300,15 @@ export function CreateShipmentDialog({
   onClose(): void;
   onDone(shipmentNumber: string): void;
 }) {
+  const left = useQuery({
+    queryKey: orderKeys.shipmentsFor(order.orderNumber),
+    queryFn: ({ signal }) => ordersApi.shipmentsFor(order.orderNumber, signal),
+    ...cachePolicy.live,
+  });
+  const lines = (left.data?.remaining ?? []).filter((l) => l.remaining > 0);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const qtyOf = (l: ShipmentRemainingLine) => qty[l.orderItemId] ?? String(l.remaining);
   const keyFor = useIdempotencyKey();
-  const lines = order.order.items.map((item) => ({
-    item,
-    open: Math.max(0, item.qty - item.fulfilledQty - item.cancelledQty),
-  }));
-  const [qty, setQty] = useState<Record<string, string>>(() =>
-    Object.fromEntries(lines.map((l) => [l.item.id, String(l.open)])),
-  );
   const [pkg, setPkg] = useState({
     weightGrams: '',
     lengthMm: '',
@@ -319,12 +326,12 @@ export function CreateShipmentDialog({
     setError(null);
     const items: { orderItemId: string; qty: number }[] = [];
     for (const l of lines) {
-      const raw = (qty[l.item.id] ?? '').trim();
+      const raw = qtyOf(l).trim();
       if (!raw || raw === '0') continue;
       const n = Number(raw);
       if (!Number.isInteger(n) || n < 1)
-        return setProblem(`${l.item.productName}: a whole number of items.`);
-      items.push({ orderItemId: l.item.id, qty: n });
+        return setProblem(`${l.productName}: a whole number of items.`);
+      items.push({ orderItemId: l.orderItemId, qty: n });
     }
     if (items.length === 0) return setProblem('Choose at least one item to ship.');
     const packageBody: Record<string, number> = {};
@@ -348,11 +355,13 @@ export function CreateShipmentDialog({
       onDone(shipment.shipmentNumber);
     } catch (e) {
       setError(e);
+      void left.refetch();
     } finally {
       setBusy(false);
     }
   };
 
+  const nothingLeft = left.isSuccess && lines.length === 0;
   return (
     <Frame
       wide
@@ -363,82 +372,96 @@ export function CreateShipmentDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {nothingLeft ? 'Close' : 'Cancel'}
           </Button>
-          <Button onClick={() => void run()} loading={busy}>
-            Create shipment
-          </Button>
+          {left.isSuccess && !nothingLeft ? (
+            <Button onClick={() => void run()} loading={busy}>
+              Create shipment
+            </Button>
+          ) : null}
         </>
       }
     >
       <OnHoldNotice domain="shipping" />
-      <FormAlert error={error} messages={problem ? [problem] : []} />
-      <table className="w-full text-sm">
-        <caption className="sr-only">Items to ship</caption>
-        <thead>
-          <tr className="text-left text-muted-foreground">
-            <th className="py-1 font-medium">Item</th>
-            <th className="py-1 text-right font-medium">Still to ship</th>
-            <th className="py-1 text-right font-medium">In this shipment</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => (
-            <tr key={l.item.id} className="border-t">
-              <td className="py-1.5">
-                {l.item.productName}
-                <span className="block text-xs text-muted-foreground">
-                  {[l.item.variantName, l.item.sku].filter(Boolean).join(' · ')}
-                </span>
-              </td>
-              <td className="tabular py-1.5 text-right">{l.open}</td>
-              <td className="py-1.5 text-right">
+      {left.isPending ? (
+        <SectionLoader label="Loading what is left to ship…" />
+      ) : left.error ? (
+        <ErrorState error={left.error} onRetry={() => void left.refetch()} compact />
+      ) : nothingLeft ? (
+        <Alert tone="info" title="Nothing left to ship">
+          Every item on this order is already in a parcel or was cancelled.
+        </Alert>
+      ) : (
+        <>
+          <FormAlert error={error} messages={problem ? [problem] : []} />
+          <table className="w-full text-sm">
+            <caption className="sr-only">Items to ship</caption>
+            <thead>
+              <tr className="text-left text-muted-foreground">
+                <th className="py-1 font-medium">Item</th>
+                <th className="py-1 text-right font-medium">Still to ship</th>
+                <th className="py-1 text-right font-medium">In this shipment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.orderItemId} className="border-t">
+                  <td className="py-1.5">
+                    {l.productName}
+                    <span className="block text-xs text-muted-foreground">
+                      {[l.variantName, l.sku].filter(Boolean).join(' · ')}
+                    </span>
+                  </td>
+                  <td className="tabular py-1.5 text-right">{l.remaining}</td>
+                  <td className="py-1.5 text-right">
+                    <Input
+                      aria-label={`Quantity of ${l.productName} to ship`}
+                      inputMode="numeric"
+                      className="ml-auto w-20 text-right"
+                      value={qtyOf(l)}
+                      onChange={(e) => setQty((q) => ({ ...q, [l.orderItemId]: e.target.value }))}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <fieldset className="grid gap-3 rounded-md border p-3 sm:grid-cols-5">
+            <legend className="px-1 text-sm font-medium">Package (optional)</legend>
+            {(
+              [
+                ['weightGrams', 'Weight (g)'],
+                ['lengthMm', 'Length (mm)'],
+                ['widthMm', 'Width (mm)'],
+                ['heightMm', 'Height (mm)'],
+                ['packageCount', 'Boxes'],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="flex flex-col gap-1">
+                <Label htmlFor={`pkg-${key}`} className="text-xs">
+                  {label}
+                </Label>
                 <Input
-                  aria-label={`Quantity of ${l.item.productName} to ship`}
+                  id={`pkg-${key}`}
                   inputMode="numeric"
-                  className="ml-auto w-20 text-right"
-                  value={qty[l.item.id] ?? ''}
-                  onChange={(e) => setQty((q) => ({ ...q, [l.item.id]: e.target.value }))}
+                  value={pkg[key]}
+                  onChange={(e) => setPkg((p) => ({ ...p, [key]: e.target.value }))}
                 />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <fieldset className="grid gap-3 rounded-md border p-3 sm:grid-cols-5">
-        <legend className="px-1 text-sm font-medium">Package (optional)</legend>
-        {(
-          [
-            ['weightGrams', 'Weight (g)'],
-            ['lengthMm', 'Length (mm)'],
-            ['widthMm', 'Width (mm)'],
-            ['heightMm', 'Height (mm)'],
-            ['packageCount', 'Boxes'],
-          ] as const
-        ).map(([key, label]) => (
-          <div key={key} className="flex flex-col gap-1">
-            <Label htmlFor={`pkg-${key}`} className="text-xs">
-              {label}
-            </Label>
-            <Input
-              id={`pkg-${key}`}
-              inputMode="numeric"
-              value={pkg[key]}
-              onChange={(e) => setPkg((p) => ({ ...p, [key]: e.target.value }))}
+              </div>
+            ))}
+          </fieldset>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="shipment-note">Note (optional)</Label>
+            <Textarea
+              id="shipment-note"
+              rows={2}
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
             />
           </div>
-        ))}
-      </fieldset>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="shipment-note">Note (optional)</Label>
-        <Textarea
-          id="shipment-note"
-          rows={2}
-          maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </div>
+        </>
+      )}
     </Frame>
   );
 }

@@ -118,10 +118,29 @@ describe('describeError', () => {
       'CUSTOMER_CLOSED',
       'This customer closed their account, so it can’t be blocked or unblocked.',
     ],
+    [
+      422,
+      'ORDER_NOT_SHIPPABLE',
+      'Only a confirmed order that is being prepared, is packed or is on its way can be shipped.',
+    ],
+    [422, 'SHIPMENT_EMPTY', 'Every item on this order is already in a parcel or was cancelled.'],
+    [
+      422,
+      'SHIPMENT_ITEM_INVALID',
+      'An item you chose is no longer on this order. Reload the order and try again.',
+    ],
   ])('explains %i %s in the agreed words, not the server sentence', (status, code, text) => {
     const result = describeError(error(status, code, 'Server sentence.'));
     expect(result.message).toBe(text);
     expect(result.retryable).toBe(false);
+  });
+
+  it('names an over-shipping refusal and keeps the server sentence, which says what is left', () => {
+    const result = describeError(
+      error(422, 'SHIPMENT_OVER_QUANTITY', 'Only 1 of OSLO-3 is left to ship'),
+    );
+    expect(result.title).toBe('More than is left to ship');
+    expect(result.message).toBe('Only 1 of OSLO-3 is left to ship');
   });
 
   it('references the API trace id, else the request id', () => {

@@ -40,9 +40,26 @@ export interface SimpleQuery {
   [key: string]: string | number | undefined;
 }
 
+/**
+ * One line of `remaining` in `GET /admin/orders/{orderNumber}/shipments`. The shared contracts type
+ * that body as "any object", so this follows `shipmentService.remainingQuantities()` at the pinned
+ * backend: `shipped` counts every parcel that is not cancelled (packed ones too), and `remaining` is
+ * what the server will still accept in a new shipment.
+ */
+export interface ShipmentRemainingLine {
+  orderItemId: string;
+  sku: string;
+  productName: string;
+  variantName: string | null;
+  ordered: number;
+  cancelled: number;
+  shipped: number;
+  remaining: number;
+}
+
 export interface OrderShipments {
   shipments: ShipmentDto[];
-  remaining?: Record<string, number> | { orderItemId: string; qty: number }[];
+  remaining: ShipmentRemainingLine[];
 }
 
 export interface InvoiceIssued {
