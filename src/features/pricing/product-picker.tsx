@@ -30,6 +30,7 @@ export function ProductPicker({
   actionLabel?: string;
 }) {
   const [term, setTerm] = useState('');
+  const [typed, setTyped] = useState('');
   const query: ProductListQuery = { page: 1, limit: 8, order: 'asc', sort: 'name', q: term };
   const results = useQuery({
     queryKey: catalogKeys.products(query),
@@ -37,6 +38,9 @@ export function ProductPicker({
     enabled: term.length >= 2,
     ...cachePolicy.list,
   });
+  // While a new term waits for its debounce or its answer, the previous term's products are not
+  // offered: a click would pick the wrong one.
+  const searching = typed.trim() !== term || results.isPending || results.isPlaceholderData;
   const items: AdminProductSummaryDto[] = (results.data?.items ?? []).filter(
     (p) => !exclude.includes(p.id),
   );
@@ -46,13 +50,14 @@ export function ProductPicker({
       <SearchInput
         value={term}
         onSearch={setTerm}
+        onTextChange={setTyped}
         label={label}
         placeholder={label}
         minLength={2}
       />
-      {term.length >= 2 ? (
+      {term.length >= 2 && typed.trim().length >= 2 ? (
         <ul className="flex flex-col divide-y rounded-md border" aria-label="Matching products">
-          {results.isPending ? (
+          {searching ? (
             <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>
           ) : results.error ? (
             <li className="px-3 py-2 text-sm text-destructive">The search failed. Try again.</li>

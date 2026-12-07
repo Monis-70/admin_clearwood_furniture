@@ -38,7 +38,10 @@ export function ProductSearch({
     enabled: term.length >= 2,
     ...cachePolicy.list,
   });
-  const items = (results.data?.items ?? []).filter((p) => !exclude?.has(p.id));
+  // Results are offered only for what is in the box now: while a new term waits for its debounce
+  // or its answer, the previous term's products are not clickable (they would add the wrong one).
+  const current = text.trim() === term && !results.isPlaceholderData;
+  const items = current ? (results.data?.items ?? []).filter((p) => !exclude?.has(p.id)) : [];
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -53,7 +56,7 @@ export function ProductSearch({
       />
       {term.length >= 2 ? (
         <div role="status" aria-live="polite" className="text-xs text-muted-foreground">
-          {results.isFetching
+          {results.isFetching || !current
             ? 'Searching…'
             : `${items.length} result${items.length === 1 ? '' : 's'}`}
         </div>

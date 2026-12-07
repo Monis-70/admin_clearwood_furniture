@@ -15,6 +15,8 @@ interface SearchInputProps {
   placeholder?: string;
   /** Shorter terms are not sent (they rarely help and cost a request each). */
   minLength?: number;
+  /** Every keystroke, before the debounce: lets a picker hide results of the previous term. */
+  onTextChange?(text: string): void;
   className?: string;
 }
 
@@ -25,6 +27,7 @@ export function SearchInput({
   label,
   placeholder,
   minLength = 1,
+  onTextChange,
   className,
 }: SearchInputProps) {
   const [text, setText] = useState(value);
@@ -62,7 +65,10 @@ export function SearchInput({
         aria-label={label}
         placeholder={placeholder ?? label}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          onTextChange?.(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             const term = text.trim();
@@ -80,6 +86,7 @@ export function SearchInput({
           aria-label="Clear search"
           onClick={() => {
             setText('');
+            onTextChange?.('');
             committed.current = '';
             onSearch('');
           }}
