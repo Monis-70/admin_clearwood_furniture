@@ -7,9 +7,15 @@ import type {
 import type { AdminOrderDetailDto, AdminOrderRowDto, LedgerCheckDto } from '@shared/types/order';
 
 import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
+import { registerErrorRules } from '@/lib/api/error-messages';
 import { ordersRoutes } from '@/lib/api/routes/orders';
 import { paymentsRoutes } from '@/lib/api/routes/payments';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
+
+import { ORDER_MONEY_ERRORS } from './error-words';
+
+// Every orders screen and dialog reads through this module, so its refusals have words there.
+registerErrorRules(ORDER_MONEY_ERRORS);
 
 export interface OrderListQuery {
   page: number;

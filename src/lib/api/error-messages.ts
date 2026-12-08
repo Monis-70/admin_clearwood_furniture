@@ -13,7 +13,12 @@ export interface ErrorPresentation {
   tone: ErrorTone;
 }
 
-type Rule = Partial<ErrorPresentation> & { useServerMessage?: boolean };
+type Rule = Partial<ErrorPresentation> & {
+  useServerMessage?: boolean;
+  /** Words built from the refusal's `details`; null falls back to the rule's other words. */
+  fromDetails?: (error: ApiError) => string | null;
+};
+export type ErrorRule = Rule;
 
 /**
  * Plain-language copy for the codes the admin can meet. `useServerMessage` keeps the API's own
@@ -330,12 +335,6 @@ const BY_CODE: Record<string, Rule> = {
     action: 'reload',
     tone: 'warning',
   },
-  REFUND_LINE_EXCEEDED: {
-    title: 'Items already refunded',
-    message: "Another refund has already returned some of these items. Check the order's refunds.",
-    action: 'reload',
-    tone: 'warning',
-  },
   RETURN_ALREADY_COMPLETING: {
     title: 'Already being completed',
     message: 'This return is already being completed. Refresh in a moment.',
@@ -417,6 +416,14 @@ const FALLBACK: ErrorPresentation = {
   tone: 'error',
 };
 
+/**
+ * A feature's words for the codes only its screens meet. They load with the feature instead of
+ * with every page; a code worded here as well takes the feature's words.
+ */
+export function registerErrorRules(rules: Readonly<Record<string, Rule>>): void {
+  Object.assign(BY_CODE, rules);
+}
+
 function waitHint(error: ApiError): string | null {
   if (error.retryAfterSeconds === null || error.retryAfterSeconds <= 0) return null;
   const s = error.retryAfterSeconds;
@@ -449,7 +456,11 @@ export function describeError(error: unknown): ErrorPresentation {
     error.status >= 400 && error.status < 500 && error.message ? error.message : null;
   const useServer = rule.useServerMessage ?? (!BY_CODE[error.code] && serverSentence !== null);
 
-  let message = (useServer ? serverSentence : null) ?? rule.message ?? FALLBACK.message;
+  let message =
+    rule.fromDetails?.(error) ??
+    (useServer ? serverSentence : null) ??
+    rule.message ??
+    FALLBACK.message;
   const hint = error.code === 'ACCOUNT_LOCKED' ? lockedHint(error) : waitHint(error);
   if (hint) message = `${message} ${hint}`;
 

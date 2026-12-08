@@ -104,11 +104,6 @@ describe('describeError', () => {
     ],
     [
       409,
-      'REFUND_LINE_EXCEEDED',
-      "Another refund has already returned some of these items. Check the order's refunds.",
-    ],
-    [
-      409,
       'ORDER_CHANGED',
       'This order changed while you were working on it. Reload it and try again.',
     ],

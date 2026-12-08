@@ -1,0 +1,134 @@
+import type { ErrorRule } from '@/lib/api/error-messages';
+import type { ApiError } from '@/lib/api/errors';
+import { formatDateTime } from '@/lib/format/datetime';
+
+const detail = (error: ApiError, key: string): unknown =>
+  error.details && typeof error.details === 'object'
+    ? (error.details as Record<string, unknown>)[key]
+    : undefined;
+
+/**
+ * Words for the money refusals of backend Phase 3 (4ef517f, ADM-04): cash on delivery, refunds,
+ * credit notes, payment settings, reconciliation and the status guard. Most keep the API's
+ * sentence, which is written for staff and names the order or the amount; the title names the
+ * situation. The orders API module registers them, so they load with the screens that can meet
+ * them rather than with every page.
+ */
+export const ORDER_MONEY_ERRORS: Readonly<Record<string, ErrorRule>> = {
+  STATUS_REQUIRES_ACTION: { title: 'Use its own action', useServerMessage: true, tone: 'warning' },
+  COD_NOT_COLLECTABLE: {
+    title: 'Not out for delivery yet',
+    message: 'Cash is recorded once the order is out for delivery or delivered.',
+    tone: 'warning',
+  },
+  COD_ALREADY_COLLECTED: {
+    title: 'Already recorded',
+    message: 'The cash for this order is already recorded. Reload the order to see it.',
+    fromDetails: (error) => {
+      const at = detail(error, 'collectedAt');
+      return typeof at === 'string' ? `Already recorded on ${formatDateTime(at)}.` : null;
+    },
+    action: 'reload',
+    tone: 'info',
+  },
+  NOT_A_COD_ORDER: {
+    title: 'Not a cash-on-delivery order',
+    message: 'This order was not placed for cash on delivery, so there is no cash to record.',
+    tone: 'warning',
+  },
+  COD_NOTHING_DUE: {
+    title: 'Nothing due',
+    message: 'Nothing is due on this order, so there is no cash to record.',
+    tone: 'info',
+  },
+  COD_AMOUNT_MISMATCH: {
+    title: 'Not the amount due',
+    useServerMessage: true,
+    action: 'fix-input',
+    tone: 'warning',
+  },
+  REFUND_NOT_POSSIBLE: { title: 'No refund possible', useServerMessage: true, tone: 'warning' },
+  REFUND_NOT_APPROVABLE: {
+    title: 'Cannot be approved now',
+    message:
+      'This refund has moved on since you opened it. Reload the order to see where it stands.',
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_NOT_EXECUTABLE: {
+    title: 'Cannot be recorded now',
+    message:
+      'Only an approved refund, or one that failed, can be paid. Reload the order to see where this one stands.',
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_ALREADY_EXECUTING: {
+    title: 'Already being recorded',
+    message: 'This refund is already being paid. Reload the order in a moment to see the result.',
+    action: 'wait',
+    tone: 'info',
+  },
+  // A 403 that is about the refund, not about permissions (ADM-05).
+  REFUND_AWAITING_VERIFICATION: {
+    title: 'Waiting for the payment provider',
+    message: 'Nobody can act on this refund until reconciliation learns whether its money moved.',
+    tone: 'warning',
+  },
+  PAYOUT_REFERENCE_REQUIRED: {
+    title: 'Payment reference needed',
+    useServerMessage: true,
+    action: 'fix-input',
+    tone: 'warning',
+  },
+  PAYOUT_NOT_EXPECTED: { title: 'Refunded online', useServerMessage: true, tone: 'warning' },
+  // One code, three situations since A-078; the API's sentence says which.
+  REFUND_LINE_EXCEEDED: {
+    title: 'This refund no longer fits',
+    message: "Another refund has already returned some of these items. Check the order's refunds.",
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_EXCEEDS_PAID: {
+    title: 'More than was paid',
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_EXCEEDS_SHIPPING: {
+    title: 'Delivery charge already refunded',
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'warning',
+  },
+  REFUND_EXCEEDS_LINE: {
+    title: 'More than was ordered',
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'warning',
+  },
+  // Never retried (A-036): NO_PARTS keeps the API's sentence, which says to prepare it by hand.
+  CREDIT_NOTE_NOT_ISSUABLE: {
+    title: 'No credit note for this refund',
+    message: 'A credit note follows a processed refund, and this refund is not processed yet.',
+    fromDetails: (error) => (detail(error, 'reason') === 'NO_PARTS' ? error.message || null : null),
+    tone: 'warning',
+  },
+  CREDIT_NOTE_MISMATCH: {
+    title: "The refund doesn't add up",
+    useServerMessage: true,
+    tone: 'warning',
+  },
+  SETTING_NOT_AVAILABLE: {
+    title: 'Not available on this server',
+    useServerMessage: true,
+    action: 'fix-input',
+    tone: 'warning',
+  },
+  RECONCILIATION_RUNNING: {
+    title: 'Already running',
+    message: 'Reconciliation is already running. Try again in a minute.',
+    action: 'wait',
+    tone: 'info',
+  },
+};
