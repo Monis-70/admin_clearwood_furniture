@@ -2,9 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { File as NodeFile } from 'node:buffer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
+import type * as Notify from '@/lib/notify';
+import { notifySuccess } from '@/lib/notify';
 import { productDetail } from '@/tests/fixtures/catalog';
 import { API, account, backend, callsTo, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
@@ -16,6 +18,11 @@ import { ProductTiers } from '../catalog/products/tabs/pricing/tiers-and-explain
 import { DeliveryScreen } from './delivery-screen';
 import { PriceListsScreen } from './price-lists-screen';
 import { PricingSettingsPanel } from './pricing-settings-panel';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 const meta = (n: number) => ({
   page: 1,
@@ -78,6 +85,24 @@ describe('DeliveryScreen', () => {
               version: 1,
               updatedAt: '',
             },
+            {
+              id: 'r_free',
+              zoneId: 'z_metro',
+              method: 'STANDARD',
+              name: 'Free delivery',
+              conditionType: 'ITEM_COUNT',
+              minValue: 1,
+              maxValue: null,
+              basePaise: 0,
+              perUnitPaise: null,
+              freeAbovePaise: null,
+              etaMinDays: 1,
+              etaMaxDays: 1,
+              isActive: true,
+              priority: 200,
+              version: 1,
+              updatedAt: '',
+            },
           ]),
         ),
       ),
@@ -87,12 +112,18 @@ describe('DeliveryScreen', () => {
       ),
       http.post(
         `${API}/admin/pricing/shipping-zones/:id/pincodes/import`,
-        guarded(() => ok({ imported: 2, skipped: 1 }), { csrf: true }),
+        guarded(() => ok({ imported: 1_204, skipped: 1 }), { csrf: true }),
       ),
     );
     render(<DeliveryScreen />, 'SUPER_ADMIN', '/pricing/delivery', 'zone=z_metro');
     const rates = await screen.findByRole('list', { name: 'Rates in Metro cities' });
     expect(within(rates).getByText(/free above/)).toBeInTheDocument();
+    // UX-67: a free rate says so, without "₹0", in words for one item and one day.
+    expect(
+      within(rates).getByText('Free for number of items from 1 item, 1 day'),
+    ).toBeInTheDocument();
+    expect(within(rates).queryByText(/₹0\b/)).toBeNull();
+    expect(within(rates).getByText('₹999, free above ₹50,000, 3–7 days')).toBeInTheDocument();
     const user = userEvent.setup();
     await user.upload(
       await screen.findByLabelText('Pincode CSV file'),
@@ -104,6 +135,9 @@ describe('DeliveryScreen', () => {
       expect(
         callsTo('/api/v1/admin/pricing/shipping-zones/z_metro/pincodes/import', 'POST'),
       ).toHaveLength(1),
+    );
+    await waitFor(() =>
+      expect(notifySuccess).toHaveBeenCalledWith('1,204 pincodes imported, 1 skipped'),
     );
   });
 

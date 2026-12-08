@@ -398,6 +398,9 @@ recalculates prices; nothing here changes an order already placed."*
 - **E9 Delivery charges** — zones → rates (method, condition by price/weight/items, ranges, base/per
   unit, free above, ETA days) → serviceable pincodes (single, ranges, CSV import). Label: *"Used to
   price delivery at checkout. It does not book couriers."*
+  UX-67: a rate reads as checkout charges it: "Free" (never "₹0"), the charge for each item after
+  the first (the engine adds it per item beyond the first), weights in kg, "from 1 item", "1 day" /
+  "3–7 days", and formatted counts.
 
 ---
 

@@ -35,10 +35,9 @@ import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
-import { formatRupees } from '../catalog/model';
-
 import { deliveryApi, deliveryKeys, type RateRow, type ZoneRow } from './delivery-api';
-import { CONDITIONS, SHIPPING_METHOD_LABELS } from './lookups';
+import { describeRate } from './delivery-model';
+import { SHIPPING_METHOD_LABELS } from './lookups';
 
 const ZoneDialog = dynamic(() => import('./delivery-dialogs').then((m) => m.ZoneDialog), {
   ssr: false,
@@ -291,21 +290,4 @@ function Delivery() {
       ) : null}
     </>
   );
-}
-
-function describeRate(rate: RateRow): string {
-  const unit = CONDITIONS[rate.conditionType];
-  const bound = (v: number) =>
-    rate.conditionType === 'PRICE' ? formatRupees(v) : `${v} ${unit?.unit ?? ''}`;
-  const range =
-    rate.minValue !== null || rate.maxValue !== null
-      ? ` for ${unit?.label.toLowerCase() ?? 'value'} ${rate.minValue !== null ? `from ${bound(rate.minValue)}` : ''}${rate.maxValue !== null ? ` up to ${bound(rate.maxValue)}` : ''}`
-      : '';
-  const extra = rate.perUnitPaise ? ` + ${formatRupees(rate.perUnitPaise)} per unit` : '';
-  const free = rate.freeAbovePaise ? `, free above ${formatRupees(rate.freeAbovePaise)}` : '';
-  const eta =
-    rate.etaMinDays !== null || rate.etaMaxDays !== null
-      ? `, ${rate.etaMinDays ?? '?'}–${rate.etaMaxDays ?? '?'} days`
-      : '';
-  return `${formatRupees(rate.basePaise)}${extra}${range}${free}${eta}`;
 }

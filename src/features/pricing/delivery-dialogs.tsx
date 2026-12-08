@@ -10,6 +10,7 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatCount, formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -228,7 +229,11 @@ export function RateDialog({
         </FieldGrid>
         <FieldGrid columns={3}>
           <MoneyField<RateValues> name="basePaise" label="Charge" required />
-          <MoneyField<RateValues> name="perUnitPaise" label="Plus per unit" />
+          <MoneyField<RateValues>
+            name="perUnitPaise"
+            label="Plus, each item after the first"
+            description="Checkout adds it once for every item beyond the first."
+          />
           <MoneyField<RateValues> name="freeAbovePaise" label="Free above cart value" />
         </FieldGrid>
         <FieldGrid columns={3}>
@@ -288,7 +293,9 @@ export function Pincodes({ zoneId, canEdit }: { zoneId: string; canEdit: boolean
     mutationFn: (csv: File) => deliveryApi.importPincodes(zoneId, csv),
     onSuccess: ({ imported, skipped }) => {
       refresh();
-      notifySuccess(`${imported} pincodes imported${skipped ? `, ${skipped} skipped` : ''}`);
+      notifySuccess(
+        `${formatCount(imported, 'pincode')} imported${skipped ? `, ${formatNumber(skipped)} skipped` : ''}`,
+      );
     },
   });
 
