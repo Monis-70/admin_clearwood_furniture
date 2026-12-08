@@ -236,6 +236,10 @@ export const ordersApi = {
     return (await apiRequest(refundsRoutes.execute, { params: { id }, body, idempotencyKey }))
       .data as RefundRecorded;
   },
+  async issueCreditNote(id: string, idempotencyKey: string) {
+    return (await apiRequest(refundsRoutes.creditNote, { params: { id }, idempotencyKey }))
+      .data as OrderDocumentDto;
+  },
   async shipmentsFor(orderNumber: string, signal?: AbortSignal) {
     return (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))
       .data as OrderShipments;

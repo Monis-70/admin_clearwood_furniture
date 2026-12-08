@@ -11,9 +11,9 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 293 | 6 | 299 |
+| UI required: built | wired in the endpoint registry and used by a screen | 294 | 6 | 300 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 31 | 0 | 31 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 30 | 0 | 30 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
 | **Total** | | **325** | **125** | **450** |
@@ -51,7 +51,7 @@ Implemented through phase **P9**.
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
-| Refunds (cash on delivery) | 5 | 4 | 0 | 1 | 0 | 0 |
+| Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
 ## 3. Remaining UI capabilities for the final UI phase (0 admin routes)
 
@@ -113,7 +113,7 @@ and the password-reset pair, which is on hold).
 | `order.order.fulfil` | ✓ | ✓ |  | ✓ |  | 8 | 5 | 0 | 3 |
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 2 | 0 | 0 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
-| `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 2 | 0 | 1 |
+| `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 3 | 0 | 0 |
 | `order.customer.read` | ✓ | ✓ |  | ✓ |  | 9 | 9 | 0 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
 | `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
@@ -410,7 +410,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/pricing/tier-prices` | C | - | `pricing.adjustment.create` | yes | body: tierPriceCreateSchema | — | — | UI required: built |
 | POST | `/products/{productId}/media` | A | - | `catalog.product.update` | yes | params: productMediaParamsSchema; body: productMediaAttachSchema | — | — | UI required: built |
 | POST | `/refunds/{id}/approve` | A | - | `order.refund.approve` | yes | params: idParamSchema; body: refundApproveSchema | — | — | UI required: built |
-| POST | `/refunds/{id}/credit-note` | A | X | `order.refund.approve` | yes | params: idParamSchema | yes | — | On hold (integration) |
+| POST | `/refunds/{id}/credit-note` | A | X | `order.refund.approve` | yes | params: idParamSchema | yes | — | UI required: built |
 | POST | `/refunds/{id}/execute` | A | X | `order.refund.approve` | yes | params: idParamSchema; body: refundExecuteSchema | yes | — | UI required: built |
 | POST | `/returns/{returnNumber}/approve` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnApproveSchema | — | — | On hold (integration) |
 | POST | `/returns/{returnNumber}/complete` | A | X | `order.refund.create` | yes | params: returnNumberParamSchema | — | — | On hold (integration) |

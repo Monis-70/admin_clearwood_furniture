@@ -1163,6 +1163,88 @@ describe('Orders', () => {
         includeShipping: true,
       });
     });
+
+    it("issues a processed refund's credit note once, with its key (ADM-50)", async () => {
+      const keys: (string | null)[] = [];
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(paidOrder([refundOf('PROCESSED')]))),
+        ),
+        http.post(
+          `${API}/admin/refunds/rf_1/credit-note`,
+          guarded(
+            (_a, request) => {
+              keys.push(request.headers.get('idempotency-key'));
+              return ok(
+                {
+                  id: 'doc_9',
+                  type: 'CREDIT_NOTE',
+                  documentNumber: 'CN/26-27/000004',
+                  totalPaise: 1_249_950,
+                  taxPaise: 190_670,
+                  sizeBytes: 1,
+                  checksum: 'x',
+                  issuedAt: '2026-09-28T05:00:00.000Z',
+                },
+                201,
+              );
+            },
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(
+        await screen.findByRole('button', { name: 'Credit note of refund CW-1001/R01' }),
+      );
+      const confirm = await screen.findByRole('alertdialog', {
+        name: 'Issue the credit note for refund CW-1001/R01?',
+      });
+      await user.click(within(confirm).getByRole('button', { name: 'Issue credit note' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(callsTo(`${V1}/refunds/rf_1/credit-note`, 'POST')).toHaveLength(1);
+      expect(keys[0]).toBeTruthy();
+    });
+
+    it('keeps a credit-note refusal on its refund and never asks again (ADM-50)', async () => {
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(paidOrder([refundOf('PROCESSED')]))),
+        ),
+        http.post(
+          `${API}/admin/refunds/rf_1/credit-note`,
+          guarded(
+            () =>
+              errorBody(
+                422,
+                'CREDIT_NOTE_NOT_ISSUABLE',
+                'This refund records no items, delivery charge or rounding, so a credit note could not state the tax it reverses. A refund of a payment the order did not take needs none; for an older cancellation refund, prepare the credit note by hand.',
+                { status: 'PROCESSED', reason: 'NO_PARTS' },
+              ),
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(
+        await screen.findByRole('button', { name: 'Credit note of refund CW-1001/R01' }),
+      );
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Issue credit note' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      const refunds = screen.getByRole('list', { name: 'Refunds' });
+      expect(
+        await within(refunds).findByText(
+          /for an older cancellation refund, prepare the credit note by hand\./,
+        ),
+      ).toBeVisible();
+      expect(within(refunds).queryByRole('button', { name: /Credit note/ })).toBeNull();
+      expect(callsTo(`${V1}/refunds/rf_1/credit-note`, 'POST')).toHaveLength(1);
+    });
   });
 
   it('puts the money check in words: failed checks first, with units and what to do', async () => {

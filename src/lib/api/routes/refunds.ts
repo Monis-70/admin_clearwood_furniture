@@ -13,4 +13,9 @@ export const refundsRoutes = {
     access: requires('order.refund.approve'),
     idempotent: true,
   }),
+  // ADM-50: one credit note per processed refund; asking again answers the one issued.
+  creditNote: endpoint('POST', '/admin/refunds/{id}/credit-note', {
+    access: requires('order.refund.approve'),
+    idempotent: true,
+  }),
 } as const;

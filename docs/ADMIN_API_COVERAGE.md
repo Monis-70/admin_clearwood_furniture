@@ -6,14 +6,13 @@
 
 ## 1. Summary
 
-325 admin routes are mounted under `/api/v1/admin`; every one is classified. 293 have a screen, 32 are deliberately screen-less (§4).
+325 admin routes are mounted under `/api/v1/admin`; every one is classified. 294 have a screen, 31 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
 | --- | --- | --- |
 | hold:email | MAIL_DRIVER=log: in production the message is only logged, never delivered | 4 |
 | hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 16 |
-| hold:refunds | refund execution needs a live payment provider | 1 |
 | hold:returns | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | 7 |
 | hold:shipping | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | 3 |
 | internal | no completion endpoint registers or processes a presigned upload | 1 |
@@ -25,7 +24,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
-| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 25 |
+| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 26 |
 | **Total** | | **325** |
 
 ## 2. Legend
@@ -486,7 +485,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/orders/{orderNumber}/refunds/preview` | Preview refund maths | `order.refund.read` | yes | /orders/view?id=&tab=payments → Refund dialog: what goes back | SA AD OM | — | P | **P9** ✓ | Shown as the API computes it; its 422 as it comes |
 | POST | `/refunds/{id}/approve` | Approve a refund | `order.refund.approve` | yes | /orders/view?id=&tab=payments → Approve | SA AD | — | A | **P9** ✓ |  |
 | POST | `/refunds/{id}/execute` | Pay a refund: record a cash-on-delivery payout, or send an online refund to the provider | `order.refund.approve` | yes | /orders/view?id=&tab=payments → Record payout | SA AD | Irreversible | A | **P9** ✓ | COD refunds only, with payout { method, reference }: staff pay the customer first (A-038), never by bank details here. Sending an online refund waits for the gateway (L3). One Idempotency-Key per attempt; Idempotency-Key |
-| POST | `/refunds/{id}/credit-note` | Issue the credit note for a processed refund | `order.refund.approve` | yes | (hidden) → — | SA AD | Irreversible | A | **hold:refunds** | Idempotency-Key |
+| POST | `/refunds/{id}/credit-note` | Issue the credit note for a processed refund | `order.refund.approve` | yes | /orders/view?id=&tab=payments → Credit note | SA AD | Irreversible | A | **P9** ✓ | ADM-50: one per refund (asking again answers the one issued); its two refusals are shown on the refund and never retried. One Idempotency-Key per refund; Idempotency-Key |
 
 ### On hold · Returns (7)
 
@@ -507,12 +506,12 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/templates` | Notification templates | `system.setting.read` | — | (hidden) → — | SA AD | — | L | **hold:email** | Templates only matter once a delivery channel is live |
 | PUT | `/notifications/templates` | Create/update a template | `system.setting.update` | yes | (hidden) → — | SA AD | — | u | **hold:email** |  |
 
-## 4. Routes without a screen (32)
+## 4. Routes without a screen (31)
 
 | Status | Routes | Why | Re-enable when |
 | --- | --- | --- | --- |
 | hold:payments | 16 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
-| hold:refunds | 1 | refund execution needs a live payment provider | payments are live and the refund policy is approved |
+| hold:refunds | 0 | refund execution needs a live payment provider | payments are live and the refund policy is approved |
 | hold:returns | 7 | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | FEATURE_CUSTOMER_RETURNS=true |
 | hold:shipping | 3 | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | Shiprocket is verified against a live account |
 | hold:email | 4 | MAIL_DRIVER=log: in production the message is only logged, never delivered | SMTP is configured |

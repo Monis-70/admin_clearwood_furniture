@@ -1946,6 +1946,7 @@ function replay(w: World, s: OrderState, act: Act, parcels: ShipmentDto[]): void
         adminActor(act.by),
         false,
       );
+      s.refundLines.set(refund.id, lines);
       processRefund(w, s, refund, at(act.done), lines);
       return;
     }
@@ -4364,6 +4365,34 @@ export function registerOrders(api: FakeApi): void {
       r.payoutReference = reference;
       bookRefund(w, s, r, stamp(w), s.refundLines.get(r.id) ?? []);
       return { data: r };
+    });
+  });
+
+  api.serve(endpoints.refunds.creditNote, (call) => {
+    const found = refundById(call.params.id);
+    if (!found) return notFound('Refund');
+    return once(w, api, call, () => {
+      const { s, r } = found;
+      if (r.status !== 'PROCESSED') {
+        return refused('CREDIT_NOTE_NOT_ISSUABLE', 'A credit note follows a processed refund', {
+          status: r.status,
+        });
+      }
+      // One credit note per refund: asking again answers the one issued.
+      const issued = s.documents.find((d) => d.id === s.creditNotes.get(r.id));
+      if (issued) return { status: 201, data: issued };
+      const lines = s.refundLines.get(r.id) ?? [];
+      if (lines.length === 0 && r.shippingPaise === 0 && r.roundingPaise === 0) {
+        return refused(
+          'CREDIT_NOTE_NOT_ISSUABLE',
+          'This refund records no items, delivery charge or rounding, so a credit note could not state the tax it reverses. A refund of a payment the order did not take needs none; for an older cancellation refund, prepare the credit note by hand.',
+          { status: r.status, reason: 'NO_PARTS' },
+        );
+      }
+      const tax = sum(lines.map(({ item, qty }) => Math.round((item.taxPaise * qty) / item.qty)));
+      const note = addDocument(w, s, 'CREDIT_NOTE', stamp(w), r.amountPaise, tax);
+      s.creditNotes.set(r.id, note.id);
+      return { status: 201, data: note };
     });
   });
 

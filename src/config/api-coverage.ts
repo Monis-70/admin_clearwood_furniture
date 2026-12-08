@@ -3036,11 +3036,12 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'POST /refunds/{id}/credit-note',
       'Issue the credit note for a processed refund',
-      '(hidden)',
-      '—',
+      '/orders/view?id=&tab=payments',
+      'Credit note',
       'A',
       'X',
-      'hold:refunds',
+      'P9',
+      'ADM-50: one per refund (asking again answers the one issued); its two refusals are shown on the refund and never retried. One Idempotency-Key per refund',
     ],
   ]),
   ...section('On hold · Returns', [

@@ -1,16 +1,19 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Undo2 } from 'lucide-react';
+import { Banknote, FileText, Undo2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
+import { FormAlert } from '@/components/patterns/form/form-alert';
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { Button } from '@/components/ui/button';
+import { isApiError } from '@/lib/api/errors';
+import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { ordersRoutes } from '@/lib/api/routes/orders';
 import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { useSession } from '@/lib/auth/session';
@@ -56,6 +59,7 @@ type Open =
   | { kind: 'refund'; deliveryOnly: boolean }
   | { kind: 'approve'; refund: Refund }
   | { kind: 'payout'; refund: Refund }
+  | { kind: 'creditNote'; refund: Refund }
   | null;
 
 const methodOf = (p: Payment) =>
@@ -68,11 +72,22 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
   const queryClient = useQueryClient();
   const myId = state.status === 'authenticated' ? state.me.user.id : null;
   const [open, setOpen] = useState<Open>(null);
+  const keyFor = useIdempotencyKey();
+  // ADM-50: a credit note refusal is kept on its refund and never retried from here.
+  const [refused, setRefused] = useState<Record<string, unknown>>({});
   const approve = useMutation({
     mutationFn: (refund: Refund) => ordersApi.approveRefund(refund.id),
     onSuccess: (_, refund) => {
       notifySuccess(`Refund ${refund.refundNumber} approved`);
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+    },
+  });
+  const creditNote = useMutation({
+    mutationFn: (refund: Refund) =>
+      ordersApi.issueCreditNote(refund.id, keyFor({ creditNote: refund.id })),
+    onSuccess: (document) => {
+      notifySuccess(`Credit note ${document.documentNumber ?? ''} is on the order's documents`);
+      void queryClient.invalidateQueries({ queryKey: orderKeys.documents(order.orderNumber) });
     },
   });
   // Online money goes back only through the payment gateway, which starts later (L3, UX-43).
@@ -175,6 +190,12 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
                     ? () => setOpen({ kind: 'payout', refund: r })
                     : null
                 }
+                onCreditNote={
+                  canCall(refundsRoutes.creditNote) && !(r.id in refused)
+                    ? () => setOpen({ kind: 'creditNote', refund: r })
+                    : null
+                }
+                refusal={refused[r.id] ?? null}
               />
             ))}
           </ul>
@@ -205,6 +226,28 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
           }}
         />
       ) : null}
+      {open?.kind === 'creditNote' ? (
+        <LazyConfirmDialog
+          open
+          onOpenChange={(next) => (next ? undefined : setOpen(null))}
+          title={`Issue the credit note for refund ${open.refund.refundNumber}?`}
+          description="It gets the next credit note number for good and states the goods, delivery and rounding the refund gave back, as booked. A refund has one credit note: if this one has it already, nothing new is issued."
+          confirmLabel="Issue credit note"
+          onConfirm={async () => {
+            const refund = open.refund;
+            try {
+              await creditNote.mutateAsync(refund);
+            } catch (error) {
+              // Its refusals say what to check; asking again would only repeat them.
+              if (isApiError(error) && error.code.startsWith('CREDIT_NOTE_')) {
+                setRefused((all) => ({ ...all, [refund.id]: error }));
+                return;
+              }
+              throw error;
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -215,11 +258,15 @@ function RefundRow({
   refund: r,
   onApprove,
   onPay,
+  onCreditNote,
+  refusal,
 }: {
   order: AdminOrderDetailDto;
   refund: Refund;
   onApprove: (() => void) | null;
   onPay: (() => void) | null;
+  onCreditNote: (() => void) | null;
+  refusal: unknown;
 }) {
   const cod = isCodRefund(order, r);
   const delivery = refundDeliveryPaise(r);
@@ -284,6 +331,20 @@ function RefundRow({
           An online refund: it is paid once online payment starts.
         </span>
       ) : null}
+      {r.status === 'PROCESSED' && onCreditNote ? (
+        <span className="pt-1">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onCreditNote}
+            aria-label={`Credit note of refund ${r.refundNumber}`}
+          >
+            <FileText aria-hidden />
+            Credit note
+          </Button>
+        </span>
+      ) : null}
+      {refusal ? <FormAlert error={refusal} /> : null}
     </li>
   );
 }
