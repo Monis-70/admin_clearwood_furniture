@@ -180,6 +180,70 @@ describe('PageEditorScreen', () => {
     expect(screen.getByText('3 questions')).toBeInTheDocument();
   });
 
+  it('has a real tablist and names every reorder button after its block (UX-55)', async () => {
+    const block = (id: string, type: string, position: number) => ({
+      ...spacer,
+      id,
+      type,
+      position,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages/pg_1`,
+        guarded(() =>
+          ok(
+            page({
+              blocks: [
+                block('b_1', 'HERO_SLIDER', 0),
+                block('b_2', 'SPACER', 1),
+                block('b_3', 'SPACER', 2),
+              ],
+            }),
+          ),
+        ),
+      ),
+      http.get(
+        `${API}/admin/cms/block-types`,
+        guarded(() => ok(blockTypes)),
+      ),
+      http.get(
+        `${API}/admin/cms/pages/pg_1/revisions`,
+        guarded(() => ok([])),
+      ),
+    );
+    const user = userEvent.setup();
+    const { container } = render(
+      <PageEditorScreen />,
+      'CONTENT_MANAGER',
+      '/content/pages/edit',
+      'id=pg_1',
+    );
+
+    const list = await screen.findByRole('list', { name: 'Page blocks' });
+    expect(within(list).getByRole('button', { name: 'Move Hero slider down' })).toBeEnabled();
+    expect(within(list).getByRole('button', { name: 'Move Spacer 1 up' })).toBeEnabled();
+    expect(within(list).getByRole('button', { name: 'Move Spacer 2 down' })).toBeDisabled();
+    expect(within(list).queryByRole('button', { name: 'Move up' })).toBeNull();
+
+    const tabs = screen.getByRole('tablist', { name: 'Page editor' });
+    const blocks = within(tabs).getByRole('tab', { name: 'Blocks' });
+    const panel = screen.getByRole('tabpanel', { name: 'Blocks' });
+    expect(blocks).toHaveAttribute('aria-controls', panel.id);
+    expect(panel).toContainElement(list);
+    expect(within(tabs).getByRole('tab', { name: 'History' })).toHaveAttribute('tabindex', '-1');
+
+    blocks.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(tabs).getByRole('tab', { name: 'Settings & SEO' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(within(tabs).getByRole('tab', { name: 'History' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(navigation.replace).toHaveBeenLastCalledWith('/content/pages/edit?id=pg_1&tab=history', {
+      scroll: false,
+    });
+    await expectNoA11yViolations(container);
+  });
+
   it('says when a page shows on the storefront, and what Publish will really do', async () => {
     const ended = page({
       status: 'SCHEDULED',
@@ -518,7 +582,7 @@ describe('FaqsScreen', () => {
     render(<FaqsScreen />, 'CONTENT_MANAGER', '/content/faqs');
 
     const list = await screen.findByRole('list', { name: 'Questions' });
-    await user.click(within(list).getAllByRole('button', { name: 'Move down' })[0]!);
+    await user.click(within(list).getByRole('button', { name: 'Move Do you deliver? down' }));
     expect(screen.getByText('Order changed — not saved yet.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save order' }));
 

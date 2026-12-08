@@ -194,7 +194,7 @@ describe('Store dialog photos', () => {
     await user.click(within(picker).getByRole('button', { name: 'Use 1 image' }));
 
     expect(await within(photos).findByText('Showroom floor')).toBeInTheDocument();
-    await user.click(within(photos).getByRole('button', { name: 'Move image 2 up' }));
+    await user.click(within(photos).getByRole('button', { name: 'Move Showroom floor up' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(callsTo(`${V1}/cms/stores/st_1`, 'PATCH')).toHaveLength(1));

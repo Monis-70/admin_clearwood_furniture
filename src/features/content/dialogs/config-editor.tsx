@@ -468,6 +468,7 @@ function IdList({
               </span>
               {offOf.get(v) ? <Badge tone="warning">{capitalise(offOf.get(v)!)}</Badge> : null}
               <MoveButtons
+                name={known.get(v) ?? v}
                 index={i}
                 length={value.length}
                 onMove={(to) => onChange(move(value, i, to))}
@@ -575,6 +576,7 @@ function ProductList({
                 {names[v] ?? <span className="font-mono text-xs">{v}</span>}
               </span>
               <MoveButtons
+                name={names[v] ?? v}
                 index={i}
                 length={value.length}
                 onMove={(to) => onChange(move(value, i, to))}
@@ -639,6 +641,7 @@ function ObjectList({
             </span>
             <span className="flex items-center">
               <MoveButtons
+                name={`${singular.toLowerCase()} ${i + 1}`}
                 index={i}
                 length={value.length}
                 onMove={(to) => onChange(move(value, i, to))}
@@ -686,11 +689,14 @@ function move<T>(list: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/** Move up / down for one row, named after its item (UX-55): "Move Diwali offers up". */
 function MoveButtons({
+  name,
   index,
   length,
   onMove,
 }: {
+  name: string;
   index: number;
   length: number;
   onMove(to: number): void;
@@ -702,7 +708,7 @@ function MoveButtons({
         variant="ghost"
         size="icon-sm"
         disabled={index === 0}
-        aria-label="Move up"
+        aria-label={`Move ${name} up`}
         onClick={() => onMove(index - 1)}
       >
         <ArrowUp aria-hidden />
@@ -712,7 +718,7 @@ function MoveButtons({
         variant="ghost"
         size="icon-sm"
         disabled={index === length - 1}
-        aria-label="Move down"
+        aria-label={`Move ${name} down`}
         onClick={() => onMove(index + 1)}
       >
         <ArrowDown aria-hidden />

@@ -13,6 +13,7 @@ import { FilterSelect } from '@/components/patterns/data-table/filter-select';
 import { SearchInput } from '@/components/patterns/data-table/search-input';
 import { useListParams } from '@/components/patterns/data-table/use-list-params';
 import { PageHeader } from '@/components/patterns/page-header';
+import { TabNav } from '@/components/patterns/tab-nav';
 import {
   EmptyState,
   ErrorState,
@@ -27,7 +28,6 @@ import { cartsRoutes } from '@/lib/api/routes/carts';
 import { formatNumber, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
-import { cn } from '@/lib/utils';
 
 import { formatRupees } from '../catalog/model';
 
@@ -43,6 +43,10 @@ const CleanupDialog = dynamic(() => import('./cleanup-dialog').then((m) => m.Cle
 });
 
 const HREF = '/carts';
+const CART_TABS = [
+  { id: 'carts', label: 'Carts' },
+  { id: 'wishlists', label: 'Wishlists' },
+] as const;
 
 export function CartsScreen() {
   const { canCall } = usePermissions();
@@ -56,33 +60,17 @@ export function CartsScreen() {
         title="Carts & wishlists"
         description="What shoppers are about to buy, what they leave behind and what they save. Read-only: carts belong to customers."
       />
-      <div role="tablist" aria-label="Carts and wishlists" className="mb-4 flex gap-1 border-b">
-        {(
-          [
-            ['carts', 'Carts'],
-            ['wishlists', 'Wishlists'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm',
-              tab === id
-                ? 'border-primary font-medium'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() =>
-              router.replace(id === 'carts' ? HREF : `${HREF}?tab=wishlists`, { scroll: false })
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'carts' ? <Carts /> : <Wishlists />}
+      <TabNav
+        label="Carts and wishlists"
+        tabs={CART_TABS}
+        value={tab}
+        className="flex-nowrap"
+        onSelect={(id) =>
+          router.replace(id === 'carts' ? HREF : `${HREF}?tab=wishlists`, { scroll: false })
+        }
+      >
+        {tab === 'carts' ? <Carts /> : <Wishlists />}
+      </TabNav>
     </>
   );
 }

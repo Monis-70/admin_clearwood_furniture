@@ -50,6 +50,7 @@ export function OrderDialog({
           <ReorderList
             items={[...rows.data.items].sort((a, b) => a.position - b.position)}
             label="Banner order"
+            name={(b) => b.name}
             canReorder
             render={(b) => (
               <span className="flex flex-wrap items-center gap-2">

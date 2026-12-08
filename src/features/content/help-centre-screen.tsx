@@ -177,6 +177,7 @@ function HelpCentre() {
           <ReorderList
             items={shown}
             label="Articles"
+            name={(a) => a.title}
             canReorder={canCall(e.reorderHelpArticles)}
             onSave={async (ids) => {
               await contentApi.reorderHelpArticles(reorderBody(ids));

@@ -23,6 +23,7 @@ import {
   SectionLoader,
 } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { TabNav } from '@/components/patterns/tab-nav';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,6 @@ import { formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
-import { cn } from '@/lib/utils';
 
 import { formatRupees } from '../catalog/model';
 
@@ -191,37 +191,21 @@ function OrderView({ id }: { id: string }) {
           </div>
         }
       />
-      <div role="tablist" aria-label="Order" className="mb-4 flex flex-wrap gap-1 border-b">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm',
-              tab === t.id
-                ? 'border-primary font-medium'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() =>
-              router.replace(viewHref(id, t.id === 'overview' ? undefined : t.id), {
-                scroll: false,
-              })
-            }
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+      <TabNav
+        label="Order"
+        tabs={TABS}
+        value={tab}
+        onSelect={(next) =>
+          router.replace(viewHref(id, next === 'overview' ? undefined : next), { scroll: false })
+        }
+      >
         {tab === 'overview' ? <Overview order={o} /> : null}
         {tab === 'payments' ? <OrderPayments order={o} /> : null}
         {tab === 'fulfilment' ? <Fulfilment order={o} onShip={() => setDialog('ship')} /> : null}
         {tab === 'documents' ? <Documents order={o} /> : null}
         {tab === 'history' ? <History order={o} /> : null}
         {tab === 'integrity' ? <MoneyCheck order={o} /> : null}
-      </div>
+      </TabNav>
       {dialog === 'status' ? (
         <OrderStatusDialog
           order={o}

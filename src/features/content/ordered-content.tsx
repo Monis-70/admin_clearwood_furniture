@@ -88,6 +88,7 @@ export function OrderedContent<T extends { id: string; position: number }>({
         <ReorderList
           items={[...rows.data].sort((a, b) => a.position - b.position)}
           label={title}
+          name={labelOf}
           canReorder={can.reorder}
           render={render}
           onSave={async (ids) => {

@@ -153,3 +153,48 @@ describe('ConfigEditor references (UX-52)', () => {
     ).toBeDisabled();
   });
 });
+
+function Lists() {
+  const [value, setValue] = useState<Record<string, unknown>>({
+    categoryIds: ['cat_1', 'cat_2'],
+    slides: [{ headline: 'Diwali' }, { headline: 'Winter' }],
+  });
+  return (
+    <>
+      <ConfigEditor
+        schema={z.object({
+          categoryIds: z.array(z.string()).max(6),
+          slides: z.array(z.object({ headline: z.string().max(80) })).max(4),
+        })}
+        value={value}
+        onChange={setValue}
+      />
+      <output aria-label="Config">{JSON.stringify(value)}</output>
+    </>
+  );
+}
+
+describe('ConfigEditor reorder buttons (UX-55)', () => {
+  it('names every Move button after its item', async () => {
+    signInAs(account({ role: 'SUPER_ADMIN' }));
+    renderWithProviders(
+      <AuthGate>
+        <Lists />
+      </AuthGate>,
+    );
+    const user = userEvent.setup();
+
+    const categories = await screen.findByRole('group', { name: /^Categories/ });
+    await user.click(await within(categories).findByRole('button', { name: 'Move Sofas down' }));
+    expect(
+      within(categories).getByRole('button', { name: 'Move Sofas › Recliners up' }),
+    ).toBeDisabled();
+    const slides = screen.getByRole('group', { name: /^Slides/ });
+    await user.click(within(slides).getByRole('button', { name: 'Move slide 2 up' }));
+    expect(within(slides).queryByRole('button', { name: 'Move up' })).toBeNull();
+
+    expect(screen.getByLabelText('Config')).toHaveTextContent(
+      '{"categoryIds":["cat_2","cat_1"],"slides":[{"headline":"Winter"},{"headline":"Diwali"}]}',
+    );
+  });
+});

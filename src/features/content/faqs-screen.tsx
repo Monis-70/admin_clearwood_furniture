@@ -161,6 +161,7 @@ function Faqs() {
           <ReorderList
             items={shown}
             label="Questions"
+            name={(faq) => faq.question}
             canReorder={canCall(e.reorderFaqs)}
             onSave={async (ids) => {
               await contentApi.reorderFaqs(reorderBody(ids));

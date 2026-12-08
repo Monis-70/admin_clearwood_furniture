@@ -86,45 +86,18 @@ export function ImageListField<T extends FieldValues>({
       ) : (
         <ol aria-label={label} className="flex flex-col divide-y rounded-md border">
           {ids.map((id, index) => (
-            <li key={id} className="flex items-center gap-3 px-2 py-2">
-              <Thumbnail id={id} index={index} />
-              {editable ? (
-                <span className="flex shrink-0">
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Move image ${index + 1} up`}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ArrowUp aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Move image ${index + 1} down`}
-                    disabled={index === ids.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowDown aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Remove image ${index + 1}`}
-                    onClick={() => {
-                      setNote(null);
-                      field.onChange(ids.filter((other) => other !== id));
-                    }}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </span>
-              ) : null}
-            </li>
+            <ImageRow
+              key={id}
+              id={id}
+              index={index}
+              count={ids.length}
+              editable={editable}
+              onMove={(by) => move(index, by)}
+              onRemove={() => {
+                setNote(null);
+                field.onChange(ids.filter((other) => other !== id));
+              }}
+            />
           ))}
         </ol>
       )}
@@ -204,7 +177,22 @@ export function ImageListField<T extends FieldValues>({
   );
 }
 
-function Thumbnail({ id, index }: { id: string; index: number }) {
+/** One image of the list; its buttons name it by its title once read (UX-55). */
+function ImageRow({
+  id,
+  index,
+  count,
+  editable,
+  onMove,
+  onRemove,
+}: {
+  id: string;
+  index: number;
+  count: number;
+  editable: boolean;
+  onMove(by: -1 | 1): void;
+  onRemove(): void;
+}) {
   const { canCall } = usePermissions();
   const asset = useQuery({
     queryKey: mediaKeys.asset(id),
@@ -212,13 +200,11 @@ function Thumbnail({ id, index }: { id: string; index: number }) {
     enabled: canCall(mediaRoutes.get),
     ...cachePolicy.detail,
   });
-  const name = asset.data
-    ? (asset.data.title ?? asset.data.originalName)
-    : asset.error
-      ? 'Image not found'
-      : `Image ${index + 1}`;
+  const title = asset.data ? (asset.data.title ?? asset.data.originalName) : null;
+  const name = title ?? (asset.error ? 'Image not found' : `Image ${index + 1}`);
+  const itemName = title ?? `image ${index + 1}`;
   return (
-    <>
+    <li className="flex items-center gap-3 px-2 py-2">
       <span className="size-12 shrink-0 overflow-hidden rounded border bg-muted/40">
         {asset.data ? (
           // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
@@ -230,6 +216,39 @@ function Thumbnail({ id, index }: { id: string; index: number }) {
         ) : null}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
-    </>
+      {editable ? (
+        <span className="flex shrink-0">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Move ${itemName} up`}
+            disabled={index === 0}
+            onClick={() => onMove(-1)}
+          >
+            <ArrowUp aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Move ${itemName} down`}
+            disabled={index === count - 1}
+            onClick={() => onMove(1)}
+          >
+            <ArrowDown aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Remove ${itemName}`}
+            onClick={onRemove}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        </span>
+      ) : null}
+    </li>
   );
 }

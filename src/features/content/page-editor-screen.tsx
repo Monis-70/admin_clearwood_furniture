@@ -20,6 +20,7 @@ import {
   SectionLoader,
 } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { TabNav } from '@/components/patterns/tab-nav';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,6 @@ import { formatCount, formatDate, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
-import { cn } from '@/lib/utils';
 
 import {
   contentApi,
@@ -251,26 +251,7 @@ function PageEditor({ id }: { id: string }) {
           </Button>
         </Alert>
       ) : null}
-      <div role="tablist" aria-label="Page editor" className="mb-4 flex flex-wrap gap-1 border-b">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm',
-              tab === t.id
-                ? 'border-primary font-medium text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() => goTo(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+      <TabNav label="Page editor" tabs={TABS} value={tab} onSelect={goTo}>
         {tab === 'blocks' ? <Blocks page={p} onPage={setPage} /> : null}
         {tab === 'settings' ? (
           <PageSettingsForm page={p} readOnly={!canUpdate} onSaved={setPage} />
@@ -278,7 +259,7 @@ function PageEditor({ id }: { id: string }) {
         {tab === 'seo' ? <PageSeo page={p} /> : null}
         {tab === 'preview' ? <PagePreview page={p} /> : null}
         {tab === 'history' ? <PageHistory page={p} onRestored={setPage} /> : null}
-      </div>
+      </TabNav>
       {confirming === 'publish' ? (
         <LazyConfirmDialog
           open
@@ -427,6 +408,7 @@ function Blocks({ page, onPage }: { page: CmsPage; onPage(page: CmsPage): void }
       <ReorderList
         items={blocks}
         label="Page blocks"
+        name={(block) => blockLabel(block.type, types.data)}
         canReorder={canCall(e.reorderBlocks)}
         onSave={async (ids) => {
           await contentApi.reorderBlocks(page.id, reorderBody(ids));

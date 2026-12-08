@@ -15,13 +15,13 @@ import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { TabNav } from '@/components/patterns/tab-nav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 import { formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
-import { cn } from '@/lib/utils';
 
 import { orderKeys, shipmentsApi, type ShipmentListQuery } from './api';
 import { SHIPMENT_STATUS } from './model';
@@ -32,6 +32,10 @@ const ShipmentSheet = dynamic(() => import('./shipment-panels').then((m) => m.Sh
 const Ndr = dynamic(() => import('./shipment-panels').then((m) => m.Ndr), { ssr: false });
 
 const HREF = '/orders/shipments';
+const SHIPMENT_TABS = [
+  { id: 'shipments', label: 'Shipments' },
+  { id: 'ndr', label: 'Delivery problems' },
+] as const;
 
 export function ShipmentsScreen() {
   const { canCall } = usePermissions();
@@ -47,33 +51,17 @@ export function ShipmentsScreen() {
         description="Every parcel sent to a customer, its tracking number and where it is. Delivery problems are listed separately."
       />
       <OnHoldNotice domain="shipping" className="mb-4" />
-      <div role="tablist" aria-label="Shipments" className="mb-4 flex gap-1 border-b">
-        {(
-          [
-            ['shipments', 'Shipments'],
-            ['ndr', 'Delivery problems'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm',
-              tab === id
-                ? 'border-primary font-medium'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() =>
-              router.replace(id === 'ndr' ? `${HREF}?tab=ndr` : HREF, { scroll: false })
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'shipments' ? <Shipments /> : <Ndr />}
+      <TabNav
+        label="Shipments"
+        tabs={SHIPMENT_TABS}
+        value={tab}
+        className="flex-nowrap"
+        onSelect={(id) =>
+          router.replace(id === 'ndr' ? `${HREF}?tab=ndr` : HREF, { scroll: false })
+        }
+      >
+        {tab === 'shipments' ? <Shipments /> : <Ndr />}
+      </TabNav>
     </>
   );
 }

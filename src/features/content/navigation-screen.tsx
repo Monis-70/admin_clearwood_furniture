@@ -150,6 +150,7 @@ function Menu({ menuKey }: { menuKey: string }) {
     <ReorderList
       items={nodes}
       label={label}
+      name={(node) => node.label}
       canReorder={canEdit}
       onSave={async (ids) => {
         await contentApi.reorderMenu(menuKey, reorderBody(ids));
