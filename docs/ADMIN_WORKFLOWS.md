@@ -471,6 +471,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   state from its read; what publishing would refuse (`BLOCK_REFERENCE_MISSING`: a product that is
   not published or archived, a switched-off collection, category or FAQ) is listed but disabled,
   with the reason; a stored one that has since been switched off stays chosen, with a warning.
+  UX-57: a new block whose publish schema needs at least one item (a hero's slides) starts with one
+  blank item to fill in; a single image is chosen by clicking it in the library (no "Use image"
+  step); beside an image only the image's own description is offered (the storefront reads it
+  first), and an item's stored description shows as "Fallback image description" until cleared.
 - **H3 Revisions** — list; **Restore this version** writes a new revision (history never shrinks).
 - **H4 Banners** — placement (home hero, home strip, category top, PDP sidebar, cart promo,
   checkout, announcement bar, popup, footer), desktop/mobile image, texts, CTA (relative or https

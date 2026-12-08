@@ -24,7 +24,7 @@ import { notifySuccess } from '@/lib/notify';
 import { contentApi, type BlockTypeInfo, type CmsPage, type PageBlock } from '../api';
 import { DEVICE_LABELS } from '../model';
 
-import { ConfigEditor, labelOf } from './config-editor';
+import { ConfigEditor, labelOf, startingConfig } from './config-editor';
 import { dateTimeLocal, fromDateTimeLocal } from './datetime';
 
 type Obj = Record<string, unknown>;
@@ -50,9 +50,13 @@ export function BlockDialog({
 }) {
   const definition = BLOCK_REGISTRY[type];
   const [config, setConfig] = useState<Obj>(() =>
-    clone(
-      block ? (block.rawConfig ?? block.config) : (info?.defaultConfig ?? definition.defaultConfig),
-    ),
+    block
+      ? clone(block.rawConfig ?? block.config)
+      : startingConfig(
+          definition.configSchema,
+          definition.publishSchema,
+          clone(info?.defaultConfig ?? definition.defaultConfig),
+        ),
   );
   const [isActive, setIsActive] = useState(block?.isActive ?? true);
   const [device, setDevice] = useState(block?.deviceVisibility ?? 'ALL');

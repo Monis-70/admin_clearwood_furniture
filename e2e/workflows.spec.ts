@@ -482,7 +482,7 @@ test.describe('top workflows (Pass 4)', () => {
         .click(),
     );
     const hero = page.getByRole('dialog', { name: 'Add hero slider' });
-    await steps.run('Add slide', () => hero.getByRole('button', { name: 'Add slide' }).click());
+    // UX-57: a new hero starts with one slide, and clicking a library image chooses it.
     await steps.run('Choose from library', () =>
       hero.getByRole('button', { name: 'Choose from library' }).first().click(),
     );
@@ -493,7 +493,7 @@ test.describe('top workflows (Pass 4)', () => {
         .first()
         .click(),
     );
-    await steps.run('Use image', () => library.getByRole('button', { name: 'Use image' }).click());
+    await expect(library).toBeHidden();
     await steps.run('Headline', () => hero.getByLabel(/^Headline/).fill('Begin 2027 in teak'));
     await steps.run('Save the hero', () => hero.getByRole('button', { name: 'Add block' }).click());
     await expect(hero).toBeHidden();
@@ -522,7 +522,7 @@ test.describe('top workflows (Pass 4)', () => {
       page.getByRole('alertdialog').getByRole('button', { name: 'Publish now' }).click(),
     );
     await expect(page.getByText('Page published').first()).toBeVisible();
-    steps.report(20);
+    steps.report(18);
   });
 });
 

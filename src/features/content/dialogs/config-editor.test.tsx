@@ -1,16 +1,18 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { BLOCK_REGISTRY } from '@shared/cms/blockRegistry';
+
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { renderWithProviders } from '@/tests/render';
 
-import { ConfigEditor } from './config-editor';
+import { ConfigEditor, startingConfig } from './config-editor';
 
 const schema = z.object({ mediaId: z.string().max(40).optional(), headline: z.string().max(80) });
 
@@ -68,6 +70,102 @@ describe('ConfigEditor image fields', () => {
 
     await userEvent.click(within(field).getByRole('button', { name: 'Remove image' }));
     expect(screen.getByLabelText('Config')).toHaveTextContent('{"headline":"Monsoon sale"}');
+  });
+});
+
+describe('ConfigEditor hero slides (UX-57)', () => {
+  const hero = {
+    id: 'med_hero',
+    kind: 'IMAGE',
+    status: 'READY',
+    url: 'http://localhost/media/hero.jpg',
+    variants: [],
+    originalName: 'hero.jpg',
+    title: 'Monsoon hero',
+    altText: 'A teak sofa by a rainy window',
+    width: 2400,
+    height: 800,
+    mimeType: 'image/jpeg',
+    usage: [],
+  };
+  const slide = z.object({
+    mediaId: z.string().max(40).optional(),
+    altText: z.string().max(200).optional(),
+    headline: z.string().max(80),
+  });
+  function Slide({ initial }: { initial: Record<string, unknown> }) {
+    const [value, setValue] = useState(initial);
+    return (
+      <>
+        <ConfigEditor schema={slide} value={value} onChange={setValue} />
+        <output aria-label="Config">{JSON.stringify(value)}</output>
+      </>
+    );
+  }
+  const serveLibrary = () =>
+    server.use(
+      http.get(
+        `${API}/admin/media`,
+        guarded(() =>
+          ok([hero], 200, { page: 1, limit: 24, total: 1, totalPages: 1, hasNext: false }),
+        ),
+      ),
+      http.get(
+        `${API}/admin/media/:id`,
+        guarded(() => ok(hero)),
+      ),
+    );
+
+  it('starts a new hero with the one slide publishing needs, ready to fill in', () => {
+    const { configSchema, publishSchema } = BLOCK_REGISTRY.HERO_SLIDER;
+    const start = startingConfig(configSchema, publishSchema, {
+      slides: [],
+      autoplayMs: 6000,
+      showDots: true,
+    });
+    expect(start.slides).toEqual([{ mediaId: '', headline: '' }]);
+    // A list of ids (not items to fill in) starts empty, as the API sent it.
+    const circles = BLOCK_REGISTRY.CATEGORY_CIRCLES;
+    expect(
+      startingConfig(circles.configSchema, circles.publishSchema, {
+        categoryIds: [],
+        showLabels: true,
+      }),
+    ).toEqual({ categoryIds: [], showLabels: true });
+  });
+
+  it("chooses a slide's image in one click and offers one description: the image's", async () => {
+    serveLibrary();
+    signInAs(account({ role: 'CONTENT_MANAGER' }));
+    renderWithProviders(
+      <AuthGate>
+        <Slide initial={{ headline: 'Monsoon sale' }} />
+      </AuthGate>,
+    );
+    const user = userEvent.setup();
+    const field = await screen.findByRole('group', { name: 'Image' });
+    await user.click(within(field).getByRole('button', { name: 'Choose from library' }));
+    const picker = await screen.findByRole('dialog', { name: 'Choose the image' });
+    await user.click(await within(picker).findByRole('button', { name: /Monsoon hero/ }));
+    await waitFor(() => expect(picker).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Config')).toHaveTextContent('"mediaId":"med_hero"');
+    expect(await screen.findByLabelText('Image description (alt text)')).toHaveValue(
+      'A teak sofa by a rainy window',
+    );
+    // No second description field beside the image's own.
+    expect(screen.queryByLabelText(/^Image description \(optional\)$/)).toBeNull();
+    expect(screen.queryByLabelText(/Fallback image description/)).toBeNull();
+  });
+
+  it("shows a slide's own stored description as the fallback it is", async () => {
+    serveLibrary();
+    signInAs(account({ role: 'CONTENT_MANAGER' }));
+    renderWithProviders(
+      <AuthGate>
+        <Slide initial={{ mediaId: 'med_hero', altText: 'Old words', headline: 'x' }} />
+      </AuthGate>,
+    );
+    expect(await screen.findByLabelText(/^Fallback image description/)).toHaveValue('Old words');
   });
 });
 

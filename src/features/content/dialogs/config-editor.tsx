@@ -43,6 +43,7 @@ const LABELS: Record<string, string> = {
   iconMediaId: 'Icon',
   posterMediaId: 'Poster image',
   altText: 'Image description',
+  fallbackAltText: 'Fallback image description',
   textHex: 'Text colour',
   autoplayMs: 'Autoplay every (ms)',
   showDots: 'Show dots',
@@ -89,6 +90,8 @@ const HINTS: Record<string, string> = {
   html: 'Sanitised when saved: scripts and unsafe attributes are removed.',
   productIds: 'Or leave empty and choose a collection or category below.',
   leadFormKey: 'e.g. bulk-order or home-interiors.',
+  fallbackAltText:
+    "Used only while the image has no description of its own (above). Clear it to rely on the image's.",
 };
 
 export const labelOf = (key: string) =>
@@ -144,6 +147,37 @@ export function blankFor(schema: z.ZodTypeAny): unknown {
 
 type Obj = Record<string, unknown>;
 
+/**
+ * A new block's first settings (UX-57): where publishing needs at least one item in a list (a
+ * hero's slides), the list starts with one blank item to fill in rather than empty. Saving still
+ * follows the API's rules: a blank item is refused until it is filled in or removed.
+ */
+export function startingConfig(
+  configSchema: z.ZodTypeAny,
+  publishSchema: z.ZodTypeAny | undefined,
+  base: Obj,
+): Obj {
+  const draft = unwrap(configSchema).inner;
+  const live = publishSchema ? unwrap(publishSchema).inner : null;
+  if (!(draft instanceof z.ZodObject) || !(live instanceof z.ZodObject)) return base;
+  const editable = draft.shape as Record<string, z.ZodTypeAny>;
+  const next = { ...base };
+  for (const [key, rule] of Object.entries(live.shape as Record<string, z.ZodTypeAny>)) {
+    const needed = unwrap(rule).inner;
+    const field = editable[key] ? unwrap(editable[key]).inner : null;
+    if (
+      needed instanceof z.ZodArray &&
+      (needed._def.minLength?.value ?? 0) > 0 &&
+      field instanceof z.ZodArray &&
+      unwrap(field.element as z.ZodTypeAny).inner instanceof z.ZodObject &&
+      Array.isArray(next[key]) &&
+      (next[key] as unknown[]).length === 0
+    )
+      next[key] = [blankFor(field.element as z.ZodTypeAny)];
+  }
+  return next;
+}
+
 export function ConfigEditor({
   schema,
   value,
@@ -173,22 +207,28 @@ function ObjectFields({
   value: Obj;
   onChange(next: Obj): void;
 }) {
+  // UX-57: beside an image, the storefront reads the image's own description first (edited with
+  // the image, in the library). The item's own text is only a fallback: shown, labelled as such,
+  // while it holds something; never offered as a second field on a new item.
+  const withImage = Object.keys(shape).some((key) => /mediaId$/i.test(key));
   return (
     <div className="flex flex-col gap-4">
-      {Object.entries(shape).map(([key, s]) => (
-        <Field
-          key={key}
-          name={key}
-          schema={s}
-          value={value[key]}
-          onChange={(v) => {
-            const next = { ...value };
-            if (v === undefined) delete next[key];
-            else next[key] = v;
-            onChange(next);
-          }}
-        />
-      ))}
+      {Object.entries(shape)
+        .filter(([key]) => !(withImage && key === 'altText' && !value.altText))
+        .map(([key, s]) => (
+          <Field
+            key={key}
+            name={withImage && key === 'altText' ? 'fallbackAltText' : key}
+            schema={s}
+            value={value[key]}
+            onChange={(v) => {
+              const next = { ...value };
+              if (v === undefined) delete next[key];
+              else next[key] = v;
+              onChange(next);
+            }}
+          />
+        ))}
     </div>
   );
 }

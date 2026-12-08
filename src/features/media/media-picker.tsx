@@ -77,7 +77,9 @@ export function MediaPicker({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {multiple ? 'Select one or more images from the media library.' : 'Select one image.'}{' '}
+            {multiple
+              ? 'Select one or more images from the media library.'
+              : 'Click the image to use.'}{' '}
             The existing files are linked, not copied.
           </DialogDescription>
         </DialogHeader>
@@ -139,9 +141,10 @@ export function MediaPicker({
                   <li key={asset.id}>
                     <button
                       type="button"
-                      aria-pressed={on}
+                      aria-pressed={multiple ? on : undefined}
                       disabled={unready || attached || tooSmall}
-                      onClick={() => toggle(asset)}
+                      // UX-57: one image is chosen by clicking it; no separate "Use image" step.
+                      onClick={() => (multiple ? toggle(asset) : void onChoose([asset]))}
                       className={cn(
                         'group relative block w-full overflow-hidden rounded-md border-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60',
                         on ? 'border-primary' : 'border-transparent hover:border-input',
@@ -207,22 +210,24 @@ export function MediaPicker({
           </div>
         ) : null}
         <DialogFooter className="items-center">
-          <span role="status" className="mr-auto text-sm text-muted-foreground">
-            {chosen.length} selected
-          </span>
+          {multiple ? (
+            <span role="status" className="mr-auto text-sm text-muted-foreground">
+              {chosen.length} selected
+            </span>
+          ) : null}
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            disabled={chosen.length === 0}
-            loading={busy}
-            onClick={() => void onChoose(chosen)}
-          >
-            {multiple
-              ? `Use ${chosen.length || ''} image${chosen.length === 1 ? '' : 's'}`
-              : 'Use image'}
-          </Button>
+          {multiple ? (
+            <Button
+              type="button"
+              disabled={chosen.length === 0}
+              loading={busy}
+              onClick={() => void onChoose(chosen)}
+            >
+              {`Use ${chosen.length || ''} image${chosen.length === 1 ? '' : 's'}`}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
