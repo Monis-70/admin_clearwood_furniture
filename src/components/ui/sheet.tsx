@@ -18,10 +18,24 @@ function SheetClose(props: React.ComponentProps<typeof SheetPrimitive.Close>) {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
 }
 
+/**
+ * One focus rule for every sheet (UX-73): it opens on its title, never on its first control, where
+ * a tooltip would open over the actions. A sheet that wants otherwise prevents the default in its
+ * own `onOpenAutoFocus`.
+ */
+function focusTitle(event: Event) {
+  const content = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  const title = content?.querySelector<HTMLElement>('[data-slot="sheet-title"]');
+  if (!title) return;
+  event.preventDefault();
+  title.focus({ preventScroll: true });
+}
+
 function SheetContent({
   className,
   children,
   side = 'right',
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left';
@@ -46,6 +60,10 @@ function SheetContent({
             'inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
           className,
         )}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (!event.defaultPrevented) focusTitle(event);
+        }}
         {...props}
       >
         {children}
@@ -82,7 +100,8 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPr
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('text-base font-semibold', className)}
+      tabIndex={-1}
+      className={cn('text-base font-semibold outline-none', className)}
       {...props}
     />
   );
