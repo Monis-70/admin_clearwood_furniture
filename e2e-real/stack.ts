@@ -1,25 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 
-const SECRETS = path.resolve(process.cwd(), 'local-stack', 'secrets.env');
+import { readStackSecrets, stackSecretsPath } from './secrets';
 
-function readSecrets(): Record<string, string> {
-  if (!existsSync(SECRETS)) {
-    throw new Error(
-      'local-stack/secrets.env is missing: run local-stack/stack.ps1 init, up, migrate, seed, provision.',
-    );
-  }
-  return Object.fromEntries(
-    readFileSync(SECRETS, 'utf8')
-      .split(/\r?\n/)
-      .filter((line) => /^[A-Z_]+=/.test(line))
-      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
-  );
-}
-
-const secrets = readSecrets();
+const secrets = readStackSecrets(stackSecretsPath());
 
 export const SUPER_ADMIN = {
   email: 'dev.superadmin@clearwood.local',

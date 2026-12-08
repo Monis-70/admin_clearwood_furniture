@@ -57,6 +57,9 @@ First time (from this folder, PowerShell):
 Later days: `up`, `backend`, `worker`, `admin`. Other commands: `status`, `down`, `reset` (drops the
 local volume), `preview`, `backend-test` (backend suite against a local test database).
 `npm run e2e:real` (after `npm run build`, with the backend running) drives the real API in Edge.
+From another worktree, set `CLEARWOOD_STACK_SECRETS` to the absolute path of the main checkout's
+`local-stack\secrets.env` (the tests read the super admin's password from it; without the variable
+they read `local-stack\secrets.env` in the folder they run in). Never copy the file.
 `npm run e2e:ratelimit` (after `npm run build`) starts its own test-only API on :7185 with a low upload
 limit (`stack.ps1 backend-ratelimit`) and checks that uploads wait for a real `429 Retry-After`.
 
