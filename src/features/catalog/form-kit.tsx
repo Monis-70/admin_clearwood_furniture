@@ -194,9 +194,16 @@ export function TextField<T extends FieldValues>({
 }
 
 export function MoneyField<T extends FieldValues>(
-  props: BaseFieldProps<T> & { disabled?: boolean },
+  props: BaseFieldProps<T> & { disabled?: boolean; placeholder?: string },
 ) {
-  return <TextField<T> {...props} prefix="₹" inputMode="decimal" placeholder="0" />;
+  return (
+    <TextField<T>
+      {...props}
+      prefix="₹"
+      inputMode="decimal"
+      placeholder={props.placeholder ?? '0'}
+    />
+  );
 }
 
 export function NumberField<T extends FieldValues>(

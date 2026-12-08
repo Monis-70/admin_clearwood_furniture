@@ -248,7 +248,11 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
   default) → **Create N variants** → `POST …/variants/matrix/generate` (Idempotency-Key).
   `422 VARIANT_MATRIX_TOO_LARGE` above `VARIANT_MATRIX_MAX` (default 200).
 - Single variant: add (`409 VARIANT_COMBINATION_EXISTS`), edit (version), set default (exactly one),
-  reorder, delete (`409 VARIANT_RESERVED` while stock is reserved).
+  reorder, delete (`409 VARIANT_RESERVED` while stock is reserved). UX-51: a product's first option
+  is offered from `GET /catalog/categories/{id}/attributes/resolved`, the primary category's
+  variant-defining attributes first ("For <category>"), then the globally variant-defining ones
+  ("Other attributes"); the price field hints the base price it falls back to, and the dialog's
+  actions stay in view while its form scrolls.
 - Opening stock at creation goes through the ledger (`openingStock`); later changes use C7.
 
 ### C6 Product gallery (Media & Gallery section, as built)

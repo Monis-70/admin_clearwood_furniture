@@ -138,4 +138,64 @@ describe('VariantDialog', () => {
     expect(body).not.toHaveProperty('sku');
     expect(body).toMatchObject({ pricePaise: 1_499_900, openingStock: 4 });
   });
+
+  it("offers the category's own options first, and hints the base price instead of 0 (UX-51)", async () => {
+    const attribute = (id: string, name: string, isVariantDefining: boolean): AttributeRow => ({
+      ...colour,
+      id,
+      code: id,
+      name,
+      isVariantDefining,
+      values: [],
+    });
+    const resolved = (row: AttributeRow, isVariantDefiningForCategory: boolean) => ({
+      ...row,
+      groupCode: null,
+      groupName: null,
+      values: [],
+      inheritedFrom: 'recliners',
+      isRequiredForCategory: false,
+      isVariantDefiningForCategory,
+      isFilterableForCategory: false,
+    });
+    const recline = attribute('att_recline', 'Recline type', false);
+    const fabric = attribute('att_fabric', 'Fabric', true);
+    const wood = attribute('att_wood', 'Wood type', false);
+    server.use(
+      http.get(
+        `${API}/admin/catalog/categories/:id/attributes/resolved`,
+        guarded(() => ok([resolved(colour, true), resolved(recline, true), resolved(wood, false)])),
+      ),
+    );
+    renderWithProviders(
+      <AuthGate>
+        <VariantDialog
+          product={productDetail({
+            categories: [{ categoryId: 'cat_2', isPrimary: true, position: 0 }],
+            basePricePaise: 2_499_900,
+          })}
+          variant={null}
+          attributes={[colour, fabric, recline, wood]}
+          options={[]}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />
+      </AuthGate>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Add a variant' });
+    const select = within(dialog).getByLabelText('Add an option');
+    const groups = () =>
+      Array.from(select.querySelectorAll('optgroup')).map((group) => [
+        group.label,
+        Array.from(group.querySelectorAll('option')).map((option) => option.textContent),
+      ]);
+    await waitFor(() =>
+      expect(groups()).toEqual([
+        ['For Recliners', ['Colour', 'Recline type']],
+        ['Other attributes', ['Fabric']],
+      ]),
+    );
+    expect(within(dialog).getByLabelText(/^Price/)).toHaveAttribute('placeholder', '24999');
+    expect(within(dialog).getByLabelText(/^Compare-at price/)).toHaveAttribute('placeholder', '');
+  });
 });

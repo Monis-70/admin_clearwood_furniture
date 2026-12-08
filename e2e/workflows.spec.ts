@@ -341,6 +341,8 @@ test.describe('top workflows (Pass 4)', () => {
     await steps.run('Variants', () => sections.getByRole('link', { name: /^Variants/ }).click());
     await steps.run('Add variant', () => page.getByRole('button', { name: 'Add variant' }).click());
     const variant = page.getByRole('dialog', { name: 'Add a variant' });
+    // UX-51: at 800 px the dialog's actions stay in view while its form scrolls.
+    await expect(variant.getByRole('button', { name: 'Add variant' })).toBeInViewport();
     await steps.run('Save the variant', () =>
       variant.getByRole('button', { name: 'Add variant' }).click(),
     );

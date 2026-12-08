@@ -1,6 +1,6 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -21,7 +21,10 @@ import {
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { hasCode } from '@/lib/api/errors';
+import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { notifySuccess } from '@/lib/notify';
+import { usePermissions } from '@/lib/permissions/use-permissions';
+import { cachePolicy } from '@/lib/query/policies';
 import { applyServerErrors } from '@/lib/validation/server-errors';
 
 import {
@@ -38,7 +41,8 @@ import {
   requiredInt,
   textInput,
 } from '../../form-kit';
-import type { AttributeRow } from '../../taxonomy/api';
+import { useCategoryOptions } from '../../lookups';
+import { categoriesApi, taxonomyKeys, type AttributeRow } from '../../taxonomy/api';
 import { productKeys, variantsApi } from '../api';
 
 const schema = z.object({
@@ -56,6 +60,12 @@ const schema = z.object({
   openingStock: optionalInt(0, 1_000_000, 'Opening stock'),
 });
 type Values = z.input<typeof schema>;
+
+const attributeOption = (attribute: AttributeRow) => (
+  <option key={attribute.id} value={attribute.id}>
+    {attribute.name}
+  </option>
+);
 
 /**
  * Add or edit one variant. Options are chosen from the attribute values (one per option); the
@@ -78,9 +88,29 @@ export function VariantDialog({
   onSaved(): void;
 }) {
   const queryClient = useQueryClient();
+  const { canCall } = usePermissions();
   const creating = variant === null;
   const choices = options.length > 0 ? options : [];
-  const variantDefining = attributes.filter((a) => a.isVariantDefining && a.isActive);
+  // UX-51: a new product's first option is offered from what the API accepts, the options its
+  // primary category defines first (variant-defining there), then the attributes that are
+  // variant-defining everywhere.
+  const offering = creating && options.length === 0;
+  const primary = product.categories.find((c) => c.isPrimary)?.categoryId ?? null;
+  const resolved = useQuery({
+    queryKey: taxonomyKeys.resolvedAttributes(primary ?? '-'),
+    queryFn: ({ signal }) => categoriesApi.resolvedAttributes(primary!, signal),
+    enabled: offering && Boolean(primary) && canCall(categoriesRoutes.resolvedAttributes),
+    ...cachePolicy.detail,
+  });
+  const forCategory = new Set(
+    (resolved.data ?? []).filter((row) => row.isVariantDefiningForCategory).map((row) => row.id),
+  );
+  const tree = useCategoryOptions(forCategory.size > 0);
+  const categoryName =
+    (tree.data ?? []).find((row) => row.id === primary)?.name ?? "this product's category";
+  const variantDefining = attributes.filter(
+    (a) => a.isActive && (a.isVariantDefining || forCategory.has(a.id)),
+  );
   const [extra, setExtra] = useState<string[]>([]);
   const optionList = [
     ...choices,
@@ -153,6 +183,8 @@ export function VariantDialog({
   });
 
   const addable = variantDefining.filter((a) => !optionList.includes(a));
+  const ownAddable = addable.filter((a) => forCategory.has(a.id));
+  const otherAddable = addable.filter((a) => !forCategory.has(a.id));
 
   return (
     <Dialog
@@ -212,7 +244,7 @@ export function VariantDialog({
                   ))}
                 </div>
               )}
-              {creating && options.length === 0 && addable.length > 0 ? (
+              {offering && addable.length > 0 ? (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="add-option">Add an option</Label>
                   <NativeSelect
@@ -223,11 +255,20 @@ export function VariantDialog({
                     }
                   >
                     <option value="">Choose an attribute…</option>
-                    {addable.map((attribute) => (
-                      <option key={attribute.id} value={attribute.id}>
-                        {attribute.name}
-                      </option>
-                    ))}
+                    {ownAddable.length > 0 ? (
+                      <>
+                        <optgroup label={`For ${categoryName}`}>
+                          {ownAddable.map(attributeOption)}
+                        </optgroup>
+                        {otherAddable.length > 0 ? (
+                          <optgroup label="Other attributes">
+                            {otherAddable.map(attributeOption)}
+                          </optgroup>
+                        ) : null}
+                      </>
+                    ) : (
+                      addable.map(attributeOption)
+                    )}
                   </NativeSelect>
                 </div>
               ) : null}
@@ -245,9 +286,19 @@ export function VariantDialog({
               />
             </FieldGrid>
             <FieldGrid columns={3}>
-              <MoneyField<Values> name="pricePaise" label="Price" description="Empty: base price" />
-              <MoneyField<Values> name="compareAtPricePaise" label="Compare-at price" />
-              <MoneyField<Values> name="costPricePaise" label="Cost price" />
+              {/* UX-51: an empty price falls back to the base price, so that is the hint, not "0". */}
+              <MoneyField<Values>
+                name="pricePaise"
+                label="Price"
+                description="Empty: base price"
+                placeholder={paiseInput(product.basePricePaise)}
+              />
+              <MoneyField<Values>
+                name="compareAtPricePaise"
+                label="Compare-at price"
+                placeholder=""
+              />
+              <MoneyField<Values> name="costPricePaise" label="Cost price" placeholder="" />
             </FieldGrid>
             <FieldGrid columns={3}>
               {creating ? (
@@ -276,28 +327,31 @@ export function VariantDialog({
                 description="Inactive variants are not sold."
               />
             </FieldGrid>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={form.formState.isSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={form.formState.isSubmitting}
-                disabled={missing.length > 0}
-              >
-                {creating ? 'Add variant' : 'Save variant'}
-              </Button>
-            </DialogFooter>
-            {missing.length > 0 ? (
-              <p role="status" className="text-right text-xs text-muted-foreground">
-                Choose a value for: {missing.map((a) => a.name).join(', ')}.
-              </p>
-            ) : null}
+            {/* UX-51: the actions stay in view however far the form scrolls. */}
+            <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-col gap-1 border-t bg-card px-6 py-3">
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
+                  disabled={form.formState.isSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  loading={form.formState.isSubmitting}
+                  disabled={missing.length > 0}
+                >
+                  {creating ? 'Add variant' : 'Save variant'}
+                </Button>
+              </DialogFooter>
+              {missing.length > 0 ? (
+                <p role="status" className="text-right text-xs text-muted-foreground">
+                  Choose a value for: {missing.map((a) => a.name).join(', ')}.
+                </p>
+              ) : null}
+            </div>
           </form>
         </FormProvider>
       </DialogContent>
