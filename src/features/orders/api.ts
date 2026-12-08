@@ -1,10 +1,16 @@
+import type { CodCollectedInput } from '@shared/schemas/order';
 import type {
   NdrRecordDto,
   NotificationLogDto,
   OrderDocumentDto,
   ShipmentDto,
 } from '@shared/types/fulfilment';
-import type { AdminOrderDetailDto, AdminOrderRowDto, LedgerCheckDto } from '@shared/types/order';
+import type {
+  AdminOrderDetailDto,
+  AdminOrderRowDto,
+  CodCollectionDto,
+  LedgerCheckDto,
+} from '@shared/types/order';
 
 import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { registerErrorRules } from '@/lib/api/error-messages';
@@ -154,6 +160,10 @@ export const ordersApi = {
   },
   async cancel(id: string, body: { reason: string; note?: string }) {
     return (await apiRequest(ordersRoutes.cancel, { params: { id }, body })).data as unknown;
+  },
+  async codCollected(id: string, body: CodCollectedInput, idempotencyKey: string) {
+    return (await apiRequest(ordersRoutes.codCollected, { params: { id }, body, idempotencyKey }))
+      .data as CodCollectionDto;
   },
   async shipmentsFor(orderNumber: string, signal?: AbortSignal) {
     return (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))

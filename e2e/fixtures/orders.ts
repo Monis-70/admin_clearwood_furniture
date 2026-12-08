@@ -25,6 +25,7 @@ import {
   type RefundStatus,
   type ShipmentStatus,
 } from '../../src/contracts/shared/enums';
+import { formatINR } from '../../src/contracts/shared/money';
 import type { ReportQuery } from '../../src/contracts/shared/schemas/fulfilment';
 import type {
   NdrRecordDto,
@@ -36,6 +37,7 @@ import type {
 import type {
   AdminOrderDetailDto,
   AdminOrderRowDto,
+  CodCollectionDto,
   LedgerCheckDto,
   OrderAddressDto,
   OrderDto,
@@ -277,7 +279,9 @@ type Act =
       note: string;
       lines: Lines;
     }
-  | { kind: 'settleRefund'; at: Age };
+  | { kind: 'settleRefund'; at: Age }
+  /** A-038: staff recorded the cash the crew or courier collected. */
+  | { kind: 'collect'; at: Age; by: AdminId; reference?: string };
 
 type ParcelAct = Extract<Act, { kind: 'parcel' }>;
 
@@ -351,6 +355,13 @@ const ndr = (when: Age, parcel: number, action: NdrAction, by: AdminId, note: st
 });
 
 const invoice = (when: Age): Act => ({ kind: 'invoice', at: when });
+
+const collect = (when: Age, by: AdminId, reference?: string): Act => ({
+  kind: 'collect',
+  at: when,
+  by,
+  ...(reference ? { reference } : {}),
+});
 
 /** Every order, oldest first. Customers, addresses, SKUs and prices come from reference.ts. */
 const SEEDS: readonly OrderSeed[] = [
@@ -438,6 +449,7 @@ const SEEDS: readonly OrderSeed[] = [
       ),
       move(on(58, '08:50'), 0, 'OUT_FOR_DELIVERY'),
       move(on(58, '11:40'), 0, 'DELIVERED', { text: 'Delivered; received by Aarav.' }),
+      collect(on(57, '18:30'), 'adm_4', 'RUN-0921'),
     ],
   },
   {
@@ -712,6 +724,7 @@ const SEEDS: readonly OrderSeed[] = [
       move(on(36, '15:30'), 1, 'DELIVERED', {
         text: 'Delivered and assembled; received by Mohammed.',
       }),
+      collect(on(36, '19:05'), 'adm_1', 'RUN-1007'),
     ],
   },
   {
@@ -729,6 +742,7 @@ const SEEDS: readonly OrderSeed[] = [
       move(on(35, '23:10'), 0, 'IN_TRANSIT'),
       move(on(33, '09:25'), 0, 'OUT_FOR_DELIVERY'),
       move(on(33, '13:50'), 0, 'DELIVERED', { text: 'Delivered; received by Zoya.' }),
+      collect(on(32, '17:45'), 'adm_4'),
     ],
   },
   {
@@ -1670,6 +1684,29 @@ function buildOrder(w: World, seed: OrderSeed, orderNumber: string): OrderState 
   }
   notify(w, s, 'ORDER_PLACED', placedAt);
   if (seed.method === 'COD') {
+    // A-026 (checkout.service.ts): a COD order's payment row commits with the order.
+    s.payments.push({
+      id: `pay_${next(w, 'pay')}`,
+      provider: 'COD',
+      method: 'COD',
+      methodDetail: null,
+      status: 'PENDING',
+      attemptNumber: 1,
+      amountPaise: grandTotalPaise,
+      capturedPaise: 0,
+      refundedPaise: 0,
+      feePaise: null,
+      providerOrderId: null,
+      providerPaymentId: null,
+      authorizedAt: null,
+      capturedAt: null,
+      failedAt: null,
+      errorCode: null,
+      errorDescription: null,
+      collectedById: null,
+      collectionReference: null,
+      createdAt: placedAt,
+    });
     record(
       w,
       s,
@@ -1917,7 +1954,82 @@ function replay(w: World, s: OrderState, act: Act, parcels: ShipmentDto[]): void
       processRefund(w, s, open, when, null);
       return;
     }
+    case 'collect':
+      if (codRefusal(w, s) || !collectCod(w, s, when, act.by, act.reference ?? null)) {
+        throw new Error(`orders fixture: no cash to record on ${s.order.orderNumber}`);
+      }
+      return;
   }
+}
+
+/** codCollection.service.ts COD_COLLECTABLE_STATUSES (A-038): at the door, or recorded after it. */
+const COD_COLLECTABLE: readonly OrderStatus[] = [
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'RETURN_REQUESTED',
+  'RETURNED',
+];
+
+/** Why "COD collected" is refused now, in the backend's order of checks; null when it may run. */
+function codRefusal(w: World, s: OrderState): FakeReply | null {
+  settle(w, s);
+  const n = s.order.orderNumber;
+  const pay = s.payments.find((p) => p.provider === 'COD');
+  if (!pay) {
+    return conflict(
+      'NOT_A_COD_ORDER',
+      `Order ${n} was not placed for cash on delivery: there is no cash to record.`,
+      { orderNumber: n },
+    );
+  }
+  if (pay.status === 'CAPTURED') {
+    return conflict(
+      'COD_ALREADY_COLLECTED',
+      `The cash for order ${n} is already recorded as collected.`,
+      { orderNumber: n, collectedAt: pay.capturedAt },
+    );
+  }
+  if (!COD_COLLECTABLE.includes(s.order.status)) {
+    return conflict(
+      'COD_NOT_COLLECTABLE',
+      `Cash is collected on delivery, and order ${n} is ${s.order.status}: record the cash once the order is out for delivery or delivered.`,
+      { status: s.order.status, collectable: COD_COLLECTABLE },
+    );
+  }
+  if (s.order.duePaise <= 0) {
+    return conflict(
+      'COD_NOTHING_DUE',
+      `Nothing is due on order ${n}: there is no cash to record.`,
+      {
+        orderNumber: n,
+      },
+    );
+  }
+  return null;
+}
+
+/**
+ * A-038: the COD payment moves PENDING -> CAPTURED with who and the reference, and the order's
+ * amount due becomes paid. Nothing else moves: no status, stock or transfer.
+ */
+function collectCod(
+  w: World,
+  s: OrderState,
+  when: string,
+  by: string | null,
+  reference: string | null,
+): PaymentDto | null {
+  const pay = s.payments.find((p) => p.provider === 'COD' && p.status === 'PENDING');
+  if (!pay) return null;
+  pay.status = 'CAPTURED';
+  pay.capturedPaise = s.order.duePaise;
+  pay.capturedAt = when;
+  pay.collectedById = by;
+  pay.collectionReference = reference;
+  s.order.paymentStatus = 'CAPTURED';
+  s.order.version += 1;
+  settle(w, s);
+  return pay;
 }
 
 /* --------------------------------------------------------- state rules */
@@ -3843,6 +3955,56 @@ export function registerOrders(api: FakeApi): void {
       return conflict('ORDER_NOT_CANCELLABLE', CANCEL_REFUSALS[blocked], { reason: blocked });
     cancelOrder(w, s, stamp(w), reason, note, accountActor(call.account));
     return { data: detailOf(w, s) };
+  });
+
+  api.serve(endpoints.orders.codCollected, (call) => {
+    const s = orderById(call.params.id);
+    if (!s) return notFound('Order');
+    if (!idempotencyKeyOf(api, call)) {
+      return {
+        status: 422,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'This action needs an Idempotency-Key header',
+          details: { header: 'Idempotency-Key' },
+        },
+      };
+    }
+    return once(w, api, call, () => {
+      const body = bodyOf(call);
+      const extra = strictKeys(body, ['amountPaise', 'reference', 'note']);
+      if (extra) return extra;
+      const amount = body.amountPaise;
+      if (amount !== undefined && !(Number.isInteger(amount) && (amount as number) >= 0)) {
+        return invalid('body', 'amountPaise', 'Expected a whole number of paise');
+      }
+      const reference = text(body.reference, 64);
+      if (reference === undefined) return invalid('body', 'reference', 'At most 64 characters');
+      const note = text(body.note, 500);
+      if (note === undefined) return invalid('body', 'note', 'At most 500 characters');
+      const refusal = codRefusal(w, s);
+      if (refusal) return refusal;
+      const due = s.order.duePaise;
+      if (amount !== undefined && amount !== due) {
+        return refused(
+          'COD_AMOUNT_MISMATCH',
+          `The cash collected is the amount due, ${formatINR(due)}. If the crew collected a different sum, settle it with the customer first: only the amount due can be recorded.`,
+          { duePaise: due, amountPaise: amount },
+        );
+      }
+      const pay = collectCod(w, s, stamp(w), accountActor(call.account).id, reference);
+      if (!pay) return codRefusal(w, s) ?? notFound('Payment');
+      const data: CodCollectionDto = {
+        orderId: s.order.id,
+        orderNumber: s.order.orderNumber,
+        paymentId: pay.id,
+        amountPaise: due,
+        collectedAt: pay.capturedAt ?? stamp(w),
+        collectedById: pay.collectedById,
+        reference: pay.collectionReference,
+      };
+      return { data };
+    });
   });
 
   api.serve(endpoints.orders.shipments, (call) => {

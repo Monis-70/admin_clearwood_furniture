@@ -6,13 +6,13 @@
 
 ## 1. Summary
 
-325 admin routes are mounted under `/api/v1/admin`; every one is classified. 288 have a screen, 37 are deliberately screen-less (§4).
+325 admin routes are mounted under `/api/v1/admin`; every one is classified. 289 have a screen, 36 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
 | --- | --- | --- |
 | hold:email | MAIL_DRIVER=log: in production the message is only logged, never delivered | 4 |
-| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 17 |
+| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 16 |
 | hold:refunds | refund execution needs a live payment provider | 5 |
 | hold:returns | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | 7 |
 | hold:shipping | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | 3 |
@@ -25,7 +25,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
-| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 20 |
+| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 21 |
 | **Total** | | **325** |
 
 ## 2. Legend
@@ -438,7 +438,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/orders/{id}/ledger-check` | Does the order's money balance? | `order.order.read` | — | /orders/view?id= → Ledger check (advanced) | SA AD OM | — | G | **P9** ✓ |  |
 | POST | `/orders/{id}/status` | Guarded status transition | `order.order.update` | yes | /orders/view?id= → Change status | SA AD OM | — | A | **P9** ✓ | Allowed transitions live only in the backend state machine |
 | POST | `/orders/{id}/cancel` | Cancel an order | `order.order.cancel` | yes | /orders/view?id= → Cancel order | SA AD OM | Irreversible | A | **P9** ✓ |  |
-| POST | `/orders/{id}/cod-collected` | Record the cash collected on a cash-on-delivery order | `payment.cod.collect` | yes | (hidden) → — | SA AD | — | A | **hold:payments** | New at backend 4ef517f (A-038); ADM-13 wires it in pass 5; Idempotency-Key |
+| POST | `/orders/{id}/cod-collected` | Record the cash collected on a cash-on-delivery order | `payment.cod.collect` | yes | /orders/view?id=&tab=payments → Record cash collected | SA AD | Irreversible | A | **P9** ✓ | ADM-13 (A-038): the amount due, confirmed by typing the order number; one Idempotency-Key per attempt (required); Idempotency-Key |
 | GET | `/orders/{id}/split-preview` | What the payout split would allocate | `payment.split.read` | — | (hidden) → — | SA AD | — | G | **hold:payments** |  |
 | POST | `/orders/{id}/retry-transfers` | Retry failed payout legs | `payment.split.update` | yes | (hidden) → — | SA | — | A | **hold:payments** | Idempotency-Key |
 | POST | `/orders/reconcile` | Payment reconciliation sweep | `order.order.update` | yes | (hidden) → — | SA AD OM | — | A | **hold:payments** | Pending online payments only exist when Razorpay is live |
@@ -502,11 +502,11 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/templates` | Notification templates | `system.setting.read` | — | (hidden) → — | SA AD | — | L | **hold:email** | Templates only matter once a delivery channel is live |
 | PUT | `/notifications/templates` | Create/update a template | `system.setting.update` | yes | (hidden) → — | SA AD | — | u | **hold:email** |  |
 
-## 4. Routes without a screen (37)
+## 4. Routes without a screen (36)
 
 | Status | Routes | Why | Re-enable when |
 | --- | --- | --- | --- |
-| hold:payments | 17 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
+| hold:payments | 16 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
 | hold:refunds | 5 | refund execution needs a live payment provider | payments are live and the refund policy is approved |
 | hold:returns | 7 | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | FEATURE_CUSTOMER_RETURNS=true |
 | hold:shipping | 3 | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | Shiprocket is verified against a live account |

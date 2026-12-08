@@ -192,7 +192,7 @@ const left = (counts: { shipped: number; remaining: number }) => ({
 
 function render(
   ui: React.ReactElement,
-  role: 'ORDER_MANAGER' | 'CONTENT_MANAGER',
+  role: 'ADMIN' | 'ORDER_MANAGER' | 'CONTENT_MANAGER',
   path: string,
   search = '',
   queryClient?: QueryClient,
@@ -613,6 +613,168 @@ describe('Orders', () => {
     expect(callsTo(`${V1}/orders/ord_1/cancel`, 'POST')[0]!.body).toEqual({
       reason: 'OUT_OF_STOCK',
     });
+  });
+
+  it('records the cash of a delivered COD order once, with one key per attempt (ADM-13, UX-42)', async () => {
+    const codPayment = {
+      id: 'pay_cod',
+      provider: 'COD',
+      method: 'COD',
+      status: 'PENDING',
+      attemptNumber: 1,
+      amountPaise: 2_499_900,
+      capturedPaise: 0,
+      capturedAt: null,
+      collectedById: null,
+      collectionReference: null,
+    };
+    const delivered = (payment: object, paid: number) => ({
+      ...detail,
+      status: 'DELIVERED',
+      paymentStatus: paid ? 'CAPTURED' : 'PENDING',
+      payments: [payment],
+      order: {
+        ...detail.order,
+        status: 'DELIVERED',
+        paidPaise: paid,
+        duePaise: 2_499_900 - paid,
+        cancellable: false,
+        cancelBlockedReason: 'DELIVERED',
+      },
+    });
+    let current: unknown = delivered(codPayment, 0);
+    const keys: (string | null)[] = [];
+    let attempts = 0;
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(current)),
+      ),
+      http.post(
+        `${API}/admin/orders/ord_1/cod-collected`,
+        guarded(
+          (_a, request) => {
+            keys.push(request.headers.get('idempotency-key'));
+            attempts += 1;
+            if (attempts === 1) return errorBody(500, 'INTERNAL_SERVER_ERROR', 'boom');
+            current = delivered(
+              {
+                ...codPayment,
+                status: 'CAPTURED',
+                capturedPaise: 2_499_900,
+                capturedAt: '2026-09-25T05:00:00.000Z',
+                collectedById: 'adm_1',
+                collectionReference: 'RUN-12',
+              },
+              2_499_900,
+            );
+            return ok({
+              orderId: 'ord_1',
+              orderNumber: 'CW-1001',
+              paymentId: 'pay_cod',
+              amountPaise: 2_499_900,
+              collectedAt: '2026-09-25T05:00:00.000Z',
+              collectedById: 'adm_1',
+              reference: 'RUN-12',
+            });
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    const manager = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(
+      await screen.findByText('Cash due ₹24,999 — collection not recorded yet'),
+    ).toBeInTheDocument();
+    manager.unmount();
+    // Recording the cash needs payment.cod.collect, which the seeded order manager lacks.
+    const read = render(
+      <OrderViewScreen />,
+      'ORDER_MANAGER',
+      '/orders/view',
+      'id=ord_1&tab=payments',
+    );
+    expect(await screen.findByRole('list', { name: 'Payments' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record cash collected' })).toBeNull();
+    read.unmount();
+
+    const { container } = render(
+      <OrderViewScreen />,
+      'ADMIN',
+      '/orders/view',
+      'id=ord_1&tab=payments',
+    );
+    await user.click(await screen.findByRole('button', { name: 'Record cash collected' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record cash collected for CW-1001' });
+    expect(within(dialog).getByText('₹24,999')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Reference (optional)'), 'RUN-12');
+    const confirm = within(dialog).getByRole('button', { name: 'Record ₹24,999 collected' });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByLabelText('Type CW-1001 to confirm'), 'CW-1001');
+    await expectNoA11yViolations(container);
+    await user.click(confirm);
+    expect(await within(dialog).findByText('Something went wrong on our side')).toBeVisible();
+    await user.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(callsTo(`${V1}/orders/ord_1/cod-collected`, 'POST')[1]!.body).toEqual({
+      amountPaise: 2_499_900,
+      reference: 'RUN-12',
+    });
+    expect(
+      await screen.findByText(
+        'Paid in cash: ₹24,999, recorded 25 Sep 2026, 10:30 IST (reference RUN-12)',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Recorded by you.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record cash collected' })).toBeNull();
+  });
+
+  it('says when the cash was already recorded, from the refusal', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() =>
+          ok({
+            ...detail,
+            status: 'OUT_FOR_DELIVERY',
+            payments: [
+              { id: 'pay_cod', provider: 'COD', method: 'COD', status: 'PENDING', amountPaise: 1 },
+            ],
+            order: { ...detail.order, status: 'OUT_FOR_DELIVERY' },
+          }),
+        ),
+      ),
+      http.post(
+        `${API}/admin/orders/ord_1/cod-collected`,
+        guarded(
+          () =>
+            errorBody(
+              409,
+              'COD_ALREADY_COLLECTED',
+              'The cash for order CW-1001 is already recorded.',
+              {
+                orderNumber: 'CW-1001',
+                collectedAt: '2026-09-25T05:00:00.000Z',
+              },
+            ),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+    await user.click(await screen.findByRole('button', { name: 'Record cash collected' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Type CW-1001 to confirm'), 'CW-1001');
+    await user.click(within(dialog).getByRole('button', { name: /^Record .+ collected$/ }));
+    expect(
+      await within(dialog).findByText('Already recorded on 25 Sep 2026, 10:30 IST.'),
+    ).toBeVisible();
   });
 
   it('puts the money check in words: failed checks first, with units and what to do', async () => {

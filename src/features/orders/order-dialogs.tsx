@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ban } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
@@ -12,14 +12,6 @@ import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -29,6 +21,7 @@ import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, ordersApi, type ShipmentRemainingLine } from './api';
+import { Frame } from './dialog-frame';
 import {
   ORDER_STATUS,
   REFUND_REASON_LABELS,
@@ -36,39 +29,6 @@ import {
   cancelBlockedText,
   viewHref,
 } from './model';
-
-function Frame({
-  title,
-  description,
-  busy,
-  onClose,
-  children,
-  footer,
-  wide,
-}: {
-  title: string;
-  description: ReactNode;
-  busy: boolean;
-  onClose(): void;
-  children: ReactNode;
-  footer: ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <Dialog open onOpenChange={(open) => (open || busy ? undefined : onClose())}>
-      <DialogContent
-        className={`max-h-[92dvh] overflow-y-auto ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-        <DialogFooter>{footer}</DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /**
  * Statuses only their own action sets (A-030, backend 4ef517f): the server answers 422

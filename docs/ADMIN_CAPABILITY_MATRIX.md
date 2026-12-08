@@ -11,9 +11,9 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 288 | 6 | 294 |
+| UI required: built | wired in the endpoint registry and used by a screen | 289 | 6 | 295 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 36 | 0 | 36 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 35 | 0 | 35 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
 | **Total** | | **325** | **125** | **450** |
@@ -47,7 +47,7 @@ Implemented through phase **P9**.
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
-| Orders (limited verification) | 27 | 20 | 0 | 7 | 0 | 0 |
+| Orders (limited verification) | 27 | 21 | 0 | 6 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
@@ -120,7 +120,7 @@ and the password-reset pair, which is on hold).
 | `payment.settings.update` | ✓ |  |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.read` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.update` | ✓ |  |  |  |  | 5 | 0 | 0 | 5 |
-| `payment.cod.collect` | ✓ | ✓ |  |  |  | 1 | 0 | 0 | 1 |
+| `payment.cod.collect` | ✓ | ✓ |  |  |  | 1 | 1 | 0 | 0 |
 | `cms.page.read` | ✓ | ✓ |  |  | ✓ | 10 | 10 | 0 | 0 |
 | `cms.page.create` | ✓ | ✓ |  |  | ✓ | 6 | 6 | 0 | 0 |
 | `cms.page.update` | ✓ | ✓ |  |  | ✓ | 17 | 17 | 0 | 0 |
@@ -163,7 +163,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | Idempotency-Key honoured | 21 | 214 |
 | Rate limited | 17 | 214 |
 | Versioned update (409 on a stale version) | 26 | 214 |
-| Destructive: reversible / irreversible | 21 / 43 | 214 |
+| Destructive: reversible / irreversible | 21 / 44 | 214 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -382,7 +382,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/navigation/{key}/reorder` | R | - | `cms.navigation.update` | yes | params: menuKeyParamSchema; body: cmsReorderSchema | — | — | UI required: built |
 | POST | `/ndr/{id}/action` | A | - | `order.order.fulfil` | yes | params: idParamSchema; body: ndrActionSchema | — | — | UI required: built |
 | POST | `/orders/{id}/cancel` | A | X | `order.order.cancel` | yes | params: idParamSchema; body: orderCancelSchema | — | — | UI required: built |
-| POST | `/orders/{id}/cod-collected` | A | - | `payment.cod.collect` | yes | params: idParamSchema; body: codCollectedSchema | yes | — | On hold (integration) |
+| POST | `/orders/{id}/cod-collected` | A | X | `payment.cod.collect` | yes | params: idParamSchema; body: codCollectedSchema | yes | — | UI required: built |
 | POST | `/orders/{id}/retry-transfers` | A | - | `payment.split.update` | yes | params: idParamSchema | yes | — | On hold (integration) |
 | POST | `/orders/{id}/status` | A | - | `order.order.update` | yes | params: idParamSchema; body: adminOrderStatusSchema | — | — | UI required: built |
 | POST | `/orders/{orderNumber}/documents/invoice` | A | X | `order.order.update` | yes | params: orderNumberParamSchema | yes | — | UI required: built |

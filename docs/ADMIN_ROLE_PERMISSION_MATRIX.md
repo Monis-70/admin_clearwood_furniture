@@ -97,7 +97,7 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `payment.settings.update` | ⚠ | ✓ |  |  |  |  | 3 | on hold (payments) |
 | `payment.split.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | on hold (payments) |
 | `payment.split.update` | ⚠ | ✓ |  |  |  |  | 5 | on hold (payments), including the reversal retry new at 4ef517f |
-| `payment.cod.collect` | ⚠ | ✓ | ✓ |  |  |  | 1 | new at backend 4ef517f (A-038): "Record cash collected on delivery"; on hold until ADM-13 wires it |
+| `payment.cod.collect` | ⚠ | ✓ | ✓ |  |  |  | 1 | P9 /orders/view Payments tab: "Record cash collected" (ADM-13, A-038). The seeded ORDER_MANAGER does not hold it |
 | `cms.page.read` |  | ✓ | ✓ |  |  | ✓ | 10 | /content/pages(/edit), /content/help-centre, /content/testimonials, /content/stores, SEO preview |
 | `cms.page.create` |  | ✓ | ✓ |  |  | ✓ | 6 | same |
 | `cms.page.update` |  | ✓ | ✓ |  |  | ✓ | 17 | same + sitemap rebuild |

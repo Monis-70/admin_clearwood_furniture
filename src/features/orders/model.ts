@@ -1,4 +1,5 @@
 import type { ShipmentDto } from '@shared/types/fulfilment';
+import type { AdminOrderDetailDto } from '@shared/types/order';
 import type {
   CancelBlockedReason,
   NdrAction,
@@ -10,6 +11,7 @@ import type {
 
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
+import { formatDateTime } from '@/lib/format/datetime';
 
 import { formatRupees } from '../catalog/model';
 
@@ -67,6 +69,52 @@ export const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set([
   'REFUNDED',
   'EXPIRED',
 ]);
+
+/**
+ * Interim mirror of the backend's `COD_COLLECTABLE_STATUSES` (codCollection.service.ts, A-038):
+ * the cash is recorded once the order is out for delivery, delivered or coming back. The server
+ * still decides and refuses anything else (409 COD_NOT_COLLECTABLE).
+ */
+export const COD_COLLECTABLE_STATUSES: ReadonlySet<string> = new Set([
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'RETURN_REQUESTED',
+  'RETURNED',
+]);
+
+type OrderPayment = AdminOrderDetailDto['payments'][number];
+
+/** The order's cash-on-delivery payment: checkout creates it with the order (A-026). */
+export const codPaymentOf = (order: AdminOrderDetailDto): OrderPayment | null =>
+  order.payments.find((p) => p.provider === 'COD') ?? null;
+
+/** Whether "Record cash collected" applies: a COD payment still due on a collectable order. */
+export const codCollectable = (order: AdminOrderDetailDto): boolean =>
+  codPaymentOf(order)?.status === 'PENDING' &&
+  COD_COLLECTABLE_STATUSES.has(order.status) &&
+  order.order.duePaise > 0;
+
+/**
+ * A cash-on-delivery payment in words (UX-42): what was recorded, or what is still due. Null when
+ * its status says it all (a cancelled payment, a closed order).
+ */
+export function codCollectionText(
+  order: AdminOrderDetailDto,
+  payment: OrderPayment,
+): string | null {
+  if (payment.provider !== 'COD') return null;
+  if (payment.status === 'CAPTURED') {
+    const at = payment.capturedAt ? `, recorded ${formatDateTime(payment.capturedAt)}` : '';
+    const reference = payment.collectionReference
+      ? ` (reference ${payment.collectionReference})`
+      : '';
+    return `Paid in cash: ${formatRupees(payment.capturedPaise)}${at}${reference}`;
+  }
+  if (payment.status !== 'PENDING' || FINAL_ORDER_STATUSES.has(order.status)) return null;
+  return COD_COLLECTABLE_STATUSES.has(order.status)
+    ? `Cash due ${formatRupees(order.order.duePaise)} — collection not recorded yet`
+    : `To collect on delivery: ${formatRupees(order.order.duePaise)}`;
+}
 
 export const PAYMENT_STATUS: StatusRegistry<string> = {
   PENDING: { label: 'Unpaid', tone: 'warning', description: 'No payment received yet.' },

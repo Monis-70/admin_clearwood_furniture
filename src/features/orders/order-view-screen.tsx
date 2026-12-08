@@ -50,6 +50,7 @@ import {
   SHIPMENT_STATUS,
   SHIPPABLE_ORDER_STATUSES,
   cancelBlockedText,
+  codCollectionText,
   codToCollect,
   gstText,
   shipmentRead,
@@ -411,6 +412,9 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
                   <span className="text-muted-foreground">
                     {p.method ? (PAYMENT_METHOD_LABELS[p.method] ?? p.method) : p.provider}
                   </span>
+                  {codCollectionText(order, p) ? (
+                    <span className="basis-full">{codCollectionText(order, p)}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>

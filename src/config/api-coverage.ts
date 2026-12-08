@@ -2718,12 +2718,12 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'POST /orders/{id}/cod-collected',
       'Record the cash collected on a cash-on-delivery order',
-      '(hidden)',
-      '—',
+      '/orders/view?id=&tab=payments',
+      'Record cash collected',
       'A',
-      '-',
-      'hold:payments',
-      'New at backend 4ef517f (A-038); ADM-13 wires it in pass 5',
+      'X',
+      'P9',
+      'ADM-13 (A-038): the amount due, confirmed by typing the order number; one Idempotency-Key per attempt (required)',
     ],
     [
       'GET /orders/{id}/split-preview',

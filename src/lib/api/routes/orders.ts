@@ -10,6 +10,11 @@ export const ordersRoutes = {
     access: requires('order.order.update'),
   }),
   cancel: endpoint('POST', '/admin/orders/{id}/cancel', { access: requires('order.order.cancel') }),
+  // A-038: the cash a crew or courier collected, recorded once; the key is required.
+  codCollected: endpoint('POST', '/admin/orders/{id}/cod-collected', {
+    access: requires('payment.cod.collect'),
+    idempotent: true,
+  }),
   shipments: endpoint('GET', '/admin/orders/{orderNumber}/shipments', {
     access: requires('order.order.read'),
   }),
