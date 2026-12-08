@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 
 import type { MediaAssetDto } from '@shared/types/media';
 
+import { DataTablePagination } from '@/components/patterns/data-table/data-table-pagination';
 import { FilterSelect } from '@/components/patterns/data-table/filter-select';
 import { SearchInput } from '@/components/patterns/data-table/search-input';
 import { useListParams } from '@/components/patterns/data-table/use-list-params';
@@ -310,27 +311,15 @@ function MediaLibrary() {
           ))}
         </ul>
       )}
-      {library.data && library.data.meta.totalPages > 1 ? (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
-          <Button
-            variant="ghost"
-            disabled={!library.data.meta.hasPrev}
-            onClick={() => params.setPage(params.page - 1)}
-          >
-            Previous
-          </Button>
-          <span>
-            Page {params.page} of {library.data.meta.totalPages} ·{' '}
-            {formatCount(library.data.meta.total, 'file')}
-          </span>
-          <Button
-            variant="ghost"
-            disabled={!library.data.meta.hasNext}
-            onClick={() => params.setPage(params.page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
+      {library.data && library.data.meta.total > 0 ? (
+        // UX-79: the same pagination as every list, from the API's meta.
+        <div className="mt-4">
+          <DataTablePagination
+            meta={library.data.meta}
+            onPageChange={params.setPage}
+            busy={library.isFetching}
+          />
+        </div>
       ) : null}
       {f.id ? (
         <MediaDrawer id={f.id} folders={flatFolders} onClose={() => params.setFilter('id', null)} />

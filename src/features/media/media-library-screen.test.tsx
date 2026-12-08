@@ -173,4 +173,34 @@ describe('Media library tiles', () => {
       expect(screen.queryByText(code)).not.toBeInTheDocument();
     }
   });
+
+  it('pages like every list: the same pagination, from the API meta (UX-79)', async () => {
+    const pages: string[] = [];
+    server.use(
+      http.get(
+        `${API}/admin/media`,
+        guarded((_a, request) => {
+          pages.push(new URL(request.url).searchParams.get('page') ?? '');
+          return ok([tile({ id: 'med_1', originalName: 'sofa.jpg' })], 200, {
+            page: 1,
+            limit: 48,
+            total: 60,
+            totalPages: 2,
+            hasNext: true,
+          });
+        }),
+      ),
+    );
+    signInAs(account({ role: 'CATALOG_MANAGER' }));
+    renderWithProviders(
+      <AuthGate>
+        <MediaLibraryScreen />
+      </AuthGate>,
+    );
+
+    const nav = await screen.findByRole('navigation', { name: 'Pagination' });
+    expect(within(nav).getByText('Showing 1–48 of 60')).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(pages).toContain('2'));
+  });
 });
