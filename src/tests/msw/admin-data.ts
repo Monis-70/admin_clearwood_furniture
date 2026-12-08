@@ -595,6 +595,17 @@ export const adminDataHandlers = [
   ),
   http.get(
     `${API}/admin/payments/attention`,
-    route(['order.refund.read'], () => ok({ refunds: [], reversals: [], stock: [], total: 0 })),
+    route(['order.refund.read'], () =>
+      ok({
+        refunds: [],
+        reversals: [],
+        stock: [],
+        transfers: [],
+        webhooks: [],
+        orders: [],
+        cod: [],
+        total: 0,
+      }),
+    ),
   ),
 ];

@@ -1,10 +1,13 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, RefreshCw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleCheck, RefreshCw, Workflow } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 
-import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
+import type { ReconciliationReportDto } from '@shared/types/order';
+
+import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
   EmptyState,
@@ -12,47 +15,84 @@ import {
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ordersRoutes } from '@/lib/api/routes/orders';
 import { paymentsRoutes } from '@/lib/api/routes/payments';
-import { formatCount } from '@/lib/format/datetime';
+import { formatCount, formatDateTime } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { attentionApi, orderKeys } from './api';
-import { ATTENTION_KIND, attentionEntries, attentionHref } from './attention';
+import {
+  ATTENTION_GROUPS,
+  ATTENTION_KIND,
+  attentionEntries,
+  attentionHref,
+  nextStep,
+  reportLines,
+  type AttentionEntry,
+} from './attention';
 
 export function AttentionScreen() {
   const { canCall } = usePermissions();
   if (!canCall(paymentsRoutes.attention))
     return <PermissionNotice area="the attention queue" all={['order.refund.read']} />;
-  return <Attention />;
+  return <Attention mayReconcile={canCall(ordersRoutes.reconcile)} />;
 }
 
 /**
- * The server's needs-attention queue, read-only: each entry's kind, the server's reason and a link
- * to its order. Nothing here acts on an entry ("Run reconciliation" waits for backend Phase 3).
+ * The server's needs-attention queue (ADM-10), grouped as the API groups it: each entry's kind, the
+ * server's reason, who settles it and a link to its order. "Run reconciliation" runs the worker's
+ * sweep now and shows its report in words.
  */
-function Attention() {
+function Attention({ mayReconcile }: { mayReconcile: boolean }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [lastRun, setLastRun] = useState<{ report: ReconciliationReportDto; at: Date } | null>(
+    null,
+  );
   const queue = useQuery({
     queryKey: orderKeys.attention(),
     queryFn: ({ signal }) => attentionApi.get(signal),
     ...cachePolicy.list,
+  });
+  const reconcile = useMutation({
+    mutationFn: () => attentionApi.reconcile(),
+    onSuccess: (report) => {
+      setLastRun({ report, at: new Date() });
+      // The sweep may have settled entries, orders and holds: everything orders-related reads again.
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', 'attention'] });
+    },
   });
   const entries = queue.data ? attentionEntries(queue.data) : [];
   return (
     <>
       <PageHeader
         title="Needs attention"
-        description="Stock holds and refunds the server has flagged for a person, each with its reason. This list only reads: the server's reconciliation retries what it can, and acting on a refund waits until online payments are switched on."
+        description="What the server has flagged for a person: refunds, partner payouts, stock, payment events and cash on delivery not recorded, each with its reason and its order."
         actions={
-          <Button variant="outline" onClick={() => void queue.refetch()} loading={queue.isFetching}>
-            <RefreshCw aria-hidden />
-            Check again
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => void queue.refetch()}
+              loading={queue.isFetching}
+            >
+              <RefreshCw aria-hidden />
+              Check again
+            </Button>
+            {mayReconcile ? (
+              <Button onClick={() => setConfirming(true)} loading={reconcile.isPending}>
+                <Workflow aria-hidden />
+                Run reconciliation
+              </Button>
+            ) : null}
+          </>
         }
       />
-      <OnHoldNotice domain="refunds" className="mb-4" />
+      {lastRun ? <ReconciliationReport report={lastRun.report} at={lastRun.at} /> : null}
       {queue.isPending ? (
         <SectionLoader label="Loading the attention queue…" />
       ) : queue.error ? (
@@ -61,36 +101,96 @@ function Attention() {
         <EmptyState
           icon={CircleCheck}
           title="Nothing needs attention"
-          description="Stock a confirmed order never took off, sales without a stock movement and refunds a closed order still owes appear here."
+          description="Refunds and payouts waiting for a decision, stock a confirmed order never took off, payment events that failed and cash on delivery nobody recorded appear here."
         />
       ) : (
-        <section aria-labelledby="attention-entries" className="flex flex-col gap-2">
-          <h2 id="attention-entries" className="text-sm font-semibold">
-            {formatCount(queue.data.total, 'entry', 'entries')}
-          </h2>
-          <ul aria-label="Entries" className="flex flex-col divide-y rounded-md border">
-            {entries.map((entry) => (
-              <li key={entry.key} className="flex flex-col gap-1 px-4 py-3 text-sm">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Badge tone={ATTENTION_KIND[entry.kind].tone}>
-                    {ATTENTION_KIND[entry.kind].label}
-                  </Badge>
-                  {entry.orderNumber ? (
-                    <Link
-                      href={attentionHref(entry.orderNumber)}
-                      className="font-medium hover:underline"
-                    >
-                      Order {entry.orderNumber}
-                    </Link>
-                  ) : null}
-                  <span className="text-muted-foreground">{entry.detail}</span>
-                </span>
-                <span>{entry.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="flex flex-col gap-6">
+          <p className="text-sm text-muted-foreground">
+            {formatCount(queue.data.total, 'entry', 'entries')} waiting for a person.
+          </p>
+          {ATTENTION_GROUPS.map(([group, heading]) => {
+            const rows = entries.filter((e) => e.group === group);
+            return rows.length > 0 ? (
+              <section
+                key={group}
+                aria-labelledby={`attention-${group}`}
+                className="flex flex-col gap-2"
+              >
+                <h2 id={`attention-${group}`} className="text-sm font-semibold">
+                  {heading} ({rows.length})
+                </h2>
+                <ul aria-label={heading} className="flex flex-col divide-y rounded-md border">
+                  {rows.map((row) => (
+                    <EntryRow key={row.key} entry={row} />
+                  ))}
+                </ul>
+              </section>
+            ) : null;
+          })}
+        </div>
       )}
+      {confirming ? (
+        <LazyConfirmDialog
+          open
+          onOpenChange={setConfirming}
+          title="Run reconciliation now?"
+          description="The server also runs this check on its own schedule. Running it now settles orders waiting for an online payment, closes checkouts that never finished, gives back stock that closed orders still hold and asks for the refund of money a closed order still holds. What is already settled stays as it is."
+          confirmLabel="Run reconciliation"
+          onConfirm={async () => {
+            await reconcile.mutateAsync();
+          }}
+        />
+      ) : null}
     </>
+  );
+}
+
+function EntryRow({ entry }: { entry: AttentionEntry }) {
+  const kind = ATTENTION_KIND[entry.kind];
+  const href = attentionHref(entry);
+  return (
+    <li className="flex flex-col gap-1 px-4 py-3 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge tone={kind.tone}>{kind.label}</Badge>
+        {href ? (
+          <Link href={href} className="font-medium hover:underline">
+            {entry.orderNumber ? `Order ${entry.orderNumber}` : 'Open the order'}
+          </Link>
+        ) : null}
+        <span className="text-muted-foreground">{entry.detail}</span>
+      </span>
+      <span>{entry.reason}</span>
+      <span className="text-xs text-muted-foreground">{nextStep(entry)}</span>
+    </li>
+  );
+}
+
+/** The last run's report, as the API sent it, in words. */
+function ReconciliationReport({ report, at }: { report: ReconciliationReportDto; at: Date }) {
+  const lines = reportLines(report);
+  const forPerson = lines.some((line) => line.person);
+  return (
+    <Alert
+      tone={forPerson ? 'warning' : 'success'}
+      title={
+        forPerson
+          ? `Reconciliation ran at ${formatDateTime(at)}: some things need a person`
+          : `Reconciliation ran at ${formatDateTime(at)}`
+      }
+      className="mb-4"
+    >
+      {lines.length === 0 ? (
+        <p>Nothing needed doing.</p>
+      ) : (
+        <ul aria-label="What the run found" className="flex list-disc flex-col gap-1 pl-5">
+          {lines.map((line) => (
+            <li key={line.key}>
+              <span className={line.person ? 'font-medium' : undefined}>{line.text}</span>
+              {line.hint ? <span className="block text-muted-foreground">{line.hint}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Alert>
   );
 }

@@ -43,9 +43,16 @@ import type {
   OrderDto,
   OrderItemDto,
   OrderTimelineEntryDto,
+  PaymentAttentionCodDto,
+  PaymentAttentionDto,
+  PaymentAttentionRefundDto,
+  PaymentAttentionReversalDto,
+  PaymentAttentionStockDto,
+  PaymentAttentionTransferDto,
   PaymentDto,
   PaymentSettingsDto,
   PaymentTransferDto,
+  ReconciliationReportDto,
   RefundDto,
   SplitAllocationDto,
   StockReservationDto,
@@ -55,16 +62,22 @@ import type {
   PriceBreakdown,
   PriceComponent,
 } from '../../src/contracts/shared/types/pricing';
-import type {
-  AttentionQueue,
-  InvoiceIssued,
-  OrderShipments,
-  ReportTotals,
-} from '../../src/features/orders/api';
+import type { InvoiceIssued, OrderShipments, ReportTotals } from '../../src/features/orders/api';
 import { endpoints } from '../../src/lib/api/endpoints';
 import type { FakeAccount, FakeApi, FakeReply, ServeCall } from '../fake-api';
 
-import { ago, ahead, all, mediaUrl, narrow, notFound, paginate, rupees, type Paging } from './kit';
+import {
+  ago,
+  ahead,
+  all,
+  mediaUrl,
+  narrow,
+  notFound,
+  NOW,
+  paginate,
+  rupees,
+  type Paging,
+} from './kit';
 import {
   ADMINS,
   BRANDS,
@@ -3521,72 +3534,205 @@ function detailOf(w: World, s: OrderState): AdminOrderDetailDto {
   };
 }
 
-/** `GET /admin/payments/attention` also carries the execution fields the admin does not read. */
-interface AttentionRefund extends Readonly<AttentionQueue['refunds'][number]> {
-  executionAttempt: number;
-  executionLockedAt: string | null;
-  providerRefundId: string | null;
-  capacityHeldPaise: number;
-  canRetry: boolean;
-}
-interface AttentionReversal extends Readonly<AttentionQueue['reversals'][number]> {
-  canRetry: boolean;
-}
-interface ServerAttentionQueue extends AttentionQueue {
-  refunds: AttentionRefund[];
-  reversals: AttentionReversal[];
-}
-
-/** A payout reversal of an order outside this world (the provider refused it). */
-const ORPHAN_REVERSAL: AttentionReversal = {
+/** A payout reversal of a refund outside this world, which Razorpay refused: no order to link. */
+const ORPHAN_REVERSAL: PaymentAttentionReversalDto = {
+  kind: 'REVERSAL_FAILED',
+  orderId: null,
+  orderNumber: null,
   id: 'rev_1',
   refundNumber: null,
   status: 'FAILED',
   amountPaise: 50_000,
   error: null,
+  reason: "Razorpay refused to take this partner's share back. Retry it once the cause is fixed.",
   canRetry: true,
 };
 
-/** The server's needs-attention queue, computed from the world as `needsAttention()` does. */
-function attentionOf(w: World): ServerAttentionQueue {
+const DAY_MS = 86_400_000;
+
+/** paymentAdmin.service `refundKind` and `reason` for a refund the queue selects; null if not. */
+function refundAttention(
+  s: OrderState,
+  r: RefundDto,
+): Pick<PaymentAttentionRefundDto, 'kind' | 'reason'> | null {
+  if (r.status === 'PENDING_VERIFICATION') {
+    return {
+      kind: 'REFUND_UNVERIFIED',
+      reason: 'The provider never confirmed this refund. Verify it before doing anything else.',
+    };
+  }
+  if (r.status === 'FAILED') {
+    return {
+      kind: 'REFUND_FAILED',
+      reason: r.errorDescription ?? 'The provider rejected this refund.',
+    };
+  }
+  // A-016: money a closed order still holds, waiting for somebody to send it back.
+  if (
+    (r.status === 'REQUESTED' || r.status === 'APPROVED') &&
+    CLOSED_UNSHIPPED.has(s.order.status)
+  ) {
+    return {
+      kind: 'CAPTURE_ON_CLOSED_ORDER',
+      reason: 'The order is closed but still holds this money. Approve and execute the refund.',
+    };
+  }
+  return null;
+}
+
+/** The server's needs-attention queue (BC-40), computed from the world as `needsAttention()` does. */
+function attentionOf(w: World): PaymentAttentionDto {
+  const refunds = w.orders.flatMap((s) =>
+    s.refunds.flatMap((r): PaymentAttentionRefundDto[] => {
+      const why = refundAttention(s, r);
+      return why
+        ? [
+            {
+              ...why,
+              orderId: s.order.id,
+              orderNumber: s.order.orderNumber,
+              id: r.id,
+              refundNumber: r.refundNumber,
+              status: r.status,
+              amountPaise: r.amountPaise,
+              executionAttempt: 0,
+              executionLockedAt: null,
+              providerRefundId: r.providerRefundId,
+              capacityHeldPaise: 0,
+              canRetry: r.status === 'FAILED',
+            },
+          ]
+        : [];
+    }),
+  );
   const stock = w.orders.flatMap((s) =>
     COMMITTED.has(s.order.status)
       ? s.reservations
           .filter((r) => r.status === 'RESERVED')
-          .map((r) => ({
-            id: r.id,
+          .map((r): PaymentAttentionStockDto => ({
+            kind: 'STOCK_NOT_TAKEN',
+            orderId: s.order.id,
             orderNumber: s.order.orderNumber,
+            id: r.id,
             orderStatus: s.order.status,
             variantId: r.variantId,
             qty: r.qty,
             status: r.status,
             reason:
               'The order is confirmed but this stock was never taken off. The reconciliation sweep retries it; if it keeps failing, check the variant.',
-          }))
-      : [],
-  );
-  const refunds = w.orders.flatMap((s) =>
-    CLOSED_UNSHIPPED.has(s.order.status)
-      ? s.refunds
-          .filter((r) => IN_FLIGHT.has(r.status))
-          .map((r): AttentionRefund => ({
-            id: r.id,
-            refundNumber: r.refundNumber,
-            orderNumber: s.order.orderNumber,
-            status: r.status,
-            amountPaise: r.amountPaise,
-            executionAttempt: 0,
-            executionLockedAt: null,
-            providerRefundId: r.providerRefundId,
-            capacityHeldPaise: 0,
-            reason:
-              'The order is closed but still holds this money. Approve and execute the refund.',
             canRetry: false,
           }))
       : [],
   );
-  const reversals = [ORPHAN_REVERSAL];
-  return { stock, refunds, reversals, total: stock.length + refunds.length + reversals.length };
+  const transfers = w.orders.flatMap((s) =>
+    s.transfers
+      .filter((t) => t.status === 'FAILED')
+      .map((t): PaymentAttentionTransferDto => ({
+        kind: 'TRANSFER_FAILED',
+        orderId: s.order.id,
+        orderNumber: s.order.orderNumber,
+        id: t.id,
+        accountKey: t.splitAccountKey,
+        status: t.status,
+        amountPaise: t.amountPaise,
+        providerTransferId: t.providerTransferId,
+        sentAt: null,
+        error: t.errorDescription,
+        reason: `Razorpay refused this Route transfer to ${t.splitAccountKey}${t.errorDescription ? `: ${t.errorDescription}` : ''}. Check the linked account, then retry the order's transfers.`,
+        canRetry: true,
+      })),
+  );
+  // A-038 (D3): cash a crew or courier should have handed in by now.
+  const now = NOW.getTime();
+  const alertBefore = now - w.paymentSettings.codCollectionAlertDays * DAY_MS;
+  const cod = w.orders.flatMap((s): PaymentAttentionCodDto[] => {
+    const delivered = s.timeline.find((t) => t.toStatus === 'DELIVERED');
+    if (
+      !delivered ||
+      Date.parse(delivered.createdAt) >= alertBefore ||
+      !COD_COLLECTABLE.includes(s.order.status) ||
+      !s.payments.some((p) => p.provider === 'COD' && p.status === 'PENDING')
+    ) {
+      return [];
+    }
+    const days = Math.floor((now - Date.parse(delivered.createdAt)) / DAY_MS);
+    return [
+      {
+        kind: 'COD_UNCOLLECTED',
+        orderId: s.order.id,
+        orderNumber: s.order.orderNumber,
+        status: s.order.status,
+        duePaise: s.order.duePaise,
+        deliveredAt: delivered.createdAt,
+        daysSinceDelivery: days,
+        reason: `Delivered ${days} days ago, and the ${formatINR(s.order.duePaise)} collected on delivery is not recorded. Get the cash from the crew or courier, then record it with "COD collected".`,
+        canRetry: false,
+      },
+    ];
+  });
+  const queue = {
+    refunds,
+    reversals: [ORPHAN_REVERSAL],
+    stock,
+    transfers,
+    webhooks: [],
+    orders: [],
+    cod,
+  };
+  return { ...queue, total: Object.values(queue).reduce((n, entries) => n + entries.length, 0) };
+}
+
+/** reconciliation.service STALE_DRAFT_MS: a placement's lease. */
+const STALE_DRAFT_MS = 120_000;
+
+/**
+ * `POST /admin/orders/reconcile` on this world, where Razorpay is off: online orders past their
+ * hold cannot be asked about (unreachable), a draft older than a placement's lease is closed with
+ * its holds given back, and holds a closed order still keeps are given back.
+ */
+function reconcile(w: World): ReconciliationReportDto {
+  const when = stamp(w);
+  const now = Date.parse(when);
+  const report: ReconciliationReportDto = {
+    scanned: 0,
+    confirmed: 0,
+    released: 0,
+    expired: 0,
+    waiting: 0,
+    unreachable: 0,
+    capturedWithoutTransfers: [],
+    allocationMismatches: [],
+    orphanReservations: 0,
+    closedChecked: 0,
+    refundsRequested: 0,
+    transfersRepaired: 0,
+    stepsFailed: [],
+    draftsExpired: 0,
+    reservedMismatches: [],
+  };
+  for (const s of w.orders) {
+    const o = s.order;
+    if (o.status === 'PENDING_PAYMENT' && o.expiresAt && Date.parse(o.expiresAt) <= now) {
+      report.scanned += 1;
+      report.unreachable += 1;
+    }
+    if (o.status === 'DRAFT' && now - Date.parse(o.createdAt) >= STALE_DRAFT_MS) {
+      o.paymentStatus = 'EXPIRED';
+      releaseHolds(s, 'RELEASED', when, 'PLACEMENT_DIED');
+      record(
+        w,
+        s,
+        'EXPIRED',
+        when,
+        SYSTEM,
+        'reconciliation: a placement that never finished',
+        false,
+      );
+      report.draftsExpired += 1;
+    }
+    if (CLOSED.has(o.status)) releaseHolds(s, 'RELEASED', when, 'RECONCILED_ORPHAN');
+  }
+  return report;
 }
 
 type ReportKind = ReportQuery['kind'];
@@ -4746,8 +4892,25 @@ export function registerOrders(api: FakeApi): void {
 
   api.serve(endpoints.payments.attention, ({ variant }) => ({
     data:
-      variant === 'empty' ? { stock: [], refunds: [], reversals: [], total: 0 } : attentionOf(w),
+      variant === 'empty'
+        ? {
+            refunds: [],
+            reversals: [],
+            stock: [],
+            transfers: [],
+            webhooks: [],
+            orders: [],
+            cod: [],
+            total: 0,
+          }
+        : attentionOf(w),
   }));
+
+  api.serve(endpoints.orders.reconcile, (call) => {
+    const extra = strictKeys(bodyOf(call), ['olderThanMinutes', 'limit']);
+    if (extra) return extra;
+    return { data: reconcile(w) };
+  });
 
   api.serve(endpoints.payments.settings, () => ({ data: w.paymentSettings }));
 

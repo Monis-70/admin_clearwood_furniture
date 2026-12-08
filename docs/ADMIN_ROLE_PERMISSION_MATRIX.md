@@ -82,7 +82,7 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `media.asset.update` |  | ✓ | ✓ | ✓ |  | ✓ | 5 | /media |
 | `media.asset.delete` |  | ✓ | ✓ | ✓ |  | ✓ | 6 | /media, /system/status (storage check) |
 | `order.order.read` |  | ✓ | ✓ |  | ✓ |  | 13 | P9 /orders, /orders/shipments, /orders/notifications; on-hold routes |
-| `order.order.update` |  | ✓ | ✓ |  | ✓ |  | 8 | P9 order status, invoice; on-hold routes |
+| `order.order.update` |  | ✓ | ✓ |  | ✓ |  | 8 | P9 order status, invoice, "Run reconciliation" on /orders/attention (ADM-10); on-hold routes |
 | `order.order.cancel` |  | ✓ | ✓ |  | ✓ |  | 1 | P9 cancel order |
 | `order.order.fulfil` |  | ✓ | ✓ |  | ✓ |  | 8 | P9 manual shipments, NDR; on-hold courier routes |
 | `order.order.export` | ⚠ | ✓ | ✓ |  | ✓ |  | 0 | no route — no order export exists |

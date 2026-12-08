@@ -510,9 +510,14 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   `catalog.inventory.read` (per-kind permissions since b5861fd). Refund and split-payout reports stay
   hidden (on hold).
 - **Needs attention** (`GET /payments/attention`, `order.refund.read`; screen and dashboard tile):
-  read-only. Each entry shows its kind (stock hold, refund, payout reversal), the server's reason and
-  a link to its order (the order list filtered by number). No action is offered: "Run
-  reconciliation" and refund actions wait for backend Phase 3.
+  the entries grouped as the API groups them (refunds, payout reversals, stock, partner payouts,
+  payment events, orders, cash on delivery). Each shows its kind in staff words, the server's reason
+  word for word, who settles it ("Settled by the next check or by a person" when it offers no retry)
+  and a link to its order by id, on the Payments tab for money entries. Retry buttons wait for online
+  payment (L3). **Run reconciliation** (`POST /orders/reconcile`, `order.order.update`): confirm, then
+  the report in words (bank waits, orders it couldn't check, refunds asked for, checkouts closed,
+  stock still held, reserved-stock mismatches, failed steps); 409 `RECONCILIATION_RUNNING` says it is
+  already running. The queue and the orders read again after a run.
 
 ## L. System status (any admin)
 

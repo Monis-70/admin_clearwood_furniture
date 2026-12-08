@@ -10,6 +10,11 @@ export const ordersRoutes = {
     access: requires('order.order.update'),
   }),
   cancel: endpoint('POST', '/admin/orders/{id}/cancel', { access: requires('order.order.cancel') }),
+  // The sweep the worker runs on its schedule, run now under the worker's lease (409 while it runs).
+  reconcile: endpoint('POST', '/admin/orders/reconcile', {
+    access: requires('order.order.update'),
+    long: true,
+  }),
   // A-038: the cash a crew or courier collected, recorded once; the key is required.
   codCollected: endpoint('POST', '/admin/orders/{id}/cod-collected', {
     access: requires('payment.cod.collect'),

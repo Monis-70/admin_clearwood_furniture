@@ -124,29 +124,29 @@ export function WorkQueues() {
     canCall(paymentsRoutes.attention) ? (
       <WorkQueue
         key="attention"
-        title="Stock and refund problems"
-        description="Entries the server flags for a person, each with its reason."
+        title="Money and stock problems"
+        description="What the server flags for a person, each with its reason."
         icon={ShieldAlert}
         tone="danger"
         queryKey={['dashboard', 'attention', TOP.limit]}
         load={(signal) => attentionPage(signal, TOP.limit)}
         rowKey={(row) => row.key}
-        renderRow={(row) => (
-          <>
-            <span className="min-w-0 truncate">
-              <span className="font-medium">{ATTENTION_KIND[row.kind].label}</span>{' '}
-              <span className="text-muted-foreground">{row.reason}</span>
-            </span>
-            {row.orderNumber ? (
-              <Link
-                href={attentionHref(row.orderNumber)}
-                className="shrink-0 text-xs font-medium hover:underline"
-              >
-                {row.orderNumber}
-              </Link>
-            ) : null}
-          </>
-        )}
+        renderRow={(row) => {
+          const href = attentionHref(row);
+          return (
+            <>
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{ATTENTION_KIND[row.kind].label}</span>{' '}
+                <span className="text-muted-foreground">{row.reason}</span>
+              </span>
+              {href ? (
+                <Link href={href} className="shrink-0 text-xs font-medium hover:underline">
+                  {row.orderNumber ?? 'Order'}
+                </Link>
+              ) : null}
+            </>
+          );
+        }}
         href="/orders/attention"
         emptyText="Nothing is waiting for a person."
       />

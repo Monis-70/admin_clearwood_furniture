@@ -60,7 +60,7 @@ the seeded roles); entries appear once their phase is delivered.
 | | Contract work | `/enquiries/contract-work` | `lead.enquiry.read` | P8 |
 | **Orders** *(if approved)* | Orders | `/orders` | `order.order.read` | P9 |
 | | Shipments | `/orders/shipments` | `order.order.read` | P9 |
-| | Needs attention (read-only) | `/orders/attention` | `order.refund.read` | P9 (ADM-10) |
+| | Needs attention | `/orders/attention` | `order.refund.read` ("Run reconciliation": `order.order.update`) | P9 (ADM-10) |
 | | Reports | `/orders/reports` | any of `order.order.export`, `catalog.inventory.read` (per report kind) | P9 |
 | | Payment settings | `/orders/payment-settings` | `payment.settings.read` | P9 (ADM-12, pass 5) |
 | **System** | Status & integrations | `/system/status` | any admin | **P0 (built)** |
@@ -184,8 +184,10 @@ sweep. A customer's live cart also opens from their page.
 ### Orders (P9, only if approved)
 Order list/detail with guarded status changes and cancellation, **manual** shipments (docket number,
 status by hand), failed-delivery decisions, GST invoice issue/download, notification log (read-only),
-reports, and **Needs attention**: the server's queue of stock holds and refunds waiting for a person
-(each entry's kind, reason and order). The order page's Payments tab records the cash collected on
+reports, and **Needs attention**: the server's queue of everything waiting for a person (refunds,
+payout reversals, stock, partner payouts, payment events, orders whose follow-up fails and cash on
+delivery not recorded), grouped as the API groups it, each entry with its kind, reason and order, and
+"Run reconciliation" with its report in words (pass 5). The order page's Payments tab records the cash collected on
 delivery, refunds of cash-on-delivery orders (approve, then record the payout with its UTR) and their
 credit notes (pass 5). **Payment settings** (`/orders/payment-settings`, pass 5) sit here rather than
 under System: they are order-taking rules (what checkout offers, cash-on-delivery limits and fee, the
@@ -212,7 +214,7 @@ Loaded lazily when visible, `staleTime` 5 min, manual refresh, no polling.
 | Abandoned carts | `GET /admin/carts/stats` | `order.customer.read` | abandonment rate, average value |
 | Recent imports | `GET /admin/catalog/import/jobs?limit=3` | `catalog.product.import` | status of last jobs |
 | Recent activity | `GET /admin/audit-logs?limit=8` | `system.audit.read` | audit entries |
-| Stock and refund problems | `GET /admin/payments/attention` (one bounded read, not paginated) | `order.refund.read` | the server's total + first five entries (kind, reason, order), linking to Needs attention |
+| Money and stock problems | `GET /admin/payments/attention` (one bounded read, not paginated) | `order.refund.read` | the server's total + first five entries (kind, reason, order by id), linking to Needs attention |
 | System | `GET /ready`, `GET /api/v1/version` | any admin | health + driver badges (on-hold integrations) |
 
 No revenue, order or traffic KPIs: orders are not production-verified and no analytics API exists.

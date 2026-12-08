@@ -14,12 +14,12 @@ import { cachePolicy } from '@/lib/query/policies';
 import { formatRupees } from '../catalog/model';
 
 import { orderKeys, ordersApi } from './api';
-import { describeCheck, type CheckUnit } from './money-check-copy';
+import { describeCheck } from './money-check-copy';
 
 type Check = LedgerCheckDto['checks'][number];
 
-/** Rupees for money checks; a plain number for counts and for checks the admin does not know. */
-const figure = (value: number, unit: CheckUnit | null) =>
+/** BC-42: the server says whether a check's figures are paise (`money`) or things (`count`). */
+const figure = (value: number, unit: Check['unit']) =>
   unit === 'money' ? formatRupees(value) : formatNumber(value);
 
 /** The server's money check of one order in plain words: failed checks first, each with what to do. */
@@ -103,7 +103,6 @@ function PassRow({ check }: { check: Check }) {
 
 function CheckRow({ check }: { check: Check }) {
   const copy = describeCheck(check.name);
-  const unit = copy.known ? copy.unit : null;
   return (
     <li className="flex flex-col gap-1 px-4 py-2">
       <span className="flex flex-wrap items-center gap-2">
@@ -112,7 +111,7 @@ function CheckRow({ check }: { check: Check }) {
       </span>
       {copy.known ? null : <span className="text-muted-foreground">{check.message}</span>}
       <span className="tabular text-muted-foreground">
-        Expected {figure(check.expected, unit)}, found {figure(check.actual, unit)}
+        Expected {figure(check.expected, check.unit)}, found {figure(check.actual, check.unit)}
       </span>
       {copy.known ? (
         <span>

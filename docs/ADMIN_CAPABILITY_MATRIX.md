@@ -11,9 +11,9 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 296 | 6 | 302 |
+| UI required: built | wired in the endpoint registry and used by a screen | 297 | 6 | 303 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 28 | 0 | 28 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
 | **Total** | | **325** | **125** | **450** |
@@ -47,7 +47,7 @@ Implemented through phase **P9**.
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
-| Orders (limited verification) | 29 | 23 | 0 | 6 | 0 | 0 |
+| Orders (limited verification) | 29 | 24 | 0 | 5 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
@@ -108,7 +108,7 @@ and the password-reset pair, which is on hold).
 | `media.asset.update` | ✓ | ✓ | ✓ |  | ✓ | 5 | 5 | 0 | 0 |
 | `media.asset.delete` | ✓ | ✓ | ✓ |  | ✓ | 6 | 6 | 0 | 0 |
 | `order.order.read` | ✓ | ✓ |  | ✓ |  | 13 | 10 | 0 | 3 |
-| `order.order.update` | ✓ | ✓ |  | ✓ |  | 8 | 2 | 0 | 6 |
+| `order.order.update` | ✓ | ✓ |  | ✓ |  | 8 | 3 | 0 | 5 |
 | `order.order.cancel` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `order.order.fulfil` | ✓ | ✓ |  | ✓ |  | 8 | 5 | 0 | 3 |
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 2 | 0 | 0 |
@@ -390,7 +390,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/orders/{orderNumber}/refunds` | C | - | `order.refund.create` | yes | params: orderNumberParamSchema; body: refundRequestSchema | yes | — | UI required: built |
 | POST | `/orders/{orderNumber}/refunds/preview` | P | - | `order.refund.read` | yes | params: orderNumberParamSchema; body: refundPreviewSchema | — | — | UI required: built |
 | POST | `/orders/{orderNumber}/shipments` | C | - | `order.order.fulfil` | yes | params: orderNumberParamSchema; body: shipmentCreateSchema | yes | — | UI required: built |
-| POST | `/orders/reconcile` | A | - | `order.order.update` | yes | body: reconcileSchema | — | — | On hold (integration) |
+| POST | `/orders/reconcile` | A | - | `order.order.update` | yes | body: reconcileSchema | — | — | UI required: built |
 | POST | `/payments/split-accounts` | C | - | `payment.settings.update` | yes | body: splitAccountCreateSchema | — | — | On hold (integration) |
 | POST | `/payments/split-rules` | C | - | `payment.split.update` | yes | body: splitRuleCreateSchema | — | — | On hold (integration) |
 | POST | `/payments/split-simulate` | P | - | `payment.split.read` | yes | body: splitSimulateSchema | — | — | On hold (integration) |

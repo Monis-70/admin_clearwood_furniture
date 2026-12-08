@@ -113,7 +113,7 @@ describe('HomeScreen', () => {
     expect(await within(orders).findByText('No confirmed order is waiting.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Delivery problems' })).toBeInTheDocument();
     const attention = screen
-      .getByRole('heading', { name: 'Stock and refund problems' })
+      .getByRole('heading', { name: 'Money and stock problems' })
       .closest('section')!;
     expect(
       await within(attention).findByText('Nothing is waiting for a person.'),
@@ -122,21 +122,44 @@ describe('HomeScreen', () => {
     expect(call).toBeDefined();
   });
 
-  it("shows the server's stock and refund problems with the total and links to each order", async () => {
+  it("shows the server's money and stock problems with the total and links to each order by id", async () => {
     const hold = (n: number) => ({
-      id: `res_${n}`,
+      kind: 'STOCK_NOT_TAKEN',
+      orderId: `ord_${n}`,
       orderNumber: `CW-10${n}`,
+      id: `res_${n}`,
       orderStatus: 'CONFIRMED',
       variantId: 'var_1',
       qty: 1,
       status: 'RESERVED',
       reason: 'The order is confirmed but this stock was never taken off.',
+      canRetry: false,
     });
+    const uncollected = {
+      kind: 'COD_UNCOLLECTED',
+      orderId: 'ord_9',
+      orderNumber: 'CW-109',
+      status: 'DELIVERED',
+      duePaise: 1_999_900,
+      deliveredAt: '2026-09-20T06:30:00.000Z',
+      daysSinceDelivery: 5,
+      reason: 'Delivered 5 days ago, and the ₹19,999 collected on delivery is not recorded.',
+      canRetry: false,
+    };
     server.use(
       http.get(`${API}/admin/payments/attention`, () =>
         HttpResponse.json({
           success: true,
-          data: { stock: [1, 2, 3, 4, 5, 6, 7].map(hold), refunds: [], reversals: [], total: 7 },
+          data: {
+            refunds: [],
+            reversals: [],
+            stock: [1, 2, 3, 4, 5, 6].map(hold),
+            transfers: [],
+            webhooks: [],
+            orders: [],
+            cod: [uncollected],
+            total: 7,
+          },
           meta: null,
         }),
       ),
@@ -144,13 +167,13 @@ describe('HomeScreen', () => {
     signInAs(account({ role: 'ORDER_MANAGER' }));
     renderHome();
     const attention = (
-      await screen.findByRole('heading', { name: 'Stock and refund problems' })
+      await screen.findByRole('heading', { name: 'Money and stock problems' })
     ).closest('section')!;
     expect(await within(attention).findByRole('link', { name: 'CW-101' })).toHaveAttribute(
       'href',
-      '/orders?q=CW-101',
+      '/orders/view?id=ord_1',
     );
-    expect(within(attention).getAllByText('Stock hold')).toHaveLength(5);
+    expect(within(attention).getAllByText('Stock never taken off')).toHaveLength(5);
     expect(within(attention).getByRole('link', { name: /See all 7/ })).toHaveAttribute(
       'href',
       '/orders/attention',

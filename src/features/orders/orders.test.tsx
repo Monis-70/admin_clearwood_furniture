@@ -1247,7 +1247,7 @@ describe('Orders', () => {
     });
   });
 
-  it('puts the money check in words: failed checks first, with units and what to do', async () => {
+  it('puts the money check in words: failed checks first, in the units the server gives, with what to do', async () => {
     const checks = [
       {
         name: 'committed_order_consumed_its_stock',
@@ -1255,6 +1255,7 @@ describe('Orders', () => {
         expected: 0,
         actual: 0,
         message: 'a confirmed order must not still be holding stock it never took off',
+        unit: 'count',
       },
       {
         name: 'closed_order_holds_no_money',
@@ -1262,6 +1263,7 @@ describe('Orders', () => {
         expected: 0,
         actual: 2_499_900,
         message: 'a cancelled, expired or failed order must refund everything captured for it',
+        unit: 'money',
       },
       {
         name: 'shipped_within_ordered_OSLO-3',
@@ -1269,13 +1271,39 @@ describe('Orders', () => {
         expected: 2,
         actual: 3,
         message: 'sum(ShipmentItem.qty) must never exceed ordered minus cancelled',
+        unit: 'count',
+      },
+      {
+        name: 'refunded_igst_within_invoice',
+        ok: false,
+        expected: 381_341,
+        actual: 400_000,
+        message: "the IGST booked refunds give back must never exceed the order's IGST",
+        unit: 'money',
       },
       {
         name: 'check_from_a_later_phase',
+        ok: false,
+        expected: 100_000,
+        actual: 150_000,
+        message: 'A sentence from the server.',
+        unit: 'money',
+      },
+      {
+        name: 'refund_lines_match_OSLO-3',
+        ok: true,
+        expected: 1,
+        actual: 1,
+        message: 'OrderItem.refundedQty must equal the units of its booked refunds',
+        unit: 'count',
+      },
+      {
+        name: 'another_check_from_a_later_phase',
         ok: true,
         expected: 7,
         actual: 7,
-        message: 'A sentence from the server.',
+        message: 'Another sentence from the server.',
+        unit: 'count',
       },
     ];
     server.use(
@@ -1300,22 +1328,31 @@ describe('Orders', () => {
     const failing = within(
       await screen.findByRole('list', { name: 'Checks that fail' }),
     ).getAllByRole('listitem');
-    expect(screen.getByText('2 of 4 checks fail. Each one says what to do.')).toBeInTheDocument();
+    expect(screen.getByText('4 of 7 checks fail. Each one says what to do.')).toBeInTheDocument();
     expect(failing[0]).toHaveTextContent('A closed order keeps no money');
     expect(failing[0]).toHaveTextContent(/Expected ₹\s?0, found ₹\s?24,999/);
     expect(failing[0]).toHaveTextContent(/What to do: .*refunded in full/);
     expect(failing[1]).toHaveTextContent('No more shipped than ordered (SKU OSLO-3)');
     expect(failing[1]).toHaveTextContent('Expected 2, found 3');
+    expect(failing[2]).toHaveTextContent('No more IGST is refunded than the invoice charged');
+    expect(failing[2]).toHaveTextContent(/Expected ₹\s?3,813.41, found ₹\s?4,000/);
+    expect(failing[2]).toHaveTextContent(/What to do: Raise no further refund/);
+    // BC-42: a check the admin has no words for yet still shows its figures in the server's unit.
+    expect(failing[3]).toHaveTextContent('check_from_a_later_phase');
+    expect(failing[3]).toHaveTextContent('A sentence from the server.');
+    expect(failing[3]).toHaveTextContent(/Expected ₹\s?1,000, found ₹\s?1,500/);
+    expect(failing[3]).not.toHaveTextContent('What to do');
     // Passing checks carry no figures: a limit would read "expected X, found 0" as if it failed.
-    expect(screen.getByText('The other 2 checks pass')).toBeInTheDocument();
+    expect(screen.getByText('The other 3 checks pass')).toBeInTheDocument();
     const passing = within(screen.getByRole('list', { name: 'Checks that pass' })).getAllByRole(
       'listitem',
     );
     expect(passing[0]).toHaveTextContent('The confirmed order has taken its stock off');
     expect(passing[0]).not.toHaveTextContent(/What to do|Expected/);
-    expect(passing[1]).toHaveTextContent('check_from_a_later_phase');
-    expect(passing[1]).toHaveTextContent('A sentence from the server.');
-    expect(passing[1]).not.toHaveTextContent('Expected');
+    expect(passing[1]).toHaveTextContent('The units refunded match the refunds (SKU OSLO-3)');
+    expect(passing[2]).toHaveTextContent('another_check_from_a_later_phase');
+    expect(passing[2]).toHaveTextContent('Another sentence from the server.');
+    expect(passing[2]).not.toHaveTextContent('Expected');
     await expectNoA11yViolations(container);
   });
 
@@ -1703,11 +1740,44 @@ describe('Shipments', () => {
 });
 
 describe('Needs attention', () => {
+  const base = (kind: string, orderId: string | null, orderNumber: string | null) => ({
+    kind,
+    orderId,
+    orderNumber,
+    canRetry: false,
+  });
   const queue = {
+    refunds: [
+      {
+        ...base('CAPTURE_ON_CLOSED_ORDER', 'ord_2', 'CW-1002'),
+        id: 'ref_1',
+        refundNumber: 'CW-1002/R01',
+        status: 'REQUESTED',
+        amountPaise: 2_499_900,
+        executionAttempt: 0,
+        executionLockedAt: null,
+        providerRefundId: null,
+        capacityHeldPaise: 0,
+        reason: 'The order is closed but still holds this money. Approve and execute the refund.',
+      },
+    ],
+    reversals: [
+      {
+        ...base('REVERSAL_FAILED', null, null),
+        id: 'rev_1',
+        refundNumber: null,
+        status: 'FAILED',
+        amountPaise: 50_000,
+        error: null,
+        reason:
+          "Razorpay refused to take this partner's share back. Retry it once the cause is fixed.",
+        canRetry: true,
+      },
+    ],
     stock: [
       {
+        ...base('STOCK_NOT_TAKEN', 'ord_1', 'CW-1001'),
         id: 'res_1',
-        orderNumber: 'CW-1001',
         orderStatus: 'CONFIRMED',
         variantId: 'var_1',
         qty: 2,
@@ -1716,65 +1786,176 @@ describe('Needs attention', () => {
           'The order is confirmed but this stock was never taken off. The reconciliation sweep retries it; if it keeps failing, check the variant.',
       },
     ],
-    refunds: [
+    transfers: [],
+    webhooks: [],
+    orders: [
       {
-        id: 'ref_1',
-        refundNumber: 'CW-1002/R01',
-        orderNumber: 'CW-1002',
-        status: 'REQUESTED',
-        amountPaise: 2_499_900,
-        executionAttempt: 0,
-        executionLockedAt: null,
-        providerRefundId: null,
-        capacityHeldPaise: 0,
-        reason: 'The order is closed but still holds this money. Approve and execute the refund.',
-        canRetry: false,
+        ...base('FOLLOW_UP_FAILING', 'ord_3', 'CW-1003'),
+        status: 'CONFIRMED',
+        paymentStatus: 'CAPTURED',
+        followUpAttempts: 5,
+        error: 'SMTP timeout',
+        reason:
+          "What follows this order's confirmation (its stock, its Route transfers, the confirmation email) has failed 5 times: SMTP timeout. It keeps retrying on its own; fix the cause.",
       },
     ],
-    reversals: [
+    cod: [
       {
-        id: 'rev_1',
-        refundNumber: null,
-        status: 'FAILED',
-        amountPaise: 50_000,
-        error: null,
-        canRetry: true,
+        ...base('COD_UNCOLLECTED', 'ord_4', 'CW-1004'),
+        status: 'DELIVERED',
+        duePaise: 1_999_900,
+        deliveredAt: '2026-09-20T06:30:00.000Z',
+        daysSinceDelivery: 5,
+        reason:
+          'Delivered 5 days ago, and the ₹19,999 collected on delivery is not recorded. Get the cash from the crew or courier, then record it with "COD collected".',
       },
     ],
-    total: 3,
+    total: 5,
   };
-
-  it("lists each entry with its kind, the server's reason and its order, and acts on none", async () => {
+  const report = {
+    scanned: 3,
+    confirmed: 0,
+    released: 0,
+    expired: 0,
+    waiting: 1,
+    unreachable: 2,
+    capturedWithoutTransfers: [],
+    allocationMismatches: [],
+    orphanReservations: 0,
+    closedChecked: 0,
+    refundsRequested: 1,
+    transfersRepaired: 0,
+    stepsFailed: ['transfer legs'],
+    draftsExpired: 1,
+    reservedMismatches: [{ variantId: 'var_9', sku: 'OSLO-3', reservedQty: 3, heldQty: 2 }],
+  };
+  const serveQueue = () =>
     server.use(
       http.get(
         `${API}/admin/payments/attention`,
         guarded(() => ok(queue)),
       ),
     );
+
+  it("groups the entries as the API does, each with its kind, the server's reason, who settles it and its order", async () => {
+    serveQueue();
     const { container } = render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
 
-    const rows = within(await screen.findByRole('list', { name: 'Entries' })).getAllByRole(
-      'listitem',
-    );
-    expect(screen.getByRole('heading', { name: '3 entries' })).toBeInTheDocument();
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent('Stock hold');
-    expect(rows[0]).toHaveTextContent('2 units · still on hold · order confirmed');
-    expect(rows[0]).toHaveTextContent('this stock was never taken off');
-    expect(within(rows[0]!).getByRole('link', { name: 'Order CW-1001' })).toHaveAttribute(
-      'href',
-      '/orders?q=CW-1001',
-    );
-    expect(rows[1]).toHaveTextContent(/Refund.*₹\s?24,999 · CW-1002\/R01 · requested/);
-    expect(rows[1]).toHaveTextContent('still holds this money');
-    expect(rows[2]).toHaveTextContent('Payout reversal');
-    expect(rows[2]).toHaveTextContent('The payment provider refused this payout reversal.');
-    expect(within(rows[2]!).queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+    expect(await screen.findByText('5 entries waiting for a person.')).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /reconcil|retry|approve|execute|refund/i }),
-    ).not.toBeInTheDocument();
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'Refunds (1)',
+      'Payout reversals (1)',
+      'Stock (1)',
+      'Orders (1)',
+      'Cash on delivery (1)',
+    ]);
+    const only = (group: string) =>
+      within(screen.getByRole('list', { name: group })).getByRole('listitem');
+
+    const refund = only('Refunds');
+    expect(refund).toHaveTextContent('Money on a closed order');
+    expect(refund).toHaveTextContent(/₹\s?24,999 · CW-1002\/R01 · requested/);
+    expect(within(refund).getByRole('link', { name: 'Order CW-1002' })).toHaveAttribute(
+      'href',
+      '/orders/view?id=ord_2&tab=payments',
+    );
+    expect(refund).toHaveTextContent('Settled by the next check or by a person.');
+
+    const reversal = only('Payout reversals');
+    expect(reversal).toHaveTextContent("Razorpay refused to take this partner's share back.");
+    expect(reversal).toHaveTextContent('retrying from the admin starts with online payment');
+    expect(within(reversal).queryByRole('link')).not.toBeInTheDocument();
+
+    const stock = only('Stock');
+    expect(stock).toHaveTextContent('Stock never taken off');
+    expect(stock).toHaveTextContent('2 units · on hold · order confirmed');
+    expect(within(stock).getByRole('link', { name: 'Order CW-1001' })).toHaveAttribute(
+      'href',
+      '/orders/view?id=ord_1',
+    );
+
+    expect(only('Orders')).toHaveTextContent('Steps after confirmation failing');
+    expect(only('Orders')).toHaveTextContent('confirmed · paid · 5 attempts');
+
+    const cod = only('Cash on delivery');
+    expect(cod).toHaveTextContent('Cash not recorded');
+    expect(cod).toHaveTextContent(/₹\s?19,999 due · delivered 20 Sep 2026, 12:00 IST · 5 days ago/);
+    expect(cod).toHaveTextContent('record it with "COD collected"');
+    expect(within(cod).getByRole('link', { name: 'Order CW-1004' })).toHaveAttribute(
+      'href',
+      '/orders/view?id=ord_4&tab=payments',
+    );
+
+    expect(screen.queryByRole('button', { name: /retry|approve|execute/i })).toBeNull();
     await expectNoA11yViolations(container);
+  });
+
+  it('runs reconciliation once confirmed, shows its report in words and reads the queue again', async () => {
+    serveQueue();
+    server.use(
+      http.post(
+        `${API}/admin/orders/reconcile`,
+        guarded(() => ok(report), { csrf: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
+    await screen.findByText('5 entries waiting for a person.');
+
+    await user.click(screen.getByRole('button', { name: 'Run reconciliation' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Run reconciliation now?' });
+    expect(callsTo(`${V1}/orders/reconcile`)).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Run reconciliation' }));
+
+    const found = await screen.findByRole('list', { name: 'What the run found' });
+    expect(
+      screen.getByText(/Reconciliation ran at .* IST: some things need a person/),
+    ).toBeVisible();
+    const lines = within(found)
+      .getAllByRole('listitem')
+      .map((line) => line.textContent);
+    expect(lines).toEqual([
+      'Orders waiting for an online payment checked: 3 orders. Confirmed: 0. Closed unpaid, with their stock given back: 0.',
+      'Waiting for the bank: 1A payment is authorised, or may still be confirmed late. The stock stays held until it’s captured or the bank gives up.',
+      'Couldn’t check: 2Razorpay couldn’t be reached. These orders are checked again on the next run.',
+      "Refunds asked for: 1Each appears in its order's refunds as Requested.",
+      'Checkouts that never finished, closed with their stock given back: 1',
+      "Reserved stock doesn't add up for OSLO-3: the variant says 3 reserved, its holds add up to 2.Check the variant's stock against its history in Inventory.",
+      'Confirming partner payouts with RazorpayThis step failed and runs again on the next sweep.',
+    ]);
+    expect(callsTo(`${V1}/orders/reconcile`, 'POST')[0]?.body).toEqual({});
+    await waitFor(() => expect(callsTo(`${V1}/payments/attention`)).toHaveLength(2));
+  });
+
+  it('says so when reconciliation is already running, inside the dialog', async () => {
+    serveQueue();
+    server.use(
+      http.post(
+        `${API}/admin/orders/reconcile`,
+        guarded(
+          () =>
+            errorBody(
+              409,
+              'RECONCILIATION_RUNNING',
+              'Reconciliation is already running. Try again in a minute.',
+            ),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
+    await user.click(await screen.findByRole('button', { name: 'Run reconciliation' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Run reconciliation now?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Run reconciliation' }));
+
+    expect(await within(dialog).findByText('Already running')).toBeVisible();
+    expect(
+      within(dialog).getByText('Reconciliation is already running. Try again in a minute.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'What the run found' })).toBeNull();
   });
 
   it('is refused to roles that cannot read refunds', async () => {

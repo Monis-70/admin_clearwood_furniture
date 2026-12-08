@@ -11,7 +11,9 @@ import type {
   AdminOrderRowDto,
   CodCollectionDto,
   LedgerCheckDto,
+  PaymentAttentionDto,
   PaymentSettingsDto,
+  ReconciliationReportDto,
 } from '@shared/types/order';
 
 import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
@@ -133,39 +135,6 @@ export interface RefundRecorded {
   status: string;
 }
 
-/**
- * `GET /admin/payments/attention`, the fields the admin reads. The shared contracts have no type for
- * it (its OpenAPI body is "any object"), so this follows `paymentAdminService.needsAttention()` at
- * the pinned backend. Each list is capped by the server (refunds and reversals 200, stock 2 × 100).
- */
-export interface AttentionQueue {
-  refunds: {
-    id: string;
-    refundNumber: string;
-    orderNumber: string;
-    status: string;
-    amountPaise: number;
-    reason: string;
-  }[];
-  reversals: {
-    id: string;
-    refundNumber: string | null;
-    status: string;
-    amountPaise: number;
-    error: string | null;
-  }[];
-  stock: {
-    id: string;
-    orderNumber: string;
-    orderStatus: string;
-    variantId: string;
-    qty: number;
-    status: string;
-    reason: string;
-  }[];
-  total: number;
-}
-
 type Body = Record<string, unknown>;
 
 export const orderKeys = {
@@ -186,8 +155,13 @@ export const orderKeys = {
 };
 
 export const attentionApi = {
+  /** `GET /admin/payments/attention` (BC-40): every entry carries its kind, order and reason. */
   async get(signal?: AbortSignal) {
-    return (await apiRequest(paymentsRoutes.attention, { signal })).data as AttentionQueue;
+    return (await apiRequest(paymentsRoutes.attention, { signal })).data as PaymentAttentionDto;
+  },
+  /** `POST /admin/orders/reconcile`: the worker's sweep, run now; its report as the API sends it. */
+  async reconcile() {
+    return (await apiRequest(ordersRoutes.reconcile, { body: {} })).data as ReconciliationReportDto;
   },
 };
 
