@@ -90,6 +90,55 @@ describe('SearchInsightsScreen', () => {
     });
   });
 
+  it('offers to edit the synonym a search already has, and links each search to the catalog (UX-78)', async () => {
+    let asked: string | null = null;
+    server.use(
+      http.get(
+        `${API}/admin/search/analytics`,
+        guarded(() =>
+          ok({
+            totals: { searches: 1200, clicks: 300, zeroResults: 40, clickThroughBp: 2500 },
+            topQueries: [{ query: 'sofa', count: 500, avgResults: 3, clickThroughBp: 3100 }],
+            zeroResultQueries: [
+              { query: 'divan', count: 9, lastSeenAt: '2026-01-02T00:00:00.000Z' },
+              { query: 'Couch', count: 4, lastSeenAt: '2026-01-02T00:00:00.000Z' },
+            ],
+            trend: [],
+          }),
+        ),
+      ),
+      http.get(
+        `${API}/admin/search/synonyms`,
+        guarded((_account, request) => {
+          asked = new URL(request.url).searchParams.get('limit');
+          return ok([synonym], 200, { ...meta(1), limit: 100 });
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<SearchInsightsScreen />, 'SUPER_ADMIN', '/search/insights');
+
+    const nothing = await screen.findByRole('list', { name: 'Searches that found nothing' });
+    expect(within(nothing).getByRole('button', { name: 'Add synonym for divan' })).toBeEnabled();
+    const edit = await within(nothing).findByRole('button', { name: 'Edit synonym for Couch' });
+    expect(edit).toHaveTextContent('Edit synonym');
+    expect(within(nothing).getByRole('link', { name: /^divan/ })).toHaveAttribute(
+      'href',
+      '/catalog/products?q=divan',
+    );
+    const top = screen.getByRole('table', { name: 'Top searches' });
+    expect(
+      within(top).getByRole('link', { name: 'sofa (find it in the catalog)' }),
+    ).toHaveAttribute('href', '/catalog/products?q=sofa');
+    // One bounded read: the API's largest page, never every page.
+
+    expect(asked).toBe('100');
+
+    await user.click(edit);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit "couch"' });
+    expect(within(dialog).getByLabelText(/Also search for/)).toHaveValue('sofa\nsettee');
+  });
+
   it('explains the missing permission instead of calling the API', async () => {
     render(<SearchInsightsScreen />, 'CONTENT_MANAGER', '/search/insights');
     expect(await screen.findByText("You don't have access to search insights")).toBeInTheDocument();

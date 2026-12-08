@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ListTree, MoreHorizontal, Plus, RefreshCw, Search } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table/data-table';
@@ -29,6 +30,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
+import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { searchRoutes } from '@/lib/api/routes/search';
 import {
   formatCount,
@@ -69,15 +71,46 @@ export function SearchInsightsScreen() {
   );
 }
 
+/**
+ * The synonym sets, one page at the API's largest size (UX-78): enough to know which searches
+ * already have one. The API can neither search synonyms nor read one by its word, so beyond that
+ * page a word reads as having none, and creating it is refused by the API, which says so.
+ */
+const KNOWN_SYNONYMS = { page: 1, limit: 100 };
+
+/** A search as a link to the catalog's own search for it: what exists for the word, logged as nothing. */
+function QueryLink({ query }: { query: string }) {
+  const { canCall } = usePermissions();
+  if (!canCall(catalogRoutes.products)) return <>{query}</>;
+  return (
+    <Link
+      href={`/catalog/products?q=${encodeURIComponent(query)}`}
+      aria-label={`${query} (find it in the catalog)`}
+      className="underline-offset-2 hover:underline"
+    >
+      {query}
+    </Link>
+  );
+}
+
 function Insights() {
   const queryClient = useQueryClient();
   const [days, setDays] = useState(30);
   const [adding, setAdding] = useState<string | null>(null);
+  const [editing, setEditing] = useState<SynonymRow | null>(null);
   const report = useQuery({
     queryKey: searchKeys.analytics(days),
     queryFn: ({ signal }) => searchApi.analytics(days, signal),
     ...cachePolicy.diagnostic,
   });
+  const known = useQuery({
+    queryKey: searchKeys.synonyms(KNOWN_SYNONYMS),
+    queryFn: ({ signal }) => searchApi.synonyms(KNOWN_SYNONYMS, signal),
+    ...cachePolicy.list,
+  });
+  // The API keeps a synonym's word trimmed and lower-cased.
+  const synonymFor = (query: string) =>
+    known.data?.items.find((row) => row.term === query.trim().toLowerCase());
   return (
     <>
       <PageHeader
@@ -147,7 +180,9 @@ function Insights() {
                     <tbody>
                       {report.data.topQueries.map((q) => (
                         <tr key={q.query} className="border-t">
-                          <td className="py-1.5">{q.query}</td>
+                          <td className="py-1.5">
+                            <QueryLink query={q.query} />
+                          </td>
                           <td className="tabular py-1.5 text-right">{formatNumber(q.count)}</td>
                           <td className="tabular py-1.5 text-right">
                             {q.avgResults.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
@@ -175,23 +210,29 @@ function Insights() {
                     className="flex flex-col divide-y text-sm"
                     aria-label="Searches that found nothing"
                   >
-                    {report.data.zeroResultQueries.map((q) => (
-                      <li key={q.query} className="flex flex-wrap items-center gap-2 py-1.5">
-                        <span className="font-medium">{q.query}</span>
-                        <span className="text-muted-foreground">
-                          {formatNumber(q.count)}× · last searched {formatRelative(q.lastSeenAt)}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="ml-auto"
-                          aria-label={`Add synonym for ${q.query}`}
-                          onClick={() => setAdding(q.query)}
-                        >
-                          Add synonym
-                        </Button>
-                      </li>
-                    ))}
+                    {report.data.zeroResultQueries.map((q) => {
+                      const existing = synonymFor(q.query);
+                      return (
+                        <li key={q.query} className="flex flex-wrap items-center gap-2 py-1.5">
+                          <span className="font-medium">
+                            <QueryLink query={q.query} />
+                          </span>
+                          <span className="text-muted-foreground">
+                            {formatNumber(q.count)}× · last searched {formatRelative(q.lastSeenAt)}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="ml-auto"
+                            aria-label={`${existing ? 'Edit' : 'Add'} synonym for ${q.query}`}
+                            disabled={known.isPending}
+                            onClick={() => (existing ? setEditing(existing) : setAdding(q.query))}
+                          >
+                            {existing ? 'Edit synonym' : 'Add synonym'}
+                          </Button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </CardContent>
@@ -225,13 +266,17 @@ function Insights() {
           </Card>
         </div>
       )}
-      {adding ? (
+      {adding || editing ? (
         <SynonymDialog
-          synonym={null}
-          term={adding}
-          onClose={() => setAdding(null)}
+          synonym={editing}
+          term={adding ?? undefined}
+          onClose={() => {
+            setAdding(null);
+            setEditing(null);
+          }}
           onSaved={() => {
             setAdding(null);
+            setEditing(null);
             void queryClient.invalidateQueries({ queryKey: searchKeys.all });
           }}
         />
