@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { rolesRoutes } from '@/lib/api/routes/roles';
 import { formatDateTime, formatRelative } from '@/lib/format/datetime';
+import { formatPhone } from '@/lib/format/phone';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { EntityHistory } from '../audit/entity-history';
@@ -105,7 +106,7 @@ export function AdminUserSheet({
                 <KeyValueList
                   items={[
                     { label: 'Email', value: user.email },
-                    { label: 'Mobile', value: user.phone ?? '—' },
+                    { label: 'Mobile', value: formatPhone(user.phone) },
                     {
                       label: 'Roles',
                       value: (

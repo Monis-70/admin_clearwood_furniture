@@ -47,6 +47,21 @@ describe('AdminUsersScreen', () => {
     await expectNoA11yViolations(container);
   });
 
+  it('marks the default newest-first sort and shows a mobile number in its groups (UX-74)', async () => {
+    signInAs();
+    adminData.extraUsers.push({ ...colleague, phone: '919820418873' });
+    renderUsers();
+    const table = await screen.findByRole('table', { name: 'Admin users' });
+    expect(within(table).getByRole('columnheader', { name: /Added/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    const user = userEvent.setup();
+    await user.click(within(table).getByRole('button', { name: /^Ravi Kumar/ }));
+    const sheet = await screen.findByRole('dialog', { name: /Ravi Kumar/ });
+    expect(within(sheet).getByText('+91 98204 18873')).toBeInTheDocument();
+  });
+
   it('explains the missing permission instead of showing the list', async () => {
     signInAs(account({ role: 'ORDER_MANAGER' }));
     renderUsers();

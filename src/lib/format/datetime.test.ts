@@ -15,7 +15,8 @@ import {
 
 describe('date formatting (IST)', () => {
   it('shows UTC instants in India time', () => {
-    expect(formatDateTime('2026-09-25T09:37:00.000Z')).toBe('25 Sep 2026, 15:07 IST');
+    // UX-74: IST never wraps away from its time.
+    expect(formatDateTime('2026-09-25T09:37:00.000Z')).toBe('25 Sep 2026, 15:07\u00a0IST');
     expect(formatDate('2026-09-24T20:00:00.000Z')).toBe('25 Sep 2026');
   });
 

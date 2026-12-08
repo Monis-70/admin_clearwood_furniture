@@ -25,6 +25,7 @@ import {
 import { loginHref } from '@/lib/auth/redirects';
 import { useCurrentAdmin, useSession } from '@/lib/auth/session';
 import { formatDateTime, formatRelative } from '@/lib/format/datetime';
+import { formatPhone } from '@/lib/format/phone';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -222,7 +223,7 @@ export function AccountScreen() {
               items={[
                 { label: 'Name', value: me.user.name },
                 { label: 'Email', value: me.user.email },
-                { label: 'Mobile', value: me.user.phone ?? '—' },
+                { label: 'Mobile', value: formatPhone(me.user.phone) },
                 {
                   label: 'Roles',
                   value: (

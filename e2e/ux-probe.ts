@@ -124,7 +124,7 @@ function probe(width: number): ProbeResult {
         /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4}\b/g,
       ) ?? []),
       ...(
-        value.match(/\b\d{1,2} [A-Z][a-z]{2} \d{4},? \d{1,2}:\d{2}(?: ?[ap]m)?\b(?! ?IST)/gi) ?? []
+        value.match(/\b\d{1,2} [A-Z][a-z]{2} \d{4},? \d{1,2}:\d{2}(?: ?[ap]m)?\b(?!\s?IST)/gi) ?? []
       ).map((match) => `${match} (no IST)`),
     ]),
   );

@@ -150,7 +150,11 @@ export function AdminUsersScreen() {
 }
 
 function AdminUsersList() {
-  const params = useListParams<'status' | 'id' | 'new'>({ filters: ['status', 'id', 'new'] });
+  // UX-74: the API lists newest first when no sort is asked for; the header says so.
+  const params = useListParams<'status' | 'id' | 'new'>({
+    filters: ['status', 'id', 'new'],
+    defaultSort: 'createdAt',
+  });
   const { canCall } = usePermissions();
   const { record } = useRecentItems();
   const creating = params.filters.new === '1' && canCall(usersRoutes.create);

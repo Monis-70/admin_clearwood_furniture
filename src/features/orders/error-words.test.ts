@@ -33,7 +33,7 @@ const PHASE_3: readonly (readonly [number, string, string, unknown, string, stri
     'The cash for order CW-1042 is already recorded as collected.',
     { orderNumber: 'CW-1042', collectedAt: '2026-12-08T12:12:00.000Z' },
     'Already recorded',
-    'Already recorded on 08 Dec 2026, 17:42 IST.',
+    'Already recorded on 08 Dec 2026, 17:42\u00a0IST.',
   ],
   [
     409,

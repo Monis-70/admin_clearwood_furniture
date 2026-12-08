@@ -63,7 +63,8 @@ export function formatDateTime(
   empty = '—',
 ): string {
   const date = toDate(value);
-  return date ? `${evenMonths(dateTime, date)} IST` : empty;
+  // UX-74: a no-break space keeps "IST" on the line of its time.
+  return date ? `${evenMonths(dateTime, date)}\u00a0IST` : empty;
 }
 
 export function formatDate(value: string | number | Date | null | undefined, empty = '—'): string {
