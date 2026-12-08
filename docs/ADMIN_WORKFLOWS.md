@@ -512,7 +512,9 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   customer is read again after every outcome.
 - Carts table with filters (status, has customer, abandoned, minimum value, updated since, search);
   stats header; cart drawer with event timeline and a live re-quote (current prices, not the stored
-  snapshot); customer cart lookup by id; wishlist insights.
+  snapshot); customer cart lookup by id; wishlist insights. UX-65: the figures are drawn at their
+  final size while they load (nothing below them moves); the average cart is in whole rupees; a cart
+  issue's level reads Note, Warning or Stops checkout.
 - **Run cart cleanup** (`POST /carts/cleanup`, optional thresholds) — confirm: "Marks idle carts as
   abandoned and expires old guest/customer carts. Expired carts cannot be recovered."
 

@@ -48,7 +48,11 @@ const stats = {
   ],
 };
 
-function render(role: 'SUPER_ADMIN' | 'CONTENT_MANAGER', search = '') {
+function render(
+  role: 'SUPER_ADMIN' | 'CONTENT_MANAGER',
+  search = '',
+  figures: Record<string, unknown> | 'held' = stats,
+) {
   server.use(
     http.get(
       `${API}/admin/carts`,
@@ -56,7 +60,8 @@ function render(role: 'SUPER_ADMIN' | 'CONTENT_MANAGER', search = '') {
     ),
     http.get(
       `${API}/admin/carts/stats`,
-      guarded(() => ok(stats)),
+      // 'held': the figures never arrive, so the loading state stays on screen.
+      guarded(() => (figures === 'held' ? new Promise<never>(() => {}) : ok(figures))),
     ),
     http.post(
       `${API}/admin/carts/cleanup`,
@@ -119,5 +124,64 @@ describe('CartsScreen', () => {
       await screen.findByText("You don't have access to carts and wishlists"),
     ).toBeInTheDocument();
     expect(callsTo(`${V1}/carts`, 'GET')).toHaveLength(0);
+  });
+});
+
+describe('UX-65: cart figures in place and in words', () => {
+  it('shows the average cart in whole rupees, like the figures beside it', async () => {
+    render('SUPER_ADMIN', '', { ...stats, averageValuePaise: 3_249_950 });
+    const label = await screen.findByText('Average cart');
+    await waitFor(() => expect(label.nextElementSibling).toHaveTextContent(/^₹32,500$/));
+  });
+
+  it('draws the figures at their final size while they load', async () => {
+    render('SUPER_ADMIN', '', 'held');
+    expect(await screen.findByText('Loading cart figures…')).toHaveAttribute('role', 'status');
+    for (const label of [
+      'Active carts',
+      'Value in active carts',
+      'Abandonment rate',
+      'Average cart',
+    ])
+      expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Most often left in abandoned carts')).toBeInTheDocument();
+    expect(screen.getByText('Average cart').closest('dl')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('names each issue level in words', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/carts/cart_1`,
+        guarded(() =>
+          ok({
+            ...row,
+            lines: [],
+            breakdown: null,
+            events: [],
+            mergedIntoCartId: null,
+            convertedOrderId: null,
+            issues: [
+              {
+                lineId: null,
+                code: 'COUPON_INVALID',
+                severity: 'INFO',
+                message: 'Coupon expired.',
+              },
+              {
+                lineId: 'l1',
+                code: 'OUT_OF_STOCK',
+                severity: 'BLOCKING',
+                message: 'Oslo sofa is out of stock.',
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    render('SUPER_ADMIN', 'id=cart_1');
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText('Note')).toBeInTheDocument();
+    expect(within(sheet).getByText('Stops checkout')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/^(info|blocking)$/i)).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { formatRupees } from '../catalog/model';
 
 import { cartKeys, cartsApi } from './api';
-import { CART_STATUS_LABELS } from './model';
+import { CART_ISSUE_SEVERITY, CART_STATUS_LABELS } from './model';
 
 function CartBody({ cart }: { cart: AdminCartDetailDto }) {
   const inCart = cart.lines.filter((l) => l.saveState === 'IN_CART');
@@ -57,8 +57,8 @@ function CartBody({ cart }: { cart: AdminCartDetailDto }) {
           <ul className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 p-3 text-sm">
             {cart.issues.map((issue, i) => (
               <li key={i}>
-                <Badge tone={issue.severity === 'BLOCKING' ? 'danger' : 'warning'}>
-                  {issue.severity.toLowerCase()}
+                <Badge tone={(CART_ISSUE_SEVERITY[issue.severity] ?? { tone: 'warning' }).tone}>
+                  {(CART_ISSUE_SEVERITY[issue.severity] ?? { label: issue.severity }).label}
                 </Badge>{' '}
                 {issue.message}
               </li>

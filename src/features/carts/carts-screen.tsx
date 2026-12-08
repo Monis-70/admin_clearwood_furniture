@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
+import { formatINR } from '@shared/money';
 import type { AdminCartRowDto } from '@shared/types/cart';
 
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table/data-table';
@@ -14,20 +15,16 @@ import { SearchInput } from '@/components/patterns/data-table/search-input';
 import { useListParams } from '@/components/patterns/data-table/use-list-params';
 import { PageHeader } from '@/components/patterns/page-header';
 import { TabNav } from '@/components/patterns/tab-nav';
-import {
-  EmptyState,
-  ErrorState,
-  PermissionNotice,
-  SectionLoader,
-} from '@/components/patterns/states';
+import { EmptyState, ErrorState, PermissionNotice } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/surface';
+import { Card, CardContent, CardHeader, CardTitle, Skeleton } from '@/components/ui/surface';
 import { cartsRoutes } from '@/lib/api/routes/carts';
 import { formatNumber, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { cn } from '@/lib/utils';
 
 import { formatRupees } from '../catalog/model';
 
@@ -75,36 +72,85 @@ export function CartsScreen() {
   );
 }
 
+/**
+ * Figures in tiles. Their labels are known before the read, so while it loads the tiles are drawn
+ * at their final size with placeholders for the values (UX-65): nothing below them moves.
+ */
+function Tiles({
+  items,
+  className,
+  loading,
+}: {
+  items: readonly (readonly [string, string | null])[];
+  className: string;
+  loading?: string;
+}) {
+  return (
+    <>
+      <dl className={cn('grid gap-3', className)} aria-busy={loading ? true : undefined}>
+        {items.map(([label, value]) => (
+          <div key={label} className="rounded-lg border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="tabular text-xl font-semibold">
+              {value ?? <Skeleton className="h-7 w-24" />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {loading ? (
+        <span role="status" className="sr-only">
+          {loading}
+        </span>
+      ) : null}
+    </>
+  );
+}
+const CART_FIGURES = ['Active carts', 'Value in active carts', 'Abandonment rate', 'Average cart'];
+const TOP_ABANDONED = 'Most often left in abandoned carts';
+
 function Stats() {
   const stats = useQuery({
     queryKey: cartKeys.stats(),
     queryFn: ({ signal }) => cartsApi.stats(signal),
     ...cachePolicy.diagnostic,
   });
-  if (stats.isPending) return <SectionLoader label="Loading cart figures…" />;
   if (stats.error)
     return <ErrorState error={stats.error} onRetry={() => void stats.refetch()} compact />;
+  if (stats.isPending)
+    return (
+      <div className="mb-6 flex flex-col gap-4">
+        <Tiles
+          items={CART_FIGURES.map((label) => [label, null] as const)}
+          className="sm:grid-cols-2 lg:grid-cols-4"
+          loading="Loading cart figures…"
+        />
+        <div className="rounded-lg border bg-card p-4">
+          <p className="text-sm font-semibold text-muted-foreground">{TOP_ABANDONED}</p>
+        </div>
+      </div>
+    );
   const s = stats.data;
+  const figures = [
+    formatNumber(s.totals.active),
+    formatRupees(s.activeValuePaise),
+    bpPercent(s.abandonmentRateBp),
+    // An average, so whole rupees (UX-65): its paise are noise beside the other figures.
+    formatINR(Math.round(s.averageValuePaise), { decimals: 'never' }),
+  ];
   return (
     <div className="mb-6 flex flex-col gap-4">
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          ['Active carts', formatNumber(s.totals.active)],
-          ['Value in active carts', formatRupees(s.activeValuePaise)],
-          ['Abandonment rate', bpPercent(s.abandonmentRateBp)],
-          ['Average cart', formatRupees(s.averageValuePaise)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="tabular text-xl font-semibold">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {s.topAbandonedProducts.length > 0 ? (
+      <Tiles
+        items={CART_FIGURES.map((label, at) => [label, figures[at]!] as const)}
+        className="sm:grid-cols-2 lg:grid-cols-4"
+      />
+      {s.topAbandonedProducts.length === 0 ? (
+        <div className="rounded-lg border bg-card p-4">
+          <p className="text-sm font-semibold">{TOP_ABANDONED}</p>
+          <p className="text-sm text-muted-foreground">No abandoned cart holds a product yet.</p>
+        </div>
+      ) : (
         <details className="rounded-lg border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Most often left in abandoned carts
-          </summary>
+          <summary className="cursor-pointer text-sm font-semibold">{TOP_ABANDONED}</summary>
           <table className="mt-2 w-full text-sm">
             <caption className="sr-only">Products most often left in abandoned carts</caption>
             <thead>
@@ -127,7 +173,7 @@ function Stats() {
             </tbody>
           </table>
         </details>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -339,29 +385,35 @@ function Carts() {
   );
 }
 
+const WISHLIST_FIGURES = ['Wishlists', 'Saved products', 'Shared publicly'];
+
 function Wishlists() {
   const stats = useQuery({
     queryKey: cartKeys.wishlists(),
     queryFn: ({ signal }) => cartsApi.wishlistStats(signal),
     ...cachePolicy.diagnostic,
   });
-  if (stats.isPending) return <SectionLoader label="Loading wishlists…" />;
   if (stats.error) return <ErrorState error={stats.error} onRetry={() => void stats.refetch()} />;
+  if (stats.isPending)
+    return (
+      <Tiles
+        items={WISHLIST_FIGURES.map((label) => [label, null] as const)}
+        className="sm:grid-cols-3"
+        loading="Loading wishlists…"
+      />
+    );
   const s = stats.data;
+  const figures = [
+    formatNumber(s.totals.lists),
+    formatNumber(s.totals.items),
+    formatNumber(s.totals.publicLists),
+  ];
   return (
     <div className="flex flex-col gap-6">
-      <dl className="grid gap-3 sm:grid-cols-3">
-        {[
-          ['Wishlists', formatNumber(s.totals.lists)],
-          ['Saved products', formatNumber(s.totals.items)],
-          ['Shared publicly', formatNumber(s.totals.publicLists)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="tabular text-xl font-semibold">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Tiles
+        items={WISHLIST_FIGURES.map((label, at) => [label, figures[at]!] as const)}
+        className="sm:grid-cols-3"
+      />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
