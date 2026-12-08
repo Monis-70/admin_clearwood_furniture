@@ -33,6 +33,7 @@ import { ordersRoutes } from '@/lib/api/routes/orders';
 import { formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
+import { useDocumentTitle } from '@/lib/use-document-title';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { formatRupees } from '../catalog/model';
@@ -122,6 +123,7 @@ function OrderView({ id }: { id: string }) {
     ...cachePolicy.detail,
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+  useDocumentTitle(order.data ? `Order ${order.data.orderNumber}` : null);
 
   if (order.isPending) return <SectionLoader label="Loading order…" />;
   if (order.error)

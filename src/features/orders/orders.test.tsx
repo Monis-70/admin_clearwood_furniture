@@ -428,6 +428,21 @@ describe('Orders', () => {
     expect(await screen.findByRole('button', { name: 'Ship items' })).toBeInTheDocument();
   });
 
+  it('names the order in the browser tab (UX-83)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+    );
+    document.title = 'Order · ClearWood Admin';
+    const { unmount } = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    await waitFor(() =>
+      expect(document.title).toBe(`Order ${detail.orderNumber} · ClearWood Admin`),
+    );
+    unmount();
+    expect(document.title).toBe('Order · ClearWood Admin');
+  });
   it('shows what the server allows when a status change is refused', async () => {
     server.use(
       http.get(

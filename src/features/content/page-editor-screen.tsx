@@ -39,6 +39,7 @@ import { formatCount, formatDate, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 import {
   contentApi,
@@ -146,6 +147,8 @@ function PageEditor({ id }: { id: string }) {
         scroll: false,
       },
     );
+
+  useDocumentTitle(page.data ? `Page ${page.data.title}` : null);
 
   if (page.isPending) return <SectionLoader label="Loading page…" />;
   if (page.error)

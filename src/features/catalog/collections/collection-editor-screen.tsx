@@ -22,6 +22,7 @@ import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 import { catalogKeys } from '../api';
 import { collectionKeys, collectionsApi, parseRules, type CollectionDetail } from './api';
@@ -88,6 +89,7 @@ function CollectionEditor({ id, tab }: { id: string; tab: CollectionTab }) {
     queryFn: ({ signal }) => collectionsApi.get(id, signal),
     ...cachePolicy.detail,
   });
+  useDocumentTitle(collection.data ? `Collection ${collection.data.name}` : null);
   if (collection.isPending) return <Skeleton className="h-96 w-full" />;
   if (collection.error) {
     return (

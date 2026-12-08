@@ -31,6 +31,7 @@ import { useRecentItems } from '@/lib/local-history';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 import { PRODUCT_STATUS, PUBLICATION, formatRupees } from '../model';
 
@@ -116,6 +117,7 @@ function ProductEditor({ id, tab: current }: { id: string; tab: ProductTab }) {
       href: productHref(product.data.id),
     });
   }, [product.data, record]);
+  useDocumentTitle(product.data ? `Product ${product.data.name}` : null);
 
   if (product.isPending) {
     return (
