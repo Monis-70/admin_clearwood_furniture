@@ -48,6 +48,13 @@ export const ORDER_MONEY_ERRORS: Readonly<Record<string, ErrorRule>> = {
     tone: 'warning',
   },
   REFUND_NOT_POSSIBLE: { title: 'No refund possible', useServerMessage: true, tone: 'warning' },
+  // The refund calculator's refusals (refundCalculator.ts): the sentence names the line or sum.
+  REFUND_CALCULATION_INVALID: {
+    title: "This refund doesn't work out",
+    useServerMessage: true,
+    action: 'fix-input',
+    tone: 'warning',
+  },
   REFUND_NOT_APPROVABLE: {
     title: 'Cannot be approved now',
     message:

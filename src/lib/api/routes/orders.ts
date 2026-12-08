@@ -15,6 +15,13 @@ export const ordersRoutes = {
     access: requires('payment.cod.collect'),
     idempotent: true,
   }),
+  refundPreview: endpoint('POST', '/admin/orders/{orderNumber}/refunds/preview', {
+    access: requires('order.refund.read'),
+  }),
+  requestRefund: endpoint('POST', '/admin/orders/{orderNumber}/refunds', {
+    access: requires('order.refund.create'),
+    idempotent: true,
+  }),
   shipments: endpoint('GET', '/admin/orders/{orderNumber}/shipments', {
     access: requires('order.order.read'),
   }),

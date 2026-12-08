@@ -1,58 +1,95 @@
 'use client';
 
-import { Banknote } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Banknote, Undo2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
+import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { Button } from '@/components/ui/button';
 import { ordersRoutes } from '@/lib/api/routes/orders';
+import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { useSession } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/format/datetime';
+import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { formatRupees } from '../catalog/model';
 
+import { orderKeys, ordersApi } from './api';
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS,
+  PAYOUT_METHOD_LABELS,
   REFUND_REASON_LABELS,
   REFUND_STATUS,
   codCollectable,
   codCollectionText,
+  codRefundable,
+  deliveryRefundable,
+  everyUnitRefunded,
+  isCodRefund,
+  refundDeliveryPaise,
 } from './model';
 
 const CodCollectedDialog = dynamic(
   () => import('./order-money-dialogs').then((m) => m.CodCollectedDialog),
   { ssr: false },
 );
+const RefundRequestDialog = dynamic(
+  () => import('./order-money-dialogs').then((m) => m.RefundRequestDialog),
+  { ssr: false },
+);
+const RefundPayoutDialog = dynamic(
+  () => import('./order-money-dialogs').then((m) => m.RefundPayoutDialog),
+  { ssr: false },
+);
 
 type Payment = AdminOrderDetailDto['payments'][number];
+type Refund = AdminOrderDetailDto['refunds'][number];
+type Open =
+  | { kind: 'cod' }
+  | { kind: 'refund'; deliveryOnly: boolean }
+  | { kind: 'approve'; refund: Refund }
+  | { kind: 'payout'; refund: Refund }
+  | null;
 
 const methodOf = (p: Payment) =>
   p.method ? (PAYMENT_METHOD_LABELS[p.method] ?? p.method) : p.provider;
 
 /** The order's payments and refunds: what came in, what went back and what is still to go. */
 export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
-  const o = order.order;
   const { canCall } = usePermissions();
   const { state } = useSession();
+  const queryClient = useQueryClient();
   const myId = state.status === 'authenticated' ? state.me.user.id : null;
-  const [dialog, setDialog] = useState<'cod' | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const approve = useMutation({
+    mutationFn: (refund: Refund) => ordersApi.approveRefund(refund.id),
+    onSuccess: (_, refund) => {
+      notifySuccess(`Refund ${refund.refundNumber} approved`);
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+    },
+  });
+  // Online money goes back only through the payment gateway, which starts later (L3, UX-43).
+  const online =
+    order.payments.some((p) => p.provider !== 'COD' && p.capturedPaise > 0) ||
+    order.refunds.some((r) => !isCodRefund(order, r));
+  const mayRefund = canCall(ordersRoutes.requestRefund) && codRefundable(order);
   return (
     <div className="flex flex-col gap-6">
-      {/* Refunds only matter once money was paid. */}
-      {o.paidPaise > 0 || order.refunds.length > 0 ? <OnHoldNotice domain="refunds" /> : null}
+      {online ? <OnHoldNotice domain="refunds" /> : null}
       <section aria-labelledby="order-payment-list" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="order-payment-list" className="text-base font-semibold">
             Payments
           </h2>
           {canCall(ordersRoutes.codCollected) && codCollectable(order) ? (
-            <Button onClick={() => setDialog('cod')}>
+            <Button onClick={() => setOpen({ kind: 'cod' })}>
               <Banknote aria-hidden />
               Record cash collected
             </Button>
@@ -77,7 +114,7 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
                     ) : null}
                   </span>
                   {cod ? <span>{cod}</span> : null}
-                  {p.provider === 'COD' && p.status === 'CAPTURED' ? (
+                  {p.provider === 'COD' && p.capturedPaise > 0 ? (
                     <span className="text-muted-foreground">
                       {p.collectedById !== null && p.collectedById === myId
                         ? 'Recorded by you.'
@@ -98,34 +135,158 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
         )}
       </section>
       <section aria-labelledby="order-refunds" className="flex flex-col gap-2">
-        <h2 id="order-refunds" className="text-base font-semibold">
-          Refunds
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="order-refunds" className="text-base font-semibold">
+            Refunds
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {mayRefund && !everyUnitRefunded(order) ? (
+              <Button onClick={() => setOpen({ kind: 'refund', deliveryOnly: false })}>
+                <Undo2 aria-hidden />
+                Raise a refund
+              </Button>
+            ) : null}
+            {mayRefund && deliveryRefundable(order) ? (
+              <Button
+                variant="outline"
+                onClick={() => setOpen({ kind: 'refund', deliveryOnly: true })}
+              >
+                Refund delivery charge
+              </Button>
+            ) : null}
+          </div>
+        </div>
         {order.refunds.length === 0 ? (
           <p className="text-sm text-muted-foreground">No refund has been asked for.</p>
         ) : (
           <ul aria-label="Refunds" className="flex flex-col divide-y rounded-md border">
             {order.refunds.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1 px-4 py-3 text-sm">
-                <span className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={r.status} registry={REFUND_STATUS} />
-                  <span className="tabular font-medium">{formatRupees(r.amountPaise)}</span>
-                  <span className="font-mono text-xs">{r.refundNumber}</span>
-                </span>
-                <span className="text-muted-foreground">
-                  {REFUND_REASON_LABELS[r.reason] ?? r.reason}
-                  {r.createdAt ? ` · asked ${formatDateTime(r.createdAt)}` : ''}
-                </span>
-                {r.reasonNote ? <span className="whitespace-pre-wrap">{r.reasonNote}</span> : null}
-                {r.errorDescription ? <span>{r.errorDescription}</span> : null}
-              </li>
+              <RefundRow
+                key={r.id}
+                order={order}
+                refund={r}
+                onApprove={
+                  canCall(refundsRoutes.approve)
+                    ? () => setOpen({ kind: 'approve', refund: r })
+                    : null
+                }
+                onPay={
+                  canCall(refundsRoutes.execute)
+                    ? () => setOpen({ kind: 'payout', refund: r })
+                    : null
+                }
+              />
             ))}
           </ul>
         )}
       </section>
-      {dialog === 'cod' ? (
-        <CodCollectedDialog order={order} onClose={() => setDialog(null)} />
+      {open?.kind === 'cod' ? (
+        <CodCollectedDialog order={order} onClose={() => setOpen(null)} />
+      ) : null}
+      {open?.kind === 'refund' ? (
+        <RefundRequestDialog
+          order={order}
+          deliveryOnly={open.deliveryOnly}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open?.kind === 'payout' ? (
+        <RefundPayoutDialog order={order} refund={open.refund} onClose={() => setOpen(null)} />
+      ) : null}
+      {open?.kind === 'approve' ? (
+        <LazyConfirmDialog
+          open
+          onOpenChange={(next) => (next ? undefined : setOpen(null))}
+          title={`Approve refund ${open.refund.refundNumber}?`}
+          description={`Approving fixes ${formatRupees(open.refund.amountPaise)} for payout. It moves no money: pay the customer, then record the payout.`}
+          confirmLabel="Approve refund"
+          onConfirm={async () => {
+            await approve.mutateAsync(open.refund);
+          }}
+        />
       ) : null}
     </div>
   );
 }
+
+/** One refund: what goes back, its parts, how it was paid, and what can be done next. */
+function RefundRow({
+  order,
+  refund: r,
+  onApprove,
+  onPay,
+}: {
+  order: AdminOrderDetailDto;
+  refund: Refund;
+  onApprove: (() => void) | null;
+  onPay: (() => void) | null;
+}) {
+  const cod = isCodRefund(order, r);
+  const delivery = refundDeliveryPaise(r);
+  return (
+    <li className="flex flex-col gap-1 px-4 py-3 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={r.status} registry={REFUND_STATUS} />
+        <span className="tabular font-medium">{formatRupees(r.amountPaise)}</span>
+        <span className="font-mono text-xs">{r.refundNumber}</span>
+      </span>
+      <span className="text-muted-foreground">
+        {REFUND_REASON_LABELS[r.reason] ?? r.reason}
+        {r.createdAt ? ` · asked ${formatDateTime(r.createdAt)}` : ''}
+      </span>
+      {r.reasonNote ? <span className="whitespace-pre-wrap">{r.reasonNote}</span> : null}
+      {delivery > 0 || r.roundingPaise !== 0 ? (
+        <span className="text-muted-foreground">
+          {[
+            delivery > 0 ? `Delivery ${formatRupees(delivery)}` : null,
+            r.roundingPaise !== 0 ? `Rounding ${formatRupees(r.roundingPaise)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      ) : null}
+      {r.payoutMethod ? (
+        <span>
+          Paid by {PAYOUT_METHOD_LABELS[r.payoutMethod]}
+          {r.payoutReference ? `, reference ${r.payoutReference}` : ''}
+          {r.processedAt ? ` · recorded ${formatDateTime(r.processedAt)}` : ''}
+        </span>
+      ) : r.processedAt ? (
+        <span className="text-muted-foreground">Paid out {formatDateTime(r.processedAt)}</span>
+      ) : null}
+      {r.errorDescription ? <span>{r.errorDescription}</span> : null}
+      {cod && ((r.status === 'REQUESTED' && onApprove) || (CAN_PAY.has(r.status) && onPay)) ? (
+        <span className="flex flex-wrap gap-2 pt-1">
+          {r.status === 'REQUESTED' && onApprove ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onApprove}
+              aria-label={`Approve refund ${r.refundNumber}`}
+            >
+              Approve
+            </Button>
+          ) : null}
+          {CAN_PAY.has(r.status) && onPay ? (
+            <Button
+              size="sm"
+              onClick={onPay}
+              aria-label={`Record payout of refund ${r.refundNumber}`}
+            >
+              <Banknote aria-hidden />
+              Record payout
+            </Button>
+          ) : null}
+        </span>
+      ) : null}
+      {!cod && r.status !== 'PROCESSED' && r.status !== 'REJECTED' && r.status !== 'CANCELLED' ? (
+        <span className="text-muted-foreground">
+          An online refund: it is paid once online payment starts.
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+/** A cash-on-delivery refund is paid once approved, or again after a failed attempt. */
+const CAN_PAY: ReadonlySet<string> = new Set(['APPROVED', 'FAILED']);

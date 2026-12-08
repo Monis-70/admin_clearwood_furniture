@@ -218,7 +218,7 @@ describe('Orders', () => {
       '/orders/view?id=ord_1',
     );
     expect(within(table).getByText('Confirmed')).toBeInTheDocument();
-    expect(screen.getByText('Online payments are not enabled')).toBeInTheDocument();
+    expect(screen.getByText('Online payment starts later')).toBeInTheDocument();
     unmount();
 
     render(<OrdersScreen />, 'CONTENT_MANAGER', '/orders');
@@ -371,7 +371,7 @@ describe('Orders', () => {
     );
     const refunds = await screen.findByRole('list', { name: 'Refunds' });
     expect(within(refunds).getByText('RF-1')).toBeInTheDocument();
-    expect(screen.getByText('Refunds are not enabled')).toBeInTheDocument();
+    expect(screen.getByText('Online refunds start later')).toBeInTheDocument();
     await expectNoA11yViolations(payments.container);
     payments.unmount();
 
@@ -379,7 +379,7 @@ describe('Orders', () => {
     current = detail;
     render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=payments');
     expect(await screen.findByText('No refund has been asked for.')).toBeVisible();
-    expect(screen.queryByText('Refunds are not enabled')).not.toBeInTheDocument();
+    expect(screen.queryByText('Online refunds start later')).not.toBeInTheDocument();
   });
 
   it('offers no status change or shipping on a closed order, and no shipping once delivered', async () => {
@@ -823,6 +823,346 @@ describe('Orders', () => {
     expect(
       await within(dialog).findByText('Already recorded on 25 Sep 2026, 10:30 IST.'),
     ).toBeVisible();
+  });
+
+  describe('refunds of cash on delivery (ADM-09)', () => {
+    const codPaid = {
+      id: 'pay_cod',
+      provider: 'COD',
+      method: 'COD',
+      status: 'CAPTURED',
+      attemptNumber: 1,
+      amountPaise: 2_499_900,
+      capturedPaise: 2_499_900,
+      refundedPaise: 0,
+      capturedAt: '2026-09-25T05:00:00.000Z',
+      collectedById: 'adm_2',
+      collectionReference: null,
+    };
+    const refundOf = (status: string, extra: object = {}) => ({
+      id: 'rf_1',
+      refundNumber: 'CW-1001/R01',
+      orderId: 'ord_1',
+      paymentId: 'pay_cod',
+      amountPaise: 1_249_950,
+      status,
+      reason: 'DAMAGED',
+      reasonNote: null,
+      isFullRefund: false,
+      providerRefundId: null,
+      requestedByType: 'ADMIN',
+      approvedAt: null,
+      processedAt: null,
+      errorCode: null,
+      errorDescription: null,
+      payoutMethod: null,
+      payoutReference: null,
+      shippingPaise: 0,
+      shippingTaxPaise: 0,
+      roundingPaise: 0,
+      createdAt: '2026-09-26T05:00:00.000Z',
+      ...extra,
+    });
+    const paidOrder = (refunds: object[], extra: object = {}) => ({
+      ...detail,
+      status: 'DELIVERED',
+      paymentStatus: 'CAPTURED',
+      fulfillmentStatus: 'FULFILLED',
+      payments: [codPaid],
+      refunds,
+      order: {
+        ...detail.order,
+        status: 'DELIVERED',
+        paidPaise: 2_499_900,
+        duePaise: 0,
+        cancellable: false,
+        cancelBlockedReason: 'DELIVERED',
+      },
+      ...extra,
+    });
+    const computation = (extra: object = {}) => ({
+      lines: [{ orderItemId: 'oi_1', sku: 'OSLO-3', qty: 1, amountPaise: 1_249_950 }],
+      goodsPaise: 1_059_280,
+      taxPaise: 190_670,
+      shippingPaise: 0,
+      shippingCgstPaise: 0,
+      shippingSgstPaise: 0,
+      shippingIgstPaise: 0,
+      roundingPaise: 0,
+      totalPaise: 1_249_950,
+      isFullRefund: false,
+      ...extra,
+    });
+
+    it('asks for a refund from the API preview, with one key per attempt', async () => {
+      let current: unknown = paidOrder([]);
+      const keys: (string | null)[] = [];
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(current)),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds/preview`,
+          guarded(() => ok({ computation: computation(), canExecute: true, blockedReason: null }), {
+            csrf: true,
+          }),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds`,
+          guarded(
+            (_a, request) => {
+              keys.push(request.headers.get('idempotency-key'));
+              current = paidOrder([refundOf('REQUESTED')]);
+              return ok(refundOf('REQUESTED'), 201);
+            },
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      const { container } = render(
+        <OrderViewScreen />,
+        'ADMIN',
+        '/orders/view',
+        'id=ord_1&tab=payments',
+      );
+      await user.click(await screen.findByRole('button', { name: 'Raise a refund' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Refund CW-1001' });
+      const ask = within(dialog).getByRole('button', { name: 'Ask for this refund' });
+      expect(ask).toBeDisabled();
+      await user.type(within(dialog).getByLabelText('Units of Oslo sofa to refund'), '1');
+      await user.selectOptions(within(dialog).getByLabelText('Reason'), 'DAMAGED');
+      const figures = await within(dialog).findByRole('region', { name: 'What goes back' });
+      expect(within(figures).getByText('Oslo sofa × 1')).toBeVisible();
+      expect(within(figures).getAllByText('₹12,499.50')).toHaveLength(2);
+      expect(within(figures).getByText(/GST included: ₹1,906\.70\./)).toBeVisible();
+      await expectNoA11yViolations(container);
+      await waitFor(() => expect(ask).toBeEnabled());
+      expect(callsTo(`${V1}/orders/CW-1001/refunds/preview`, 'POST').at(-1)!.body).toEqual({
+        lines: [{ orderItemId: 'oi_1', qty: 1 }],
+        reason: 'CUSTOMER_REQUEST',
+      });
+      await user.click(ask);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(callsTo(`${V1}/orders/CW-1001/refunds`, 'POST')[0]!.body).toEqual({
+        lines: [{ orderItemId: 'oi_1', qty: 1 }],
+        reason: 'DAMAGED',
+      });
+      expect(keys[0]).toBeTruthy();
+      const refunds = await screen.findByRole('list', { name: 'Refunds' });
+      expect(within(refunds).getByText('CW-1001/R01')).toBeVisible();
+      // A cash-on-delivery order involves no online money: no gateway notice.
+      expect(screen.queryByText('Online refunds start later')).toBeNull();
+    });
+
+    it("shows the preview's refusal as it comes and asks for nothing", async () => {
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(paidOrder([]))),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds/preview`,
+          guarded(
+            () =>
+              errorBody(
+                422,
+                'REFUND_CALCULATION_INVALID',
+                'Only 2 unit(s) of OSLO-3 can still be refunded',
+              ),
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(await screen.findByRole('button', { name: 'Raise a refund' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByLabelText('Units of Oslo sofa to refund'), '3');
+      expect(
+        await within(dialog).findByText('Only 2 unit(s) of OSLO-3 can still be refunded'),
+      ).toBeVisible();
+      expect(within(dialog).getByRole('button', { name: 'Ask for this refund' })).toBeDisabled();
+      expect(callsTo(`${V1}/orders/CW-1001/refunds`, 'POST')).toHaveLength(0);
+    });
+
+    it('approves a requested refund, then records its payout with the UTR, typed and keyed', async () => {
+      let current: unknown = paidOrder([refundOf('REQUESTED')]);
+      const keys: (string | null)[] = [];
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(current)),
+        ),
+        http.post(
+          `${API}/admin/refunds/rf_1/approve`,
+          guarded(
+            () => {
+              current = paidOrder([refundOf('APPROVED')]);
+              return ok(refundOf('APPROVED'));
+            },
+            { csrf: true },
+          ),
+        ),
+        http.post(
+          `${API}/admin/refunds/rf_1/execute`,
+          guarded(
+            (_a, request) => {
+              keys.push(request.headers.get('idempotency-key'));
+              const paid = refundOf('PROCESSED', {
+                payoutMethod: 'UPI',
+                payoutReference: 'UTR-ABC123',
+                processedAt: '2026-09-27T05:00:00.000Z',
+              });
+              current = paidOrder([paid]);
+              return ok(paid);
+            },
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(await screen.findByRole('button', { name: 'Approve refund CW-1001/R01' }));
+      const confirm = await screen.findByRole('alertdialog', {
+        name: 'Approve refund CW-1001/R01?',
+      });
+      await user.click(within(confirm).getByRole('button', { name: 'Approve refund' }));
+      await waitFor(() => expect(callsTo(`${V1}/refunds/rf_1/approve`, 'POST')).toHaveLength(1));
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Record payout of refund CW-1001/R01' }),
+      );
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Record the payout of refund CW-1001/R01',
+      });
+      expect(
+        within(dialog).getByText(
+          'Pay the customer first, then record it here: the system does not move cash-on-delivery money.',
+        ),
+      ).toBeVisible();
+      const record = within(dialog).getByRole('button', { name: 'Record payout' });
+      await user.click(within(dialog).getByRole('radio', { name: 'UPI' }));
+      await user.type(within(dialog).getByLabelText('Payment reference (UTR)'), 'UTR-ABC123');
+      expect(record).toBeDisabled();
+      await user.type(within(dialog).getByLabelText('Type CW-1001 to confirm'), 'CW-1001');
+      await user.click(record);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(callsTo(`${V1}/refunds/rf_1/execute`, 'POST')[0]!.body).toEqual({
+        payout: { method: 'UPI', reference: 'UTR-ABC123' },
+      });
+      expect(keys[0]).toBeTruthy();
+      expect(
+        await screen.findByText(
+          'Paid by UPI, reference UTR-ABC123 · recorded 27 Sep 2026, 10:30 IST',
+        ),
+      ).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Record payout/ })).toBeNull();
+    });
+
+    it('leaves a refund of an online payment to the gateway, and says so (L3, UX-43)', async () => {
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() =>
+            ok({
+              ...paidOrder([refundOf('APPROVED', { paymentId: 'pay_1' })]),
+              payments: [
+                {
+                  id: 'pay_1',
+                  provider: 'RAZORPAY',
+                  method: 'UPI',
+                  status: 'CAPTURED',
+                  attemptNumber: 1,
+                  amountPaise: 2_499_900,
+                  capturedPaise: 2_499_900,
+                  capturedAt: '2026-09-25T05:00:00.000Z',
+                },
+              ],
+            }),
+          ),
+        ),
+      );
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      expect(await screen.findByText('Online refunds start later')).toBeVisible();
+      expect(
+        screen.getByText('An online refund: it is paid once online payment starts.'),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole('button', { name: /Record payout|Approve|Raise a refund/ }),
+      ).toBeNull();
+    });
+
+    it("offers the delivery charge once every unit went back, and shows a refund's parts", async () => {
+      const everyUnit = {
+        ...paidOrder([
+          refundOf('PROCESSED', {
+            amountPaise: 2_449_950,
+            shippingPaise: 0,
+            roundingPaise: 50,
+            processedAt: '2026-09-27T05:00:00.000Z',
+          }),
+        ]),
+      };
+      const withDelivery = {
+        ...everyUnit,
+        order: {
+          ...everyUnit.order,
+          shippingPaise: 50_000,
+          refundedPaise: 2_449_950,
+          items: [{ ...item, refundedQty: 2 }],
+        },
+      };
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(withDelivery)),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds/preview`,
+          guarded(
+            () =>
+              ok({
+                computation: computation({
+                  lines: [],
+                  goodsPaise: 0,
+                  taxPaise: 7_627,
+                  shippingPaise: 42_373,
+                  shippingCgstPaise: 3_813,
+                  shippingSgstPaise: 3_814,
+                  totalPaise: 50_000,
+                  isFullRefund: true,
+                }),
+                canExecute: true,
+                blockedReason: null,
+              }),
+            { csrf: true },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      const refunds = await screen.findByRole('list', { name: 'Refunds' });
+      expect(within(refunds).getByText('Rounding ₹0.50')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Raise a refund' })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Refund delivery charge' }));
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Refund the delivery charge of CW-1001',
+      });
+      const figures = await within(dialog).findByRole('region', { name: 'What goes back' });
+      expect(within(figures).getByText('Delivery charge')).toBeVisible();
+      expect(within(figures).getAllByText('₹500')).toHaveLength(2);
+      expect(within(figures).getByText(/This refund closes out the order\./)).toBeVisible();
+      expect(callsTo(`${V1}/orders/CW-1001/refunds/preview`, 'POST').at(-1)!.body).toEqual({
+        lines: [],
+        reason: 'CUSTOMER_REQUEST',
+        includeShipping: true,
+      });
+    });
   });
 
   it('puts the money check in words: failed checks first, with units and what to do', async () => {

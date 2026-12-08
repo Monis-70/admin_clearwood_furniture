@@ -27,6 +27,7 @@ import {
   REFUND_REASON_LABELS,
   allowedFrom,
   cancelBlockedText,
+  codPaymentOf,
   viewHref,
 } from './model';
 
@@ -185,7 +186,10 @@ export function OrderStatusDialog({
   );
 }
 
-/** Cancel an order: stock is released; a paid order gets a refund request (refunds are on hold). */
+/**
+ * Cancel an order: stock is released; a paid order gets a refund request (a cash-on-delivery one
+ * staff pay and record; an online one waits for the payment gateway).
+ */
 export function CancelOrderDialog({
   order,
   onClose,
@@ -201,6 +205,7 @@ export function CancelOrderDialog({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const paid = order.paidPaise > 0;
+  const paidInCash = paid && (codPaymentOf(order)?.capturedPaise ?? 0) > 0;
   const run = async () => {
     setError(null);
     setBusy(true);
@@ -237,11 +242,12 @@ export function CancelOrderDialog({
       }
     >
       <FormAlert error={error} />
-      {paid ? <OnHoldNotice domain="refunds" /> : null}
+      {paid && !paidInCash ? <OnHoldNotice domain="refunds" /> : null}
       {paid ? (
         <p className="text-sm">
-          This order has payments recorded. Cancelling creates a refund request; with refunds on
-          hold, the money is not returned automatically.
+          {paidInCash
+            ? "This order's cash was recorded, so cancelling asks for a refund of it: approve it, pay the customer, then record the payout under Payments."
+            : 'This order was paid online, so cancelling asks for a refund of it. The refund waits until online payment starts.'}
         </p>
       ) : null}
       <div className="flex flex-col gap-3">

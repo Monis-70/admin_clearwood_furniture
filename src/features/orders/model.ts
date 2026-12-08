@@ -2,6 +2,7 @@ import type { ShipmentDto } from '@shared/types/fulfilment';
 import type { AdminOrderDetailDto } from '@shared/types/order';
 import type {
   CancelBlockedReason,
+  CodPayoutMethod,
   NdrAction,
   PaymentMethodType,
   RefundStatus,
@@ -114,7 +115,8 @@ export function codCollectionText(
   payment: OrderPayment,
 ): string | null {
   if (payment.provider !== 'COD') return null;
-  if (payment.status === 'CAPTURED') {
+  // Collected cash stays collected when a refund later moves the payment's status.
+  if (payment.capturedPaise > 0) {
     const at = payment.capturedAt ? `, recorded ${formatDateTime(payment.capturedAt)}` : '';
     const reference = payment.collectionReference
       ? ` (reference ${payment.collectionReference})`
@@ -158,18 +160,71 @@ export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethodType, string>> 
 /** A refund request's status (`refunds[].status`), typed by the pinned enum. */
 export const REFUND_STATUS: StatusRegistry<RefundStatus> = {
   REQUESTED: { label: 'Requested', tone: 'info', description: 'Asked for; not approved yet.' },
-  APPROVED: { label: 'Approved', tone: 'info', description: 'Approved; not sent yet.' },
-  PROCESSING: { label: 'Processing', tone: 'info', description: 'Sent to the payment provider.' },
+  APPROVED: { label: 'Approved', tone: 'info', description: 'Approved; not paid yet.' },
+  PROCESSING: {
+    label: 'Processing',
+    tone: 'info',
+    description: 'Being paid: with the payment provider, or its payout being recorded.',
+  },
   PENDING_VERIFICATION: {
     label: 'Being checked',
     tone: 'warning',
     description: 'The provider did not confirm whether the money moved; reconciliation finds out.',
   },
   PROCESSED: { label: 'Paid out', tone: 'success', description: 'The money went back.' },
-  FAILED: { label: 'Failed', tone: 'danger', description: 'The provider refused it.' },
+  FAILED: { label: 'Failed', tone: 'danger', description: 'Not paid; the refund says why.' },
   REJECTED: { label: 'Rejected', tone: 'neutral', description: 'Turned down by an admin.' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Withdrawn before it was paid.' },
 };
+
+/** How staff paid a cash-on-delivery refund (A-038), typed by the pinned enum. */
+export const PAYOUT_METHOD_LABELS: Readonly<Record<CodPayoutMethod, string>> = {
+  BANK_TRANSFER: 'Bank transfer',
+  UPI: 'UPI',
+};
+
+type OrderRefund = AdminOrderDetailDto['refunds'][number];
+
+/** Refunds that hold or moved money; failed, rejected and cancelled ones gave theirs back. */
+const LIVE_REFUND: ReadonlySet<string> = new Set([
+  'REQUESTED',
+  'APPROVED',
+  'PROCESSING',
+  'PENDING_VERIFICATION',
+  'PROCESSED',
+]);
+
+/** A refund of the cash collected on delivery: staff pay it and record the payout (A-038). */
+export const isCodRefund = (order: AdminOrderDetailDto, refund: OrderRefund): boolean =>
+  order.payments.find((p) => p.id === refund.paymentId)?.provider === 'COD';
+
+/** The delivery charge a refund gives back, with its tax (A-036). */
+export const refundDeliveryPaise = (refund: OrderRefund): number =>
+  refund.shippingPaise + refund.shippingTaxPaise;
+
+/**
+ * Whether the admin offers a refund of this order (ADM-09's COD half): its cash was recorded and
+ * not all of it went back. Online refunds wait for the payment gateway (lead decision L3). The
+ * server still decides and its preview says what is refundable.
+ */
+export function codRefundable(order: AdminOrderDetailDto): boolean {
+  const cod = codPaymentOf(order);
+  return Boolean(cod && cod.capturedPaise > 0) && order.order.paidPaise > order.order.refundedPaise;
+}
+
+/** Every unit went back or was cancelled: what is left to refund is the delivery charge. */
+export const everyUnitRefunded = (order: AdminOrderDetailDto): boolean =>
+  order.order.items.every((item) => item.refundedQty + item.cancelledQty >= item.qty);
+
+/**
+ * "Refund delivery charge" (A-036): every unit went back, the order charged delivery, and no live
+ * refund gave the charge back yet. The preview says what it comes to.
+ */
+export const deliveryRefundable = (order: AdminOrderDetailDto): boolean =>
+  codRefundable(order) &&
+  everyUnitRefunded(order) &&
+  order.order.shippingPaise > 0 &&
+  !order.refunds.some((r) => LIVE_REFUND.has(r.status) && r.shippingPaise > 0);
 
 /** The order's GST with only the heads it was charged (CGST + SGST within the state, else IGST). */
 export function gstText(o: {

@@ -1275,6 +1275,8 @@ interface OrderState {
   documents: OrderDocumentDto[];
   /** The credit note issued for each refund (by refund id). */
   creditNotes: Map<string, string>;
+  /** The units each refund gives back (by refund id): booked on the order lines when processed. */
+  refundLines: Map<string, readonly Line[]>;
   /**
    * A-078: units a refund took off the shipping before any parcel held them. They count while the
    * refund is live; a failed, rejected or cancelled refund gives them back to the shipping.
@@ -1647,6 +1649,7 @@ function buildOrder(w: World, seed: OrderSeed, orderNumber: string): OrderState 
     timeline: [],
     documents: [],
     creditNotes: new Map(),
+    refundLines: new Map(),
     withdrawals: [],
     whatsapp: Number(c.id.slice('cus_'.length)) % 3 !== 0,
     stockNeverTaken: Boolean(seed.stockNeverTaken),
@@ -2455,21 +2458,9 @@ function processRefund(
   when: string,
   lines: readonly Line[] | null,
 ): void {
-  refund.status = 'PROCESSED';
-  refund.approvedAt = when;
-  refund.processedAt = when;
   refund.providerRefundId = `rfnd_${token(refund.refundNumber, 14)}`;
-  const pay = s.payments.find((p) => p.id === refund.paymentId);
-  if (pay) {
-    pay.refundedPaise += refund.amountPaise;
-    pay.status = pay.refundedPaise >= pay.capturedPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
-    s.order.paymentStatus = pay.status;
-  }
   const refunded = lines ?? s.order.items.map((item) => ({ item, qty: item.qty }));
-  for (const { item, qty } of refunded) {
-    item.refundedQty += qty;
-    item.refundedAmountPaise += lineValue(item, qty);
-  }
+  bookRefund(w, s, refund, when, refunded);
   const legs = s.transfers.filter((t) => t.status !== 'FAILED');
   const paidOut = sum(legs.map((t) => t.amountPaise));
   let left = refund.amountPaise;
@@ -2487,9 +2478,211 @@ function processRefund(
     const note = addDocument(w, s, 'CREDIT_NOTE', when, refund.amountPaise, tax);
     s.creditNotes.set(refund.id, note.id);
   }
+}
+
+/**
+ * A processed refund booked on the order (refund.service `settleProcessed`): its payment, the order
+ * lines it gives back and the order's payment status. A-078: never the order's status.
+ */
+function bookRefund(
+  w: World,
+  s: OrderState,
+  refund: RefundDto,
+  when: string,
+  lines: readonly Line[],
+): void {
+  refund.status = 'PROCESSED';
+  refund.approvedAt ??= when;
+  refund.processedAt = when;
+  const pay = s.payments.find((p) => p.id === refund.paymentId);
+  if (pay) {
+    pay.refundedPaise += refund.amountPaise;
+    pay.status = pay.refundedPaise >= pay.capturedPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    s.order.paymentStatus = pay.status;
+  }
+  for (const { item, qty } of lines) {
+    item.refundedQty += qty;
+    item.refundedAmountPaise += lineValue(item, qty);
+  }
   notify(w, s, 'REFUND_PROCESSED', when);
-  // A-078: a refund moves paymentStatus only; the order's status follows its parcels.
   settle(w, s);
+}
+
+/** Refunds that hold or moved money; failed, rejected and cancelled ones gave theirs back. */
+const LIVE_REFUND: ReadonlySet<RefundStatus> = new Set<RefundStatus>([...IN_FLIGHT, 'PROCESSED']);
+
+/** Units of a line that refunds still in flight claim (processed ones are on the line). */
+function claimedUnits(s: OrderState, orderItemId: string): number {
+  return sum(
+    s.refunds
+      .filter((r) => IN_FLIGHT.has(r.status))
+      .flatMap((r) => s.refundLines.get(r.id) ?? [])
+      .filter((line) => line.item.id === orderItemId)
+      .map((line) => line.qty),
+  );
+}
+
+const refundableUnits = (s: OrderState, item: OrderItemDto): number =>
+  Math.max(item.qty - item.cancelledQty - item.refundedQty - claimedUnits(s, item.id), 0);
+
+/** refund.service `blockedReason`: why no refund can be paid on this order now. */
+function refundBlocked(s: OrderState): string | null {
+  if (s.refunds.some((r) => r.status === 'PENDING_VERIFICATION')) {
+    return 'A refund on this order is awaiting verification with the provider; its amount is held until that is resolved';
+  }
+  if (!s.payments.some((p) => p.capturedPaise > 0)) {
+    return 'This order has no captured payment to refund against';
+  }
+  return null;
+}
+
+interface RefundComputation {
+  lines: {
+    orderItemId: string;
+    sku: string;
+    qty: number;
+    taxablePaise: number;
+    taxPaise: number;
+    amountPaise: number;
+    unitRefundPaise: number;
+    isFinalUnit: boolean;
+    cgstPaise: number;
+    sgstPaise: number;
+    igstPaise: number;
+  }[];
+  goodsPaise: number;
+  taxPaise: number;
+  shippingPaise: number;
+  shippingCgstPaise: number;
+  shippingSgstPaise: number;
+  shippingIgstPaise: number;
+  roundingPaise: number;
+  totalPaise: number;
+  isFullRefund: boolean;
+  maxRefundablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+}
+
+/**
+ * The backend's refund calculator as far as the fake needs it (refundCalculator.ts): its refusals
+ * word for word, line money from the frozen lines, the delivery charge once (when asked, or with
+ * the refund that closes the order) and the rounding with the closing refund. The delivery
+ * charge's own tax is not split out here.
+ */
+function computeRefund(
+  s: OrderState,
+  body: Record<string, unknown>,
+): { ok: true; value: RefundComputation; lines: Line[] } | { ok: false; reply: FakeReply } {
+  const fail = (reply: FakeReply) => ({ ok: false as const, reply });
+  const calc = (message: string, details: unknown) =>
+    fail(refused('REFUND_CALCULATION_INVALID', message, details));
+  const extra = strictKeys(body, [
+    'lines',
+    'reason',
+    'note',
+    'includeShipping',
+    'restock',
+    'reversalPolicy',
+  ]);
+  if (extra) return fail(extra);
+  if (!Array.isArray(body.lines) || body.lines.length > 200) {
+    return fail(invalid('body', 'lines', 'Expected an array of at most 200 lines'));
+  }
+  if (body.includeShipping !== undefined && typeof body.includeShipping !== 'boolean') {
+    return fail(invalid('body', 'includeShipping', 'Expected boolean'));
+  }
+  const requested: { orderItemId: string; qty: number }[] = [];
+  for (const [index, raw] of (body.lines as unknown[]).entries()) {
+    const line = raw as { orderItemId?: unknown; qty?: unknown } | null;
+    if (typeof line?.orderItemId !== 'string' || !Number.isInteger(line.qty)) {
+      return fail(invalid('body', `lines.${index}`, 'Expected { orderItemId, qty }'));
+    }
+    requested.push({ orderItemId: line.orderItemId, qty: line.qty as number });
+  }
+  if (requested.length === 0 && s.order.items.some((item) => refundableUnits(s, item) > 0)) {
+    return calc('A refund must include at least one line', { orderId: s.order.id });
+  }
+  const lines: Line[] = [];
+  for (const want of requested) {
+    if (lines.some((line) => line.item.id === want.orderItemId)) {
+      return calc('The same line was listed twice', { orderItemId: want.orderItemId });
+    }
+    const item = s.order.items.find((candidate) => candidate.id === want.orderItemId);
+    if (!item) return calc('That line is not on this order', { orderItemId: want.orderItemId });
+    if (want.qty <= 0) {
+      return calc('A refund quantity must be at least one', {
+        orderItemId: want.orderItemId,
+        qty: want.qty,
+      });
+    }
+    const available = refundableUnits(s, item);
+    if (want.qty > available) {
+      return calc(`Only ${available} unit(s) of ${item.sku} can still be refunded`, {
+        orderItemId: item.id,
+        requested: want.qty,
+        available,
+      });
+    }
+    lines.push({ item, qty: want.qty });
+  }
+  const closes = s.order.items.every(
+    (item) =>
+      refundableUnits(s, item) - (lines.find((line) => line.item.id === item.id)?.qty ?? 0) <= 0,
+  );
+  const deliveryGone = s.refunds.some((r) => LIVE_REFUND.has(r.status) && r.shippingPaise > 0);
+  const roundingGone = s.refunds.some((r) => LIVE_REFUND.has(r.status) && r.roundingPaise !== 0);
+  const withDelivery = body.includeShipping === undefined ? closes : body.includeShipping === true;
+  const shipping = withDelivery && !deliveryGone ? s.order.shippingPaise : 0;
+  const rounding = closes && !roundingGone ? s.order.roundingPaise : 0;
+  const computed = lines.map(({ item, qty }) => {
+    const amount = lineValue(item, qty);
+    const tax = Math.round((item.taxPaise * qty) / item.qty);
+    return {
+      orderItemId: item.id,
+      sku: item.sku,
+      qty,
+      taxablePaise: amount - tax,
+      taxPaise: tax,
+      amountPaise: amount,
+      unitRefundPaise: Math.round(amount / qty),
+      isFinalUnit: refundableUnits(s, item) === qty,
+      ...splitTax(tax, s.intraState),
+    };
+  });
+  const total = sum(computed.map((c) => c.amountPaise)) + shipping + rounding;
+  const held = sum(s.refunds.filter((r) => IN_FLIGHT.has(r.status)).map((r) => r.amountPaise));
+  const max = Math.max(s.order.paidPaise - s.order.refundedPaise - held, 0);
+  if (total <= 0) {
+    return calc('That refund works out to nothing', { orderId: s.order.id, totalPaise: total });
+  }
+  if (total > max) {
+    return calc(`That refund comes to ${total} paise but only ${max} paise is still refundable`, {
+      orderId: s.order.id,
+      totalPaise: total,
+      maxRefundablePaise: max,
+    });
+  }
+  const tax = sum(computed.map((c) => c.taxPaise));
+  return {
+    ok: true,
+    lines,
+    value: {
+      lines: computed,
+      goodsPaise: sum(computed.map((c) => c.taxablePaise)),
+      taxPaise: tax,
+      shippingPaise: shipping,
+      shippingCgstPaise: 0,
+      shippingSgstPaise: 0,
+      shippingIgstPaise: 0,
+      roundingPaise: rounding,
+      totalPaise: total,
+      isFullRefund: closes,
+      maxRefundablePaise: max,
+      ...splitTax(tax, s.intraState),
+    },
+  };
 }
 
 /* ------------------------------------------------------------- documents */
@@ -4016,6 +4209,161 @@ export function registerOrders(api: FakeApi): void {
         reference: pay.collectionReference,
       };
       return { data };
+    });
+  });
+
+  api.serve(endpoints.orders.refundPreview, (call) => {
+    const s = orderByNumber(call.params.orderNumber);
+    if (!s) return notFound('Order');
+    settle(w, s);
+    const computed = computeRefund(s, bodyOf(call));
+    if (!computed.ok) return computed.reply;
+    const blocked = refundBlocked(s);
+    return {
+      data: {
+        computation: computed.value,
+        reversalPlan: { strategy: 'NONE', reversals: [] },
+        canExecute: blocked === null,
+        blockedReason: blocked,
+      },
+    };
+  });
+
+  api.serve(endpoints.orders.requestRefund, (call) => {
+    const s = orderByNumber(call.params.orderNumber);
+    if (!s) return notFound('Order');
+    return once(w, api, call, () => {
+      settle(w, s);
+      const blocked = refundBlocked(s);
+      if (blocked) return refused('REFUND_NOT_POSSIBLE', blocked);
+      const body = bodyOf(call);
+      const reason = body.reason ?? 'CUSTOMER_REQUEST';
+      if (!isRefundReason(reason)) {
+        return invalid('body', 'reason', `Invalid enum value. Received '${String(reason)}'`);
+      }
+      const note = text(body.note, 500);
+      if (note === undefined) return invalid('body', 'note', 'At most 500 characters');
+      const computed = computeRefund(s, body);
+      if (!computed.ok) return computed.reply;
+      const refund = requestRefund(
+        w,
+        s,
+        stamp(w),
+        computed.value.totalPaise,
+        reason,
+        note,
+        accountActor(call.account),
+        computed.value.isFullRefund,
+      );
+      refund.shippingPaise = computed.value.shippingPaise;
+      refund.roundingPaise = computed.value.roundingPaise;
+      s.refundLines.set(refund.id, computed.lines);
+      // A-078: units no parcel holds yet leave the shipping with the refund.
+      const live = parcelsOf(w, s).filter((p) => p.status !== 'CANCELLED');
+      for (const { item, qty } of computed.lines) {
+        const free = item.qty - item.cancelledQty - withdrawnOf(s, item.id) - units(live, item.id);
+        const taken = Math.min(qty, Math.max(free, 0));
+        if (taken > 0)
+          s.withdrawals.push({ refundId: refund.id, orderItemId: item.id, qty: taken });
+      }
+      settle(w, s);
+      return { status: 201, data: refund };
+    });
+  });
+
+  const refundById = (id: string) => {
+    for (const s of w.orders) {
+      const r = s.refunds.find((candidate) => candidate.id === id);
+      if (r) return { s, r };
+    }
+    return null;
+  };
+  const awaitingVerification = (r: RefundDto): FakeReply => ({
+    status: 403,
+    error: {
+      code: 'REFUND_AWAITING_VERIFICATION',
+      message: 'This refund is awaiting verification with the provider and cannot be acted on',
+      details: { refundNumber: r.refundNumber },
+    },
+  });
+
+  api.serve(endpoints.refunds.approve, (call) => {
+    const found = refundById(call.params.id);
+    if (!found) return notFound('Refund');
+    const extra = strictKeys(bodyOf(call), ['note']);
+    if (extra) return extra;
+    const { s, r } = found;
+    if (r.status === 'APPROVED') return { data: r };
+    if (r.status === 'PENDING_VERIFICATION') return awaitingVerification(r);
+    if (r.status !== 'REQUESTED') {
+      return conflict('REFUND_NOT_APPROVABLE', `A refund in ${r.status} cannot be approved`);
+    }
+    r.status = 'APPROVED';
+    r.approvedAt = stamp(w);
+    settle(w, s);
+    return { data: r };
+  });
+
+  api.serve(endpoints.refunds.execute, (call) => {
+    const found = refundById(call.params.id);
+    if (!found) return notFound('Refund');
+    return once(w, api, call, () => {
+      const { s, r } = found;
+      const body = bodyOf(call);
+      const extra = strictKeys(body, ['note', 'reverseTransfers', 'speed', 'payout']);
+      if (extra) return extra;
+      if (r.status === 'PROCESSED') return { data: r };
+      if (r.status === 'PENDING_VERIFICATION') return awaitingVerification(r);
+      if (r.status !== 'APPROVED' && r.status !== 'FAILED') {
+        return conflict('REFUND_NOT_EXECUTABLE', `A refund in ${r.status} cannot be executed`);
+      }
+      const paidWith = s.payments.find((p) => p.id === r.paymentId);
+      if (paidWith?.provider !== 'COD') {
+        if (body.payout !== undefined) {
+          return refused(
+            'PAYOUT_NOT_EXPECTED',
+            'This order was paid online, so Razorpay refunds it: a payout reference is recorded only for a cash-on-delivery refund.',
+            { field: 'payout' },
+          );
+        }
+        // Razorpay is off in this world: an online refund cannot be sent (lead decision L3).
+        return {
+          status: 502,
+          error: {
+            code: 'REFUND_PROVIDER_FAILED',
+            message: 'Razorpay could not take this refund, and nothing moved.',
+          },
+        };
+      }
+      if (body.payout === undefined) {
+        return refused(
+          'PAYOUT_REFERENCE_REQUIRED',
+          'A cash-on-delivery refund is paid outside the system: pay the customer by bank transfer or UPI, then record how and the payment reference (the UTR).',
+          { field: 'payout' },
+        );
+      }
+      const payout = (body.payout ?? {}) as Record<string, unknown>;
+      const extraPayout = strictKeys(payout, ['method', 'reference']);
+      if (extraPayout) return extraPayout;
+      if (payout.method !== 'BANK_TRANSFER' && payout.method !== 'UPI') {
+        return invalid(
+          'body',
+          'payout.method',
+          `Invalid enum value. Expected 'BANK_TRANSFER' | 'UPI', received '${String(payout.method)}'`,
+        );
+      }
+      const reference = typeof payout.reference === 'string' ? payout.reference.trim() : '';
+      if (!/^[A-Za-z0-9-]{6,35}$/.test(reference)) {
+        return invalid(
+          'body',
+          'payout.reference',
+          'a payout reference is 6 to 35 letters, digits or dashes',
+        );
+      }
+      r.payoutMethod = payout.method;
+      r.payoutReference = reference;
+      bookRefund(w, s, r, stamp(w), s.refundLines.get(r.id) ?? []);
+      return { data: r };
     });
   });
 

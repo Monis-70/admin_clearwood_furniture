@@ -68,6 +68,14 @@ const PHASE_3: readonly (readonly [number, string, string, unknown, string, stri
     'This order has no captured payment to refund against',
   ],
   [
+    422,
+    'REFUND_CALCULATION_INVALID',
+    'Only 1 unit(s) of OSLO-3 can still be refunded',
+    { orderItemId: 'oi_1', requested: 2, available: 1 },
+    "This refund doesn't work out",
+    'Only 1 unit(s) of OSLO-3 can still be refunded',
+  ],
+  [
     409,
     'REFUND_NOT_APPROVABLE',
     'A refund in PROCESSED cannot be approved',

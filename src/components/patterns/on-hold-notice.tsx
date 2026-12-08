@@ -10,14 +10,15 @@ export const ON_HOLD_COPY: Readonly<
   Record<OnHoldDomain, { title: string; body: string; stillWorks: string }>
 > = {
   payments: {
-    title: 'Online payments are not enabled',
-    body: 'The payment gateway (Razorpay) is on hold. Customers can only choose cash on delivery.',
-    stillWorks: 'Orders with cash on delivery work normally.',
+    title: 'Online payment starts later',
+    body: 'Until the payment gateway (Razorpay) is switched on, new orders are paid by cash on delivery only. Orders paid online before keep their payments.',
+    stillWorks: 'Cash on delivery works normally, its refunds included.',
   },
   refunds: {
-    title: 'Refunds are not enabled',
-    body: 'Refunds need the online payment gateway, which is on hold. The admin does not issue refunds.',
-    stillWorks: 'Order details and history remain available.',
+    title: 'Online refunds start later',
+    body: 'An online payment (UPI, card, net banking) goes back through the payment gateway, which is not switched on yet: its refund is recorded and waits.',
+    stillWorks:
+      'Cash-on-delivery refunds work: approve them, pay the customer, then record the payout.',
   },
   returns: {
     title: 'Customer returns are not enabled',

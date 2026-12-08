@@ -86,9 +86,9 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `order.order.cancel` |  | ✓ | ✓ |  | ✓ |  | 1 | P9 cancel order |
 | `order.order.fulfil` |  | ✓ | ✓ |  | ✓ |  | 8 | P9 manual shipments, NDR; on-hold courier routes |
 | `order.order.export` | ⚠ | ✓ | ✓ |  | ✓ |  | 0 | no route — no order export exists |
-| `order.refund.read` |  | ✓ | ✓ |  | ✓ |  | 2 | P9 /orders/attention and its dashboard tile (read-only, ADM-10); the refund routes stay on hold |
-| `order.refund.create` |  | ✓ | ✓ |  | ✓ |  | 2 | on hold (refunds, returns) |
-| `order.refund.approve` | ⚠ | ✓ | ✓ |  |  |  | 3 | on hold (refunds) |
+| `order.refund.read` |  | ✓ | ✓ |  | ✓ |  | 2 | P9 /orders/attention and its dashboard tile (ADM-10); the refund preview in the order's refund dialog (ADM-09) |
+| `order.refund.create` |  | ✓ | ✓ |  | ✓ |  | 2 | P9 /orders/view Payments tab: "Raise a refund" and "Refund delivery charge" on a cash-on-delivery order (ADM-09); return completion stays on hold |
+| `order.refund.approve` | ⚠ | ✓ | ✓ |  |  |  | 3 | P9 /orders/view Payments tab: "Approve" and "Record payout" of a cash-on-delivery refund (ADM-09); the credit note waits for ADM-50 |
 | `order.customer.read` |  | ✓ | ✓ |  | ✓ |  | 9 | /customers, /customers/view, /carts, /pricing/customer-groups |
 | `order.customer.update` |  | ✓ | ✓ |  | ✓ |  | 6 | /carts (cleanup), /pricing/customer-groups |
 | `order.customer.block` |  | ✓ | ✓ |  | ✓ |  | 1 | /customers/view: Block… / Unblock… (AG-1, ADM-38) |

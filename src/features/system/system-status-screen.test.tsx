@@ -24,7 +24,9 @@ describe('SystemStatusScreen', () => {
     ).toBeInTheDocument();
     expect(within(payments).getByText('payment: mock')).toBeInTheDocument();
     expect(
-      within(payments).getByText('Still works: Orders with cash on delivery work normally.'),
+      within(payments).getByText(
+        'Still works: Cash on delivery works normally, its refunds included.',
+      ),
     ).toBeInTheDocument();
 
     const refunds = within(integrations).getByText('Refunds').closest('li')!;

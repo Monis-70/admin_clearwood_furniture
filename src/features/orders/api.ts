@@ -1,3 +1,4 @@
+import type { CodPayoutMethod, RefundReason } from '@shared/enums';
 import type { CodCollectedInput } from '@shared/schemas/order';
 import type {
   NdrRecordDto,
@@ -16,6 +17,7 @@ import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { registerErrorRules } from '@/lib/api/error-messages';
 import { ordersRoutes } from '@/lib/api/routes/orders';
 import { paymentsRoutes } from '@/lib/api/routes/payments';
+import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
 import { ORDER_MONEY_ERRORS } from './error-words';
@@ -90,6 +92,46 @@ export interface ReportTotals {
   totals: Record<string, number>;
 }
 
+/** What the admin sends to preview or ask for a refund (`refundRequestSchema`, without Route options). */
+export interface RefundRequestBody {
+  lines: { orderItemId: string; qty: number }[];
+  reason: RefundReason;
+  note?: string;
+  includeShipping?: boolean;
+}
+
+/**
+ * `POST /admin/orders/{orderNumber}/refunds/preview`. The shared contracts type its body as any
+ * object, so this follows `refundService.preview()` (RefundPreview, refundCalculator.ts) at the
+ * pinned backend. Every figure is the API's; the admin shows them as they come.
+ */
+export interface RefundPreview {
+  computation: {
+    lines: { orderItemId: string; sku: string; qty: number; amountPaise: number }[];
+    goodsPaise: number;
+    /** All tax going back: the lines' and the delivery charge's. */
+    taxPaise: number;
+    /** The delivery charge going back, before its tax. */
+    shippingPaise: number;
+    shippingCgstPaise: number;
+    shippingSgstPaise: number;
+    shippingIgstPaise: number;
+    roundingPaise: number;
+    totalPaise: number;
+    isFullRefund: boolean;
+  };
+  canExecute: boolean;
+  blockedReason: string | null;
+}
+
+/** The refund as a refund route stores it; the admin reads these fields and re-reads the order. */
+export interface RefundRecorded {
+  id: string;
+  refundNumber: string;
+  amountPaise: number;
+  status: string;
+}
+
 /**
  * `GET /admin/payments/attention`, the fields the admin reads. The shared contracts have no type for
  * it (its OpenAPI body is "any object"), so this follows `paymentAdminService.needsAttention()` at
@@ -137,6 +179,8 @@ export const orderKeys = {
   ndr: (query: SimpleQuery) => [...orderKeys.all, 'ndr', query] as const,
   notifications: (query: SimpleQuery) => [...orderKeys.all, 'notifications', query] as const,
   attention: () => [...orderKeys.all, 'attention'] as const,
+  refundPreview: (orderNumber: string, body: RefundRequestBody) =>
+    [...orderKeys.all, 'refund-preview', orderNumber, body] as const,
 };
 
 export const attentionApi = {
@@ -166,6 +210,31 @@ export const ordersApi = {
   async codCollected(id: string, body: CodCollectedInput, idempotencyKey: string) {
     return (await apiRequest(ordersRoutes.codCollected, { params: { id }, body, idempotencyKey }))
       .data as CodCollectionDto;
+  },
+  async refundPreview(orderNumber: string, body: RefundRequestBody, signal?: AbortSignal) {
+    return (await apiRequest(ordersRoutes.refundPreview, { params: { orderNumber }, body, signal }))
+      .data as RefundPreview;
+  },
+  async requestRefund(orderNumber: string, body: RefundRequestBody, idempotencyKey: string) {
+    return (
+      await apiRequest(ordersRoutes.requestRefund, {
+        params: { orderNumber },
+        body,
+        idempotencyKey,
+      })
+    ).data as RefundRecorded;
+  },
+  async approveRefund(id: string) {
+    return (await apiRequest(refundsRoutes.approve, { params: { id }, body: {} }))
+      .data as RefundRecorded;
+  },
+  async payRefund(
+    id: string,
+    body: { payout: { method: CodPayoutMethod; reference: string }; note?: string },
+    idempotencyKey: string,
+  ) {
+    return (await apiRequest(refundsRoutes.execute, { params: { id }, body, idempotencyKey }))
+      .data as RefundRecorded;
   },
   async shipmentsFor(orderNumber: string, signal?: AbortSignal) {
     return (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))
