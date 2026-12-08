@@ -188,31 +188,36 @@ export function CollectionWorkbench({
   });
 
   const issues: WorkbenchIssue[] = [];
+  // UX-50: each link says where it goes.
+  const fix = (tab: CollectionTab) => ({
+    href: collectionHref(collection.id, tab),
+    fixLabel: `Go to ${TAB_LABELS[tab]}`,
+  });
   if (!collection.isActive)
     issues.push({
       key: 'inactive',
       label: 'Inactive: hidden from the storefront.',
-      href: collectionHref(collection.id, 'details'),
+      ...fix('details'),
       tone: 'warning',
     });
   if (ended)
     issues.push({
       key: 'ended',
       label: 'Its schedule has ended.',
-      href: collectionHref(collection.id, 'details'),
+      ...fix('details'),
       tone: 'warning',
     });
   if (automatic && !rules)
     issues.push({
       key: 'rules',
       label: 'No rules yet: it matches nothing.',
-      href: collectionHref(collection.id, 'rules'),
+      ...fix('rules'),
     });
   if ((collection.evaluatedCount ?? 0) === 0) {
     issues.push({
       key: 'empty',
       label: 'No products in it.',
-      href: collectionHref(collection.id, automatic ? 'rules' : 'products'),
+      ...fix(automatic ? 'rules' : 'products'),
       tone: automatic && !rules ? 'warning' : undefined,
     });
   }
@@ -220,7 +225,7 @@ export function CollectionWorkbench({
     issues.push({
       key: 'seo',
       label: 'No SEO description.',
-      href: collectionHref(collection.id, 'details'),
+      ...fix('details'),
       tone: 'warning',
     });
 

@@ -17,19 +17,32 @@ import { formatDateTime } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { PUBLICATION } from '../../model';
-import { blockerTab, factorTab, isLive, productHref } from '../model';
+import { blockerTab, factorTab, isLive, productHref, tabLabel } from '../model';
 import { useProductActions } from '../use-product-actions';
 import { usePublishBlockers } from '../use-publish-blockers';
 
-/** The action a media blocker leads to, in words; other blockers read "Fix issue". */
+/** The action a media blocker leads to, in words; other blockers say where they go (UX-50). */
 const FIX_LABELS: Readonly<Record<string, string>> = {
   NO_PRIMARY_MEDIA: 'Add image',
   MEDIA_NOT_READY: 'Review images',
 };
 
-/** The media part of the checklist: the API's completeness factors for images. */
-function MediaChecklist({ product }: { product: AdminProductDetailDto }) {
-  const factors = product.completeness.factors.filter((f) => factorTab(f.key) === 'media');
+/**
+ * The media part of the checklist: the API's completeness factors for images. The primary image
+ * is left out while the blockers above already ask for it, so one missing image is said once.
+ */
+function MediaChecklist({
+  product,
+  listed,
+}: {
+  product: AdminProductDetailDto;
+  listed: ReadonlySet<string>;
+}) {
+  const factors = product.completeness.factors.filter(
+    (f) =>
+      factorTab(f.key) === 'media' &&
+      !(f.key === 'primaryMedia' && !f.satisfied && listed.has('NO_PRIMARY_MEDIA')),
+  );
   if (factors.length === 0) return null;
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
@@ -139,7 +152,7 @@ export function PublishingTab({ product }: { product: AdminProductDetailDto }) {
                     {target ? (
                       <Button asChild size="sm" variant="outline">
                         <Link href={productHref(product.id, target)}>
-                          {FIX_LABELS[blocker.code] ?? 'Fix issue'}
+                          {FIX_LABELS[blocker.code] ?? `Go to ${tabLabel(target)}`}
                           <span className="sr-only">: {blocker.message}</span>
                         </Link>
                       </Button>
@@ -150,7 +163,10 @@ export function PublishingTab({ product }: { product: AdminProductDetailDto }) {
             })}
           </ul>
         )}
-        <MediaChecklist product={product} />
+        <MediaChecklist
+          product={product}
+          listed={new Set(blockers.data?.map((blocker) => blocker.code) ?? [])}
+        />
       </section>
 
       {canPublish ? (
@@ -179,7 +195,8 @@ export function PublishingTab({ product }: { product: AdminProductDetailDto }) {
             <div className="flex flex-col gap-3">
               {!ready ? (
                 <Alert tone="warning" title="Blocked">
-                  Fix the checklist items first; the API refuses to publish until they are resolved.
+                  Fix each item in the checklist first: publishing stays blocked until all of them
+                  are resolved.
                 </Alert>
               ) : null}
               <div className="flex flex-wrap items-end gap-3">

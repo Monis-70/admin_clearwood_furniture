@@ -43,6 +43,7 @@ import {
   isLive,
   isProductTab,
   productHref,
+  tabLabel,
   type ProductTab,
 } from './model';
 import { useProductActions } from './use-product-actions';
@@ -306,20 +307,25 @@ export function ProductWorkbench({
   const { canCall } = usePermissions();
   const actions = useProductActions(product);
   const gate = usePublishBlockers(product);
+  const blockers = gate.data ?? product.publishBlockers;
   // The publish gate is not read for a trashed product: the trash itself is what blocks it.
   const issues: WorkbenchIssue[] = product.deletedAt
     ? [{ key: 'trash', label: 'In the trash: restore it before it can be edited or published.' }]
-    : (gate.data ?? product.publishBlockers).map((blocker) => {
+    : blockers.map((blocker) => {
         const target = blockerTab(blocker);
         return {
           key: `${blocker.code}:${blocker.field ?? ''}`,
           label: blocker.message,
           href: target ? productHref(product.id, target) : undefined,
+          // UX-50: the link says where it goes.
+          fixLabel: target ? `Go to ${tabLabel(target)}` : undefined,
         };
       });
   const live = isLive(product);
   const canPublish = canCall(productsRoutes.publish) && !product.deletedAt;
-  const blockerCodes = new Set((gate.data ?? product.publishBlockers).map((b) => b.code));
+  const blockerCodes = new Set(blockers.map((b) => b.code));
+  // UX-50: what "Needs attention" already lists is not said again in the media summary.
+  const listed: ReadonlySet<string> = product.deletedAt ? new Set() : blockerCodes;
 
   return (
     <Workbench
@@ -331,7 +337,11 @@ export function ProductWorkbench({
           id: 'media',
           title: 'Media',
           content: (
-            <MediaStatus product={product} mediaNotReady={blockerCodes.has('MEDIA_NOT_READY')} />
+            <MediaStatus
+              product={product}
+              mediaNotReady={blockerCodes.has('MEDIA_NOT_READY')}
+              listed={listed}
+            />
           ),
         },
       ]}
@@ -420,14 +430,17 @@ export function ProductWorkbench({
 
 /**
  * The product's media at a glance, from the API: the completeness factors for the primary image
- * and gallery size, the media count and the MEDIA_NOT_READY publish blocker.
+ * and gallery size, the media count and the MEDIA_NOT_READY publish blocker. A problem the
+ * workbench already lists under "Needs attention" (`listed`) is not repeated here (UX-50).
  */
 function MediaStatus({
   product,
   mediaNotReady,
+  listed,
 }: {
   product: AdminProductDetailDto;
   mediaNotReady: boolean;
+  listed: ReadonlySet<string>;
 }) {
   const factor = (key: string) => product.completeness.factors.find((f) => f.key === key);
   const primary =
@@ -439,17 +452,19 @@ function MediaStatus({
   const warn = <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />;
   return (
     <ul aria-label="Media status" className="flex flex-col gap-1.5">
-      <li className="flex items-start gap-2">
-        {primary ? ok : warn}
-        <span className="flex flex-col">
-          {primary ? 'Primary image configured' : 'No primary image'}
-          {primary ? null : (
-            <Link href={href} className="w-fit text-xs font-medium text-primary hover:underline">
-              Add primary image
-            </Link>
-          )}
-        </span>
-      </li>
+      {primary || !listed.has('NO_PRIMARY_MEDIA') ? (
+        <li className="flex items-start gap-2">
+          {primary ? ok : warn}
+          <span className="flex flex-col">
+            {primary ? 'Primary image configured' : 'No primary image'}
+            {primary ? null : (
+              <Link href={href} className="w-fit text-xs font-medium text-primary hover:underline">
+                Add primary image
+              </Link>
+            )}
+          </span>
+        </li>
+      ) : null}
       <li className="flex items-start gap-2">
         {galleryOk ? ok : warn}
         <span>
@@ -463,7 +478,7 @@ function MediaStatus({
           <span>{formatCount(scoped, 'image')} for one variant or option</span>
         </li>
       ) : null}
-      {mediaNotReady ? (
+      {mediaNotReady && !listed.has('MEDIA_NOT_READY') ? (
         <li className="flex items-start gap-2">
           {warn}
           <span className="flex flex-col">

@@ -17,6 +17,8 @@ export interface WorkbenchIssue {
   label: string;
   /** Where the operator fixes it; omitted when no screen can. */
   href?: string;
+  /** The link's words, naming where it goes ("Go to Pricing"); "Fix this" when omitted. */
+  fixLabel?: string;
   tone?: 'blocker' | 'warning';
 }
 
@@ -140,7 +142,8 @@ export function Workbench({
                       href={issue.href}
                       className="w-fit text-xs font-medium text-primary hover:underline"
                     >
-                      Fix this<span className="sr-only">: {issue.label}</span>
+                      {issue.fixLabel ?? 'Fix this'}
+                      <span className="sr-only">: {issue.label}</span>
                     </Link>
                   ) : null}
                 </span>

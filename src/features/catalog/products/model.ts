@@ -22,6 +22,10 @@ export type ProductTab = (typeof PRODUCT_TABS)[number]['id'];
 export const isProductTab = (value: string | null): value is ProductTab =>
   PRODUCT_TABS.some((tab) => tab.id === value);
 
+/** A tab's name as its tab shows it, for links that say where they go ("Go to Pricing"). */
+export const tabLabel = (tab: ProductTab): string =>
+  PRODUCT_TABS.find((item) => item.id === tab)?.label ?? tab;
+
 export { productHref } from './href';
 
 /**

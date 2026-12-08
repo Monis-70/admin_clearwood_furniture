@@ -46,7 +46,7 @@ describe('ProductWorkbench', () => {
     expect(await within(panel).findByRole('heading', { name: 'Needs attention' })).toBeVisible();
     expect(within(panel).getByText('Choose a tax class')).toBeInTheDocument();
     expect(
-      within(panel).getByRole('link', { name: /Fix this: Choose a tax class/ }),
+      within(panel).getByRole('link', { name: /Go to Pricing: Choose a tax class/ }),
     ).toHaveAttribute('href', '/catalog/products/edit?id=prd_trikon&tab=pricing');
     const next = within(panel).getByRole('region', { name: 'Next actions' });
     expect(within(next).queryByRole('button', { name: 'Publish now' })).not.toBeInTheDocument();
@@ -67,7 +67,7 @@ describe('ProductWorkbench', () => {
     expect(callsTo(`${PRODUCT}/publish`, 'POST')[0]!.csrf).toBe('csrf-adm_1');
   });
 
-  it('summarises the media from the API: primary image, count and processing blocker', async () => {
+  it('says each media problem once: under Needs attention, not again in the media summary (UX-50)', async () => {
     signInAs(account({ role: 'CATALOG_MANAGER' }));
     serveGate([
       { code: 'NO_PRIMARY_MEDIA', message: 'Set a primary image', field: 'media' },
@@ -94,16 +94,21 @@ describe('ProductWorkbench', () => {
         },
       }),
     );
-    const media = await screen.findByRole('list', { name: 'Media status' });
-    expect(within(media).getByText('No primary image')).toBeInTheDocument();
-    expect(within(media).getByRole('link', { name: 'Add primary image' })).toHaveAttribute(
-      'href',
-      '/catalog/products/edit?id=prd_trikon&tab=media',
-    );
-    expect(within(media).getByText('2 images (3 or more recommended)')).toBeInTheDocument();
+    const panel = await screen.findByRole('complementary', { name: 'Product workbench' });
     expect(
-      await within(media).findByText('Some images are processing or in the trash'),
+      await within(panel).findByRole('link', { name: 'Go to Media: Set a primary image' }),
+    ).toHaveAttribute('href', '/catalog/products/edit?id=prd_trikon&tab=media');
+    expect(
+      within(panel).getByRole('link', {
+        name: 'Go to Media: Some images are missing or still processing',
+      }),
     ).toBeInTheDocument();
+    const media = within(panel).getByRole('list', { name: 'Media status' });
+    expect(within(media).getByText('2 images (3 or more recommended)')).toBeInTheDocument();
+    expect(within(media).queryByText('No primary image')).not.toBeInTheDocument();
+    expect(
+      within(media).queryByText('Some images are processing or in the trash'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows a configured primary image as done', async () => {

@@ -119,7 +119,10 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
 
 - **Workbench** beside the product, category and collection editors: state badges, completeness
   factors (each links to the tab that fixes it), live publish blockers from
-  `GET /catalog/products/{id}/publish-blockers` with **Fix this**, next actions (only those the
+  `GET /catalog/products/{id}/publish-blockers`, each with a link that names its tab (**Go to
+  Pricing**; UX-50). The media summary leaves out what "Needs attention" already lists, and the
+  Publishing tab's media checklist leaves out the primary image while a blocker asks for it, so one
+  missing image is said once per panel. Next actions (only those the
   admin may perform), related counts, facts and recent activity (`system.audit.read` only).
 - **Products** (`/catalog/products`): search, filters (status, publication, stock, images,
   completeness, visibility, made to order, customisable, deleted) kept in the URL; row menu (Open,
