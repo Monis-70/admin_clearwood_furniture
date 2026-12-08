@@ -459,12 +459,15 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   published page, relative/https URL; no `//host`), depth ≤ 3, badges, highlight, new tab; drag to
   reorder. Deleting an item with children is refused (`409 NAVIGATION_HAS_CHILDREN`). UX-52: a
   switched-off category or collection is listed "(switched off)" and cannot be chosen.
+  UX-61: the screen opens on Main navigation (the header) and lists the menus in the storefront's
+  order (header, footers, mobile, top bar).
 - **H7 FAQs** — categories + questions (visibility: global, product, category, order, shipping,
   payment, warranty, care; targeting products/categories); reorder.
 - **H8 Help centre** — category tree + Markdown articles (draft/published/archived, related
   articles, SEO); reorder.
 - **H9 Testimonials, store locations** — CRUD + reorder; stores include address, state code,
-  pincode, map link, coordinates, opening hours, images, flagship.
+  pincode, map link, coordinates, opening hours, images, flagship. UX-61: a rating reads "4.5 out of
+  5"; a store's address in the list keeps its locality (address line 2).
 - **H10 Site & SEO settings** (`system.setting.*`) — the 20 whitelisted keys (contact phone,
   WhatsApp number, support email, address, GSTIN display, five social links, business hours,
   announcement/newsletter toggles, USP lines, title template, default description, default OG image,

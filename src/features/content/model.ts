@@ -1,7 +1,8 @@
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { ApiError } from '@/lib/api/errors';
+import { formatNumber } from '@/lib/format/datetime';
 
-import type { HelpCategoryNode, PublishBlocker } from './api';
+import type { HelpCategoryNode, PublishBlocker, StoreRow } from './api';
 
 export { PAGE_STATUS, PAGE_TYPE_LABELS } from './page-labels';
 
@@ -211,3 +212,13 @@ export function blockerDetails(blocker: PublishBlocker, blockLabel: (type: strin
   }
   return lines;
 }
+
+/** "4.5 out of 5" (UX-61): `ratingBp` is stars × 10,000, at most 50,000. */
+export const ratingText = (ratingBp: number) =>
+  `${formatNumber(Math.round(ratingBp / 1_000) / 10)} out of 5`;
+
+/** The store's whole address, its locality (address line 2) included (UX-61). */
+export const storeAddress = (row: StoreRow) =>
+  [row.addressLine1, row.addressLine2, row.city, `${row.state} ${row.pincode}`]
+    .filter(Boolean)
+    .join(', ');

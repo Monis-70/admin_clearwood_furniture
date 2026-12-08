@@ -9,7 +9,7 @@ import { contentRoutes } from '@/lib/api/routes/content';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { contentApi, contentKeys, type StoreRow, type TestimonialRow } from './api';
-import { reorderBody } from './model';
+import { ratingText, reorderBody, storeAddress } from './model';
 import { OrderedContent } from './ordered-content';
 
 const TestimonialDialog = dynamic(
@@ -44,8 +44,7 @@ export function TestimonialsScreen() {
             {row.ratingBp != null ? (
               <span className="inline-flex items-center gap-0.5">
                 <Star aria-hidden className="size-3" />
-                {row.ratingBp / 10_000}
-                <span className="sr-only"> stars</span>
+                {ratingText(row.ratingBp)}
               </span>
             ) : null}
             {row.isFeatured ? <Badge tone="info">Featured</Badge> : null}
@@ -87,9 +86,7 @@ export function StoresScreen() {
             {row.isFlagship ? <Badge tone="info">Flagship</Badge> : null}
             {row.isActive ? null : <Badge tone="neutral">Hidden</Badge>}
           </span>
-          <span className="text-xs text-muted-foreground">
-            {[row.addressLine1, row.city, `${row.state} ${row.pincode}`].join(', ')}
-          </span>
+          <span className="text-xs text-muted-foreground">{storeAddress(row)}</span>
         </div>
       )}
       Dialog={StoreDialog}

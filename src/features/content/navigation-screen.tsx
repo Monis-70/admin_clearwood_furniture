@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
+import { NAVIGATION_MENU_KEYS } from '@shared/enums';
+
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
@@ -64,6 +66,12 @@ export function NavigationScreen() {
   return <Navigation />;
 }
 
+/** Where a menu sits in the shared NAVIGATION_MENU_KEYS order (MAIN, the header, first). */
+function menuRank(key: string): number {
+  const at = (NAVIGATION_MENU_KEYS as readonly string[]).indexOf(key);
+  return at < 0 ? NAVIGATION_MENU_KEYS.length : at;
+}
+
 function Navigation() {
   const router = useRouter();
   const menuParam = useSearchParams().get('menu');
@@ -80,7 +88,9 @@ function Navigation() {
         <ErrorState error={menus.error} onRetry={() => void menus.refetch()} />
       </>
     );
-  const key = menuParam ?? menus.data[0]?.key ?? null;
+  // UX-61: the storefront's own order, header first; the screen opens on the header menu.
+  const ordered = [...menus.data].sort((a, b) => menuRank(a.key) - menuRank(b.key));
+  const key = menuParam ?? ordered[0]?.key ?? null;
   return (
     <>
       <PageHeader
@@ -102,7 +112,7 @@ function Navigation() {
                   })
                 }
               >
-                {menus.data.map((m) => (
+                {ordered.map((m) => (
                   <option key={m.key} value={m.key}>
                     {m.name}
                   </option>

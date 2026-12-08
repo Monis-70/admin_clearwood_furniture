@@ -16,7 +16,7 @@ import { HelpCentreScreen } from './help-centre-screen';
 import { NavigationScreen } from './navigation-screen';
 import { PageEditorScreen } from './page-editor-screen';
 import { PagesScreen } from './pages-screen';
-import { TestimonialsScreen } from './people-and-places-screens';
+import { StoresScreen, TestimonialsScreen } from './people-and-places-screens';
 import { SiteSettingsScreen } from './site-settings-screen';
 
 type Role = 'SUPER_ADMIN' | 'CONTENT_MANAGER' | 'ORDER_MANAGER';
@@ -774,6 +774,38 @@ describe('NavigationScreen', () => {
     ).toBeInTheDocument();
   });
 
+  it('opens on the header menu and lists the menus in the storefront order (UX-61)', async () => {
+    const menu = (key: string, name: string) => ({ id: key, key, name, isActive: true });
+    server.use(
+      http.get(
+        `${API}/admin/navigation`,
+        // The API sorts by key: a footer menu comes first.
+        guarded(() =>
+          ok([
+            menu('FOOTER_PRIMARY', 'Footer — Customer care'),
+            menu('MAIN', 'Main navigation'),
+            menu('TOP_BAR', 'Top bar'),
+          ]),
+        ),
+      ),
+      http.get(
+        `${API}/admin/navigation/MAIN`,
+        guarded(() => ok({ ...menu('MAIN', 'Main navigation'), items: [] })),
+      ),
+    );
+    render(<NavigationScreen />, 'CONTENT_MANAGER', '/content/navigation');
+
+    const choice = await screen.findByRole('combobox', { name: 'Menu' });
+    expect(choice).toHaveValue('MAIN');
+    expect(
+      within(choice)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Main navigation', 'Footer — Customer care', 'Top bar']);
+    await waitFor(() => expect(callsTo(`${V1}/navigation/MAIN`, 'GET')).toHaveLength(1));
+    expect(callsTo(`${V1}/navigation/FOOTER_PRIMARY`, 'GET')).toHaveLength(0);
+  });
+
   it('saves a tel: link and never opens it in a new tab', async () => {
     server.use(
       http.get(
@@ -1274,5 +1306,72 @@ describe('TestimonialsScreen', () => {
     expect(screen.getByText(/place a testimonial block on a page/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add the first testimonial' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+describe('UX-61: testimonials and stores in words', () => {
+  const STORE = {
+    id: 'st_1',
+    name: 'Indiranagar',
+    slug: 'indiranagar',
+    addressLine1: '12 CMH Road',
+    addressLine2: 'HAL 2nd Stage',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    stateCode: 'KA',
+    pincode: '560038',
+    phone: null,
+    email: null,
+    mapsUrl: null,
+    latitude: null,
+    longitude: null,
+    openingHoursJson: null,
+    mediaIdsJson: null,
+    isActive: true,
+    position: 0,
+    isFlagship: false,
+    version: 1,
+  };
+  it('rates a quote "out of 5"', async () => {
+    const quote = (id: string, ratingBp: number | null) => ({
+      id,
+      authorName: `Customer ${id}`,
+      authorLocation: null,
+      authorRole: null,
+      avatarMediaId: null,
+      quote: 'Lovely sofa.',
+      ratingBp,
+      productId: null,
+      mediaIdsJson: null,
+      isFeatured: false,
+      position: 0,
+      isActive: true,
+      capturedAt: null,
+      version: 1,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/cms/testimonials`,
+        guarded(() => ok([quote('t1', 50_000), quote('t2', 45_000), quote('t3', null)])),
+      ),
+    );
+
+    render(<TestimonialsScreen />, 'CONTENT_MANAGER', '/content/testimonials');
+    expect(await screen.findByText('5 out of 5')).toBeInTheDocument();
+    expect(screen.getByText('4.5 out of 5')).toBeInTheDocument();
+    expect(screen.getAllByText(/out of 5$/)).toHaveLength(2);
+  });
+
+  it('keeps a store’s locality in its address', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/stores`,
+        guarded(() => ok([STORE])),
+      ),
+    );
+    render(<StoresScreen />, 'CONTENT_MANAGER', '/content/stores');
+    expect(
+      await screen.findByText('12 CMH Road, HAL 2nd Stage, Bengaluru, Karnataka 560038'),
+    ).toBeInTheDocument();
   });
 });
