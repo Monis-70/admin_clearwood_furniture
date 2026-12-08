@@ -4,8 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * ADM-58: local-stack/stack.ps1's backend switches and status report, through its own PowerShell
- * checks (stack.test.ps1). They start nothing: no docker, no API, no real secrets.
+ * ADM-58 and AG-4: local-stack/stack.ps1's backend switches (-DevOutbox, -SsrToken, -Jobs), its worker
+ * command and its status report, through its own PowerShell checks (stack.test.ps1). They start
+ * nothing: no docker, no API, no worker, no real secrets.
  */
 describe.runIf(process.platform === 'win32')('local-stack/stack.ps1', () => {
   it('passes its PowerShell checks', () => {
@@ -26,7 +27,7 @@ describe.runIf(process.platform === 'win32')('local-stack/stack.ps1', () => {
       lines.filter((line) => !line.startsWith('ok - ')),
       `${result.stdout}\n${result.stderr}`,
     ).toEqual([]);
-    expect(lines).toHaveLength(14);
+    expect(lines).toHaveLength(21);
     expect(result.status).toBe(0);
   }, 120_000);
 });

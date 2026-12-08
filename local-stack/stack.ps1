@@ -11,23 +11,31 @@
     .\local-stack\stack.ps1 backend       # API on http://127.0.0.1:7181 (tsx watch)
     .\local-stack\stack.ps1 backend -DevOutbox -SsrToken
                                           # the same API with GET /api/v1/dev/outbox and the storefront's SSR token
+    .\local-stack\stack.ps1 backend -Jobs # the same API running the scheduled jobs itself (JOBS_IN_PROCESS=true;
+                                          # development only, production refuses it)
+    .\local-stack\stack.ps1 worker        # the scheduled jobs (reconciliation, refund checks, checkout expiry, the
+                                          # listing reconciler) in their own process beside the API (tsx watch)
     .\local-stack\stack.ps1 backend-ratelimit # test-only API on :7185 with a low upload limit (npm run e2e:ratelimit)
     .\local-stack\stack.ps1 admin         # admin on http://localhost:3000, /api proxied to 7181
     .\local-stack\stack.ps1 preview       # static export on http://localhost:7183, /api proxied to 7181
     .\local-stack\stack.ps1 backend-test  # backend test suite against the local MySQL
     .\local-stack\stack.ps1 status | down | reset
-                                          # status: the containers, and which API answers on :7181 and :7185
-                                          # (its checkout and commit, and whether its dev outbox is on)
+                                          # status: the containers, which API answers on :7181 and :7185
+                                          # (its checkout and commit, and whether its dev outbox is on), and
+                                          # whether a worker runs (its checkout and commit)
 #>
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('init', 'up', 'down', 'reset', 'status', 'migrate', 'seed', 'provision', 'dev-data', 'backend', 'backend-ratelimit', 'admin', 'preview', 'backend-test', 'print-login')]
+  [ValidateSet('init', 'up', 'down', 'reset', 'status', 'migrate', 'seed', 'provision', 'dev-data', 'backend', 'backend-ratelimit', 'worker', 'admin', 'preview', 'backend-test', 'print-login')]
   [string]$Command = 'status',
   # backend only: DEV_OUTBOX_ENABLED=true for that process (BC-28: what the log mail and OTP drivers "sent").
   [switch]$DevOutbox,
   # backend only: INTERNAL_SSR_TOKEN from the storefront's .env.local CLEARWOOD_INTERNAL_TOKEN (BC-5).
   [switch]$SsrToken,
+  # backend only: JOBS_IN_PROCESS=true for that process (AG-4): the API runs the scheduled jobs itself.
+  # Development only; production refuses to start with it. The alternative is `stack.ps1 worker`.
+  [switch]$Jobs,
   [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
   [string[]]$Rest = @()
 )
@@ -196,6 +204,17 @@ function Add-BackendSwitches([System.Collections.IDictionary]$Vars, [bool]$WithD
   return $out
 }
 
+<#
+  AG-4: what `backend -Jobs` adds to that one process. Like Add-BackendSwitches it returns a copy
+  and leaves Get-BackendEnv's map (and its JOBS_IN_PROCESS=false from .env.example) as it is.
+#>
+function Add-JobsInProcess([System.Collections.IDictionary]$Vars, [bool]$WithJobs) {
+  $out = [ordered]@{}
+  foreach ($key in $Vars.Keys) { $out[$key] = $Vars[$key] }
+  if ($WithJobs) { $out['JOBS_IN_PROCESS'] = 'true' }
+  return $out
+}
+
 function Get-HttpStatus([string]$Url) {
   try { return [int](Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 5).StatusCode }
   catch {
@@ -228,18 +247,32 @@ function Get-ApiReport([int]$Port) {
   $ready = Get-HttpStatus "$origin/ready"
   if ($null -eq $ready) { return "API :$Port - not running" }
   $outbox = switch (Get-HttpStatus "$origin/api/v1/dev/outbox?limit=1") { 200 { 'on' } 404 { 'off' } default { 'unknown' } }
-  $runs = 'checkout unknown'
-  $dir = Get-BackendCheckout (Get-ListenerCommandLine $Port)
-  if ($dir -and (Test-Path -LiteralPath $dir)) {
-    $commit = git -C $dir rev-parse --short HEAD 2>$null
-    if ($commit) {
-      $top = Split-Path (git -C $dir rev-parse --show-toplevel 2>$null) -Leaf
-      # --no-optional-locks: a status read never writes to another session's repository.
-      $changes = @(git --no-optional-locks -C $dir status --porcelain 2>$null).Count
-      $runs = "$top @ $commit ($(if ($changes -gt 0) { "$changes uncommitted" } else { 'clean' }))"
-    }
-  }
+  $runs = Get-CheckoutReport (Get-BackendCheckout (Get-ListenerCommandLine $Port))
   return "API :$Port - ready $ready; $runs; dev outbox $outbox"
+}
+
+<# "<repository> @ <commit> (clean | N uncommitted)" for a backend checkout, or "checkout unknown". #>
+function Get-CheckoutReport([string]$Dir) {
+  if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { return 'checkout unknown' }
+  $commit = git -C $Dir rev-parse --short HEAD 2>$null
+  if (-not $commit) { return 'checkout unknown' }
+  $top = Split-Path (git -C $Dir rev-parse --show-toplevel 2>$null) -Leaf
+  # --no-optional-locks: a status read never writes to another session's repository.
+  $changes = @(git --no-optional-locks -C $Dir status --porcelain 2>$null).Count
+  return "$top @ $commit ($(if ($changes -gt 0) { "$changes uncommitted" } else { 'clean' }))"
+}
+
+<#
+  AG-4: whether a scheduled-jobs worker runs (`stack.ps1 worker`, or a built `dist/worker.js`), and
+  the checkout and commit it runs, from the command lines of the running node processes. A tsx
+  watcher and the worker it restarts are one worker.
+#>
+function Get-WorkerReport([string[]]$CommandLines) {
+  $workers = @($CommandLines | Where-Object { $_ -match 'src[\\/]worker\.ts|dist[\\/]worker\.js' })
+  if ($workers.Count -eq 0) { return 'Worker - not running' }
+  $checkouts = @($workers | ForEach-Object { Get-BackendCheckout $_ } | Where-Object { $_ } | Select-Object -Unique)
+  if ($checkouts.Count -eq 0) { return 'Worker - running; checkout unknown' }
+  return @($checkouts | ForEach-Object { "Worker - running; $(Get-CheckoutReport $_)" })
 }
 
 <#
@@ -284,16 +317,20 @@ switch ($Command) {
     & docker @Compose down -v
   }
   'status' {
+    # Every variable here is prefixed: the lead's tools dot-source this script, and PowerShell names
+    # are case-insensitive, so a plain $port once overwrote a caller's $Port (and moved its API).
     if (Test-Path -LiteralPath $SecretsFile) {
       & docker @Compose ps
-      $policy = @(& docker @Compose exec -T redis redis-cli CONFIG GET maxmemory-policy 2>$null)
-      Write-Host (Get-RedisPolicyReport ([string]($policy | Select-Object -Last 1)))
+      $cwStatusPolicy = @(& docker @Compose exec -T redis redis-cli CONFIG GET maxmemory-policy 2>$null)
+      Write-Host (Get-RedisPolicyReport ([string]($cwStatusPolicy | Select-Object -Last 1)))
     } else { Write-Host 'Not initialised.' }
-    foreach ($url in "$ApiOrigin/health", "$ApiOrigin/ready") {
-      try { $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3; Write-Host "$url -> $($r.StatusCode) $($r.Content)" }
-      catch { Write-Host "$url -> not reachable" }
+    foreach ($cwStatusUrl in "$ApiOrigin/health", "$ApiOrigin/ready") {
+      try { $cwStatusResponse = Invoke-WebRequest -UseBasicParsing -Uri $cwStatusUrl -TimeoutSec 3; Write-Host "$cwStatusUrl -> $($cwStatusResponse.StatusCode) $($cwStatusResponse.Content)" }
+      catch { Write-Host "$cwStatusUrl -> not reachable" }
     }
-    foreach ($port in $ApiPort, $RateLimitApiPort) { Write-Host (Get-ApiReport $port) }
+    foreach ($cwStatusPort in $ApiPort, $RateLimitApiPort) { Write-Host (Get-ApiReport $cwStatusPort) }
+    $cwStatusNode = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.CommandLine })
+    foreach ($cwStatusLine in @(Get-WorkerReport $cwStatusNode)) { Write-Host $cwStatusLine }
   }
   'migrate' {
     $vars = Get-BackendEnv
@@ -322,11 +359,19 @@ switch ($Command) {
     } finally { Pop-Location }
   }
   'backend' {
-    $vars = Add-BackendSwitches (Get-BackendEnv) $DevOutbox.IsPresent $SsrToken.IsPresent
+    $vars = Add-JobsInProcess (Add-BackendSwitches (Get-BackendEnv) $DevOutbox.IsPresent $SsrToken.IsPresent) $Jobs.IsPresent
     if ($DevOutbox) { Write-Host 'Dev outbox on: GET /api/v1/dev/outbox lists what the log drivers sent.' }
     if ($SsrToken) { Write-Host "SSR token: the storefront's CLEARWOOD_INTERNAL_TOKEN (not shown)." }
+    if ($Jobs) { Write-Host 'Jobs in process: this API runs the scheduled jobs (development only; never start a worker beside it).' }
     Push-Location $BackendRoot
     try { Invoke-WithEnv $vars { npx tsx watch src/server.ts } } finally { Pop-Location }
+  }
+  'worker' {
+    # AG-4: since backend Phase 3 the API runs no timers (A-028); the scheduled jobs run here, beside
+    # an API started without -Jobs. Foreground, like `backend`; Ctrl+C stops it.
+    $vars = Get-BackendEnv
+    Push-Location $BackendRoot
+    try { Invoke-WithEnv $vars { npx tsx watch src/worker.ts } } finally { Pop-Location }
   }
   'backend-ratelimit' {
     # The same local database, but a low upload allowance (3 per 20 s), its own Redis prefix (its
