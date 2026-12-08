@@ -1,7 +1,7 @@
 /**
- * Every screen of the admin (54 routes), as the capture, the screen sweep and the visual baselines
- * open them on the fake API. Detail screens open a rich fixture entity; `sparseRoute` opens one with
- * little data, for the detail screen's empty state.
+ * Every screen of the admin (55 routes, and the order page's Payments tab), as the capture, the
+ * screen sweep and the visual baselines open them on the fake API. Detail screens open a rich
+ * fixture entity; `sparseRoute` opens one with little data, for the detail screen's empty state.
  */
 export interface ScreenDef {
   route: string;
@@ -84,10 +84,17 @@ export const SCREENS: readonly ScreenDef[] = [
     group: 'Orders',
     sparseRoute: '/orders/view?id=ord_new',
   },
+  {
+    route: '/orders/view?id=ord_5&tab=payments',
+    label: 'Order payments',
+    group: 'Orders',
+    sparseRoute: '/orders/view?id=ord_new&tab=payments',
+  },
   { route: '/orders/attention', label: 'Needs attention', group: 'Orders' },
   { route: '/orders/shipments', label: 'Shipments', group: 'Orders' },
   { route: '/orders/notifications', label: 'Notification log', group: 'Orders' },
   { route: '/orders/reports', label: 'Reports', group: 'Orders' },
+  { route: '/orders/payment-settings', label: 'Payment settings', group: 'Orders' },
   { route: '/system/users', label: 'Admin users', group: 'Settings' },
   { route: '/system/roles', label: 'Roles & permissions', group: 'Settings' },
   { route: '/system/audit-log', label: 'Audit log', group: 'Settings' },

@@ -4,7 +4,7 @@ import { expect, signIn, superAdmin, test } from './fake-api';
 import { NOW } from './fixtures/kit';
 
 /*
- * Visual baselines (Pass 4, U4): twelve key screens on the fixture world, at a phone (390 px) and a
+ * Visual baselines (Pass 4, U4): fourteen key screens on the fixture world, at a phone (390 px) and a
  * wide desktop (1440 px), with the clock frozen at the fixtures' NOW, animations off and fonts
  * loaded. A change to layout, spacing, colour or copy on these screens shows up as a diff; accept it
  * only after looking at it (`npx playwright test e2e/visual.spec.ts --update-snapshots`).
@@ -14,7 +14,9 @@ const SCREENS: { name: string; route: string; signedOut?: boolean }[] = [
   { name: 'dashboard', route: '/' },
   { name: 'orders', route: '/orders' },
   { name: 'order', route: '/orders/view?id=ord_1' },
+  { name: 'order-payments', route: '/orders/view?id=ord_5&tab=payments' },
   { name: 'attention', route: '/orders/attention' },
+  { name: 'payment-settings', route: '/orders/payment-settings' },
   { name: 'products', route: '/catalog/products' },
   { name: 'product', route: '/catalog/products/edit?id=prd_1' },
   { name: 'customer', route: '/customers/view?id=cus_1' },

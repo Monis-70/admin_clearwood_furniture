@@ -502,3 +502,157 @@ test.describe('top workflows (Pass 4)', () => {
     steps.report(20);
   });
 });
+
+/** Pass 5: cash on delivery's money paths (backend Phase 3), counted the same way. */
+test.describe('cash-on-delivery workflows (Pass 5)', () => {
+  test('a COD order delivered and the cash recorded', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const order = 'CW/2026-27/000027';
+    const steps = new Steps();
+    await steps.run('Open Orders', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Orders', exact: true }).click(),
+    );
+    await steps.run('Open the order', () => page.getByRole('link', { name: order }).click());
+    await steps.run('Shipping', () => page.getByRole('tab', { name: 'Shipping' }).click());
+    const parcels = page.getByRole('list', { name: 'Shipments' });
+    await steps.run('Open the shipment', () => parcels.getByRole('link').first().click());
+    const sheet = page.getByRole('dialog').first();
+    await steps.run('Update status', () =>
+      sheet.getByRole('button', { name: 'Update status' }).click(),
+    );
+    const update = page.getByRole('dialog', { name: /^Update / });
+    await steps.run('Choose Delivered', () =>
+      update.getByLabel('New status').selectOption({ label: 'Delivered' }),
+    );
+    await steps.run('Save update', () =>
+      update.getByRole('button', { name: 'Save update' }).click(),
+    );
+    await expect(update).toBeHidden();
+    await steps.run('Back to the order', () =>
+      page.getByRole('link', { name: order }).first().click(),
+    );
+    await steps.run('Payments', () => page.getByRole('tab', { name: 'Payments' }).click());
+    await steps.run('Record cash collected', () =>
+      page.getByRole('button', { name: 'Record cash collected' }).click(),
+    );
+    const cash = page.getByRole('dialog', { name: `Record cash collected for ${order}` });
+    await steps.run('Reference', () => cash.getByLabel('Reference (optional)').fill('RUN-1208'));
+    await steps.run('Type the order number', () =>
+      cash.getByLabel(`Type ${order} to confirm`).fill(order),
+    );
+    await steps.run('Record the cash', () =>
+      cash.getByRole('button', { name: /^Record ₹[\d,]+ collected$/ }).click(),
+    );
+    await expect(cash).toBeHidden();
+    const payments = page.getByRole('list', { name: 'Payments' });
+    await expect(payments).toContainText(
+      /Paid in cash: ₹12,098, recorded .* \(reference RUN-1208\)/,
+    );
+    await expect(payments).toContainText('Recorded by you.');
+    expect(api.count(`/api/v1/admin/orders/ord_29/cod-collected`)).toBe(1);
+    steps.report(13);
+  });
+
+  test('the cash recorded from Needs attention with the keyboard only', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const order = 'CW/2026-27/000016';
+    const steps = new Steps();
+    await steps.run('Open Needs attention', () =>
+      pressKey(page, page.getByRole('navigation').getByRole('link', { name: 'Needs attention' })),
+    );
+    await steps.run('Open the order', () =>
+      pressKey(
+        page,
+        page.getByRole('list', { name: 'Cash on delivery' }).getByRole('link', {
+          name: `Order ${order}`,
+        }),
+      ),
+    );
+    await steps.run('Record cash collected', () =>
+      pressKey(page, page.getByRole('button', { name: 'Record cash collected' })),
+    );
+    const cash = page.getByRole('dialog', { name: `Record cash collected for ${order}` });
+    await steps.run('Reference', () =>
+      typeKey(page, cash.getByLabel('Reference (optional)'), 'RUN-1209'),
+    );
+    await steps.run('Type the order number', () =>
+      typeKey(page, cash.getByLabel(`Type ${order} to confirm`), order),
+    );
+    await steps.run('Record the cash', () =>
+      pressKey(page, cash.getByRole('button', { name: /^Record ₹[\d,]+ collected$/ })),
+    );
+    await expect(cash).toBeHidden();
+    await expect(page.getByRole('list', { name: 'Payments' })).toContainText(
+      /Paid in cash: ₹19,999, recorded .* \(reference RUN-1209\)/,
+    );
+    steps.report(6);
+  });
+
+  test('a COD refund paid offline, with its UTR, and its credit note', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const order = 'CW/2026-27/000002';
+    const refund = `${order}/R01`;
+    const steps = new Steps();
+    await steps.run('Open Orders', () =>
+      page.getByRole('navigation').getByRole('link', { name: 'Orders', exact: true }).click(),
+    );
+    await steps.run('Search the order number', () =>
+      page.getByLabel('Search order number, name or email').fill(order),
+    );
+    await steps.run('Open the order', () => page.getByRole('link', { name: order }).click());
+    await steps.run('Payments', () => page.getByRole('tab', { name: 'Payments' }).click());
+    await steps.run('Raise a refund', () =>
+      page.getByRole('button', { name: 'Raise a refund' }).click(),
+    );
+    const ask = page.getByRole('dialog', { name: `Refund ${order}` });
+    await steps.run('Units to refund', () => ask.getByLabel(/^Units of .* to refund$/).fill('1'));
+    await steps.run('Reason', () => ask.getByLabel('Reason').selectOption({ label: 'Damaged' }));
+    await steps.run('Ask for this refund', () =>
+      ask.getByRole('button', { name: 'Ask for this refund' }).click(),
+    );
+    await expect(ask).toBeHidden();
+    await steps.run('Approve', () =>
+      page.getByRole('button', { name: `Approve refund ${refund}` }).click(),
+    );
+    await steps.run('Approve refund', () =>
+      page
+        .getByRole('alertdialog', { name: `Approve refund ${refund}?` })
+        .getByRole('button', { name: 'Approve refund' })
+        .click(),
+    );
+    await steps.run('Record payout', () =>
+      page.getByRole('button', { name: `Record payout of refund ${refund}` }).click(),
+    );
+    const payout = page.getByRole('dialog', { name: `Record the payout of refund ${refund}` });
+    await steps.run('Bank transfer', () => payout.getByLabel('Bank transfer').check());
+    await steps.run('Payment reference (UTR)', () =>
+      payout.getByLabel('Payment reference (UTR)').fill('HDFCN52026120812345'),
+    );
+    await steps.run('Type the order number', () =>
+      payout.getByLabel(`Type ${order} to confirm`).fill(order),
+    );
+    await steps.run('Record the payout', () =>
+      payout.getByRole('button', { name: 'Record payout' }).click(),
+    );
+    await expect(payout).toBeHidden();
+    const refunds = page.getByRole('list', { name: 'Refunds' });
+    await expect(refunds).toContainText('Paid by Bank transfer, reference HDFCN52026120812345');
+    await steps.run('Credit note', () =>
+      page.getByRole('button', { name: `Credit note of refund ${refund}` }).click(),
+    );
+    await steps.run('Issue credit note', () =>
+      page
+        .getByRole('alertdialog', { name: `Issue the credit note for refund ${refund}?` })
+        .getByRole('button', { name: 'Issue credit note' })
+        .click(),
+    );
+    await expect(page.getByText(/^Credit note .* is on the order's documents$/)).toBeVisible();
+    expect(
+      api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/credit-note')),
+    ).toHaveLength(1);
+    steps.report(17);
+  });
+});

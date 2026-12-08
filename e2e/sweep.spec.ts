@@ -7,11 +7,11 @@ import { SCREENS } from './screens';
 import { waitForScreen } from './ux-probe';
 
 /*
- * The every-screen sweep (Pass 4, U4): each of the 54 screens, on the fake API's fixture world,
- * renders without a console error or a failed request, passes axe (WCAG 2.2 AA tags, colour
- * contrast included) on desktop and on a phone, has its own title and exactly one h1, never
- * scrolls sideways at the narrow widths operators use (375, 412, 768 and 820 px), and keeps the
- * shell's controls at a 44 px touch target on a phone.
+ * The every-screen sweep (Pass 4, U4): each screen of screens.ts (55 routes and the order's
+ * Payments tab), on the fake API's fixture world, renders without a console error or a failed
+ * request, passes axe (WCAG 2.2 AA tags, colour contrast included) on desktop and on a phone, has
+ * its own title and exactly one h1, never scrolls sideways at the narrow widths operators use (375,
+ * 412, 768 and 820 px), and keeps the shell's controls at a 44 px touch target on a phone.
  */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const NARROW = [375, 412, 768, 820];

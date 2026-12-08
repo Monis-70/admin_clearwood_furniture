@@ -519,6 +519,39 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   stock still held, reserved-stock mismatches, failed steps); 409 `RECONCILIATION_RUNNING` says it is
   already running. The queue and the orders read again after a run.
 
+### K1 Cash on delivery: the cash recorded (pass 5, backend Phase 3)
+
+- The order's **Payments** tab shows the cash-on-delivery payment in words: "Cash due ₹… — collection
+  not recorded yet", or "Paid in cash: ₹…, recorded <IST> (reference …)" with who recorded it.
+- **Record cash collected** (`POST /orders/{id}/cod-collected`, `payment.cod.collect`: SUPER_ADMIN and
+  ADMIN in the seed) once the order is out for delivery or delivered: the amount due as the server
+  holds it, a reference (collection run, receipt or deposit slip), a note, the order number typed to
+  confirm, one Idempotency-Key per attempt. It marks the order paid and moves no status or stock.
+- Counted (`e2e/workflows.spec.ts`): a shipped order delivered and its cash recorded, 13 steps (open,
+  Shipping, the parcel's status to Delivered, back to the order, Payments, record); from a "Cash not
+  recorded" entry in Needs attention with the keyboard only, 6 steps.
+
+### K2 Cash on delivery: a refund paid offline (pass 5)
+
+- **Raise a refund** (`order.refund.create`): units per line, reason, note and the delivery-charge
+  option, with the server's live preview (goods, tax, delivery, rounding, total); the ask is enabled
+  only while the preview matches the inputs. **Refund delivery charge** once every unit has gone back.
+- **Approve** (`order.refund.approve`, confirm), then pay the customer by bank transfer or UPI outside
+  the system and **Record payout** with its UTR and the order number typed; no bank detail is asked
+  for or kept. **Credit note** for a processed refund (one per refund; asking again shows the one
+  issued). Online refunds stay read-only until online payment starts (L3).
+- Counted: 17 steps from the orders list (search, open, Payments, raise with one unit and a reason,
+  approve, record the payout with its UTR, issue the credit note).
+
+### K3 Payment settings (pass 5)
+
+- `/orders/payment-settings` (`payment.settings.read`, saving `payment.settings.update`): cash on
+  delivery on or off, its largest order and fee, the days before uncollected cash is flagged, the
+  per-phone, email, device and connection limits, the hold and the customer's cancellation window.
+  Every field is in effect at checkout ("Saved. Checkout uses it now."); the online-payment fields are
+  read-only under "Online payment (starts later)", and the guest OTP check is disabled until the
+  server can send SMS.
+
 ## L. System status (any admin)
 
 - API health (`/health`, `/ready` incl. `degraded` when Redis is down), version and active drivers

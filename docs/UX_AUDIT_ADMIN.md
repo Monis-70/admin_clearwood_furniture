@@ -170,12 +170,14 @@ The sweep (§6) keeps these results from regressing.
 
 ## 6. Sweep, baselines and workflows
 
-- **Sweep** (`e2e/sweep.spec.ts`): all 54 screens on the fixture world, signed in as a super
+- **Sweep** (`e2e/sweep.spec.ts`): all 54 screens on the fixture world (pass 5: 55 routes and the
+  order's Payments tab), signed in as a super
   admin: no console error or failed request; axe clean at 1366 and 375 px; its own title; one h1;
   no sideways scroll at 375, 412, 768 and 820 px; the shell's controls 44 px at 375 px. Plus the
   seven record sheets (eight states): padded, clear of Close, axe clean with the sheet open.
-- **Baselines** (`e2e/visual.spec.ts`): 12 key screens at 390×844 and 1440×900 (24 images, ≤ 1 % of
-  pixels may differ), clock frozen, animations off, fonts loaded, the viewport settled. The images
+- **Baselines** (`e2e/visual.spec.ts`): 14 key screens at 390×844 and 1440×900 (28 images, ≤ 1 % of
+  pixels may differ), clock frozen, animations off, fonts loaded, the viewport settled. Pass 5 added
+  the order's Payments tab and Payment settings. The images
   are Windows renderings (`*-win32.png`); another platform needs its own set. Accept a change only
   after looking at it: `npx playwright test e2e/visual.spec.ts --update-snapshots`.
 - **Workflows** (`e2e/workflows.spec.ts`), every action one counted step, asserted:
@@ -189,6 +191,8 @@ The sweep (§6) keeps these results from regressing.
   | New product published (image, variant, specifications) | 22 | 20 | UX-37. |
   | Hand-picked collection: created, two added, reordered, one removed | 11 | 11 | |
   | Page built from a hero and a product grid, published | 20 | 20 | |
+  | COD order delivered and the cash recorded (pass 5) | — | 13 | The cash part from a "Cash not recorded" entry, keyboard only: 6. |
+  | COD refund paid offline with its UTR, and its credit note (pass 5) | — | 17 | |
 
 ## 7. Not defects
 
