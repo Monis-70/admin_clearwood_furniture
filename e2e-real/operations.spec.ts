@@ -163,7 +163,7 @@ test('orders, shipments, reports, notifications and carts render real data', asy
   await page.goto('/orders');
   const orders = page.getByRole('table', { name: 'Orders' });
   await expect(orders).toBeVisible();
-  await expect(page.getByText('Online payments are not enabled')).toBeVisible();
+  await expect(page.getByText('Online payment starts later')).toBeVisible();
   await expectAccessible(page);
   // A confirmed order: a closed one offers no status change (UX-03). There may be none.
   await page.goto('/orders?status=CONFIRMED');
@@ -171,7 +171,7 @@ test('orders, shipments, reports, notifications and carts render real data', asy
   if (await appears(first, 5_000)) {
     await first.click();
     await expect(page.getByRole('heading', { level: 1, name: /^Order / })).toBeVisible();
-    for (const tab of ['Shipping', 'Documents', 'History', 'Money check']) {
+    for (const tab of ['Payments', 'Shipping', 'Documents', 'History', 'Money check']) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
     }
