@@ -447,14 +447,14 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | A16 tooling | done | `451666d` (AG-4 `stack.ps1 worker`, `backend -Jobs`), `86a8caa` (`CLEARWOOD_STACK_SECRETS`), `fc03494` (`--backend` takes the repo or its `backend` folder) |
 | B1 ADM-01 re-pin | done | `aad96be`: `4ef517f`, 450 routes (admin 325), 4 new; `contracts:check -- --against-backend` green |
 | B2 ADM-04 | done | `d9d55b6` |
-| B3 ADM-08 | pending | |
-| B4 ADM-13 + UX-42 | pending | |
-| B5 ADM-09 COD half + UX-43, A-078 | pending | |
-| B6 ADM-50 | pending | |
-| B7 ADM-12 | pending | |
-| B8 ADM-10 + BC-42 | pending | |
-| B9 ADM-15 | pending | nothing to build (L3) |
-| B10 fake-API proofs | pending | |
+| B3 ADM-08 | done | `6a1c5a1`: 422 `STATUS_REQUIRES_ACTION` opens Cancel order or links to the refunds; the order's Payments tab |
+| B4 ADM-13 + UX-42 | done | `02ba00d`: Record cash collected (typed order number, one key per attempt) |
+| B5 ADM-09 COD half + UX-43, A-078 | done | `1bea04b` (A-078), `6ca8f8f` (refunds with preview, approve, payout and UTR; online refunds read-only) |
+| B6 ADM-50 | done | `b174e31`: credit notes of processed refunds |
+| B7 ADM-12 | done | `808aa3e`: `/orders/payment-settings`, every field in effect |
+| B8 ADM-10 + BC-42 | done | `a4fe3b2`: the queue from `PaymentAttentionDto` grouped as the API groups it, Run reconciliation with its report in words, the tile; money-check units from the server |
+| B9 ADM-15 | done | `f8aa617`: recorded only (L3) |
+| B10 fake-API proofs | done | `8213289`: sweep and baselines for the Payments tab and Payment settings; COD workflows 13, 6 (keyboard only) and 17 steps |
 | Push 1 (A16 + B) | pending | |
 | A1–A15 | pending | A16 done |
 | C1 e2e:real, C2 e2e:ratelimit, C3 U6, C4 worker | pending | |
