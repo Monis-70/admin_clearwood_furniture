@@ -2716,6 +2716,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P9',
     ],
     [
+      'POST /orders/{id}/cod-collected',
+      'Record the cash collected on a cash-on-delivery order',
+      '(hidden)',
+      '—',
+      'A',
+      '-',
+      'hold:payments',
+      'New at backend 4ef517f (A-038); ADM-13 wires it in pass 5',
+    ],
+    [
       'GET /orders/{id}/split-preview',
       'What the payout split would allocate',
       '(hidden)',
@@ -2971,6 +2981,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'A',
       '-',
       'hold:payments',
+    ],
+    [
+      'POST /reversals/{id}/retry',
+      "Retry taking a partner's share of a refund back",
+      '(hidden)',
+      '—',
+      'A',
+      '-',
+      'hold:payments',
+      'New at backend 4ef517f (A-018): Route only. Online payment starts later (lead decision L3, pass 5)',
     ],
   ]),
   ...section('On hold · Refunds & returns', [

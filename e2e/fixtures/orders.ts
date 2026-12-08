@@ -12,6 +12,7 @@ import {
   isShipmentStatus,
   TEMPLATED_NOTIFICATION_EVENTS,
   type CancelBlockedReason,
+  type LedgerCheckUnit,
   type NdrAction,
   type NotificationChannel,
   type NotificationEvent,
@@ -230,6 +231,7 @@ const CANCEL_REFUSALS: Readonly<Record<CancelBlockedReason, string>> = {
   REFUNDED: 'Order cannot be cancelled: it is refunded',
   CANCELLED: 'Order is already cancelled',
   EXPIRED: 'Order cannot be cancelled: it expired unpaid',
+  WINDOW_CLOSED: 'This order can no longer be cancelled online. Contact us and we will help.',
 };
 
 /* ---------------------------------------------------------------- seeds */
@@ -1613,6 +1615,9 @@ function buildOrder(w: World, seed: OrderSeed, orderNumber: string): OrderState 
     cancelReason: null,
     cancellable: !draft,
     cancelBlockedReason: draft ? 'NOT_PLACED' : null,
+    // Staff reads pass no cancellation window (A-037).
+    cancellableUntil: null,
+    refund: null,
     expiresAt: draft || seed.method === 'COD' ? null : at(plus(seed.placed, HOLD_MINUTES)),
     createdAt: placedAt,
     version: 1,
@@ -1693,6 +1698,8 @@ function buildOrder(w: World, seed: OrderSeed, orderNumber: string): OrderState 
       failedAt: null,
       errorCode: null,
       errorDescription: null,
+      collectedById: null,
+      collectionReference: null,
       createdAt: placedAt,
     });
     settlePayment(w, s, seed.outcome ?? 'captured', seed.placed);
@@ -2198,6 +2205,35 @@ function settle(w: World, s: OrderState): void {
   const blocked = cancelBlocked(s, parcels);
   o.cancellable = blocked === null;
   o.cancelBlockedReason = blocked;
+  o.refund = shopperRefund(s.refunds);
+}
+
+/**
+ * The backend's `shopperRefund` (order.service.ts): the least settled refund decides the state;
+ * rejected and cancelled refunds never moved money and are left out.
+ */
+function shopperRefund(refunds: readonly RefundDto[]): OrderDto['refund'] {
+  const counted = refunds.filter((r) => r.status !== 'REJECTED' && r.status !== 'CANCELLED');
+  if (counted.length === 0) return null;
+  const has = (...statuses: RefundStatus[]) => counted.some((r) => statuses.includes(r.status));
+  const processed = counted.filter((r) => r.status === 'PROCESSED');
+  const last = processed
+    .map((r) => r.processedAt)
+    .filter((t): t is string => t !== null)
+    .sort()
+    .at(-1);
+  return {
+    state: has('FAILED', 'PENDING_VERIFICATION')
+      ? 'ATTENTION'
+      : has('PROCESSING')
+        ? 'PROCESSING'
+        : has('REQUESTED', 'APPROVED')
+          ? 'REQUESTED'
+          : 'PROCESSED',
+    pendingPaise: sum(counted.filter((r) => r.status !== 'PROCESSED').map((r) => r.amountPaise)),
+    refundedPaise: sum(processed.map((r) => r.amountPaise)),
+    lastProcessedAt: last ?? null,
+  };
 }
 
 /** Cancels an order: lines, stock (sold units go back on sale), payments, a refund if paid. */
@@ -2255,6 +2291,11 @@ function requestRefund(
     processedAt: null,
     errorCode: null,
     errorDescription: null,
+    payoutMethod: null,
+    payoutReference: null,
+    shippingPaise: 0,
+    shippingTaxPaise: 0,
+    roundingPaise: 0,
     createdAt: when,
   };
   s.refunds.push(refund);
@@ -2909,35 +2950,40 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   const o = s.order;
   const checks: LedgerCheckDto['checks'] = [];
   const check = (
+    unit: LedgerCheckUnit,
     name: string,
     expected: number,
     actual: number,
     message: string,
     ok = expected === actual,
   ): void => {
-    checks.push({ name, ok, expected, actual, message });
+    checks.push({ name, ok, expected, actual, message, unit });
   };
   const captured = s.payments.filter((p) => p.capturedPaise > 0);
   const lines = sum(o.items.map((i) => i.lineTotalPaise));
   check(
+    'money',
     'lines_sum_to_grand_total',
     o.grandTotalPaise,
     lines + o.shippingPaise + o.roundingPaise,
     'sum(OrderItem.lineTotal) + shipping + rounding must equal grandTotal',
   );
   check(
+    'money',
     'frozen_breakdown_matches_columns',
     o.grandTotalPaise,
     o.breakdown.grandTotalPaise,
     'the frozen breakdown must replay to the stored grand total',
   );
   check(
+    'money',
     'paid_equals_captured',
     o.paidPaise,
     sum(captured.map((p) => p.capturedPaise)),
     'paidPaise must equal the captured payments',
   );
   check(
+    'money',
     'refunded_within_paid',
     o.paidPaise,
     o.refundedPaise,
@@ -2945,6 +2991,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     o.refundedPaise <= o.paidPaise,
   );
   check(
+    'count',
     'at_most_one_captured_payment',
     Math.min(1, captured.length),
     captured.length,
@@ -2952,6 +2999,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     captured.length <= 1,
   );
   check(
+    'money',
     'processed_refunds_equal_order_refunded',
     o.refundedPaise,
     sum(s.refunds.filter((r) => r.status === 'PROCESSED').map((r) => r.amountPaise)),
@@ -2959,6 +3007,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   );
   const inFlight = sum(s.refunds.filter((r) => IN_FLIGHT.has(r.status)).map((r) => r.amountPaise));
   check(
+    'money',
     'refunded_plus_reserved_within_paid',
     o.paidPaise,
     o.refundedPaise + inFlight,
@@ -2966,6 +3015,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     o.refundedPaise + inFlight <= o.paidPaise,
   );
   check(
+    'count',
     'no_silently_stuck_refunds',
     0,
     s.refunds.filter((r) => r.status === 'PENDING_VERIFICATION').length,
@@ -2973,6 +3023,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   );
   const sold = s.reservations.filter((r) => r.status === 'CONSUMED' || r.status === 'RETURNED');
   check(
+    'count',
     'consumed_reservations_have_ledger_rows',
     sold.length,
     sold.length,
@@ -2981,6 +3032,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   const holding = s.reservations.filter((r) => r.status === 'RESERVED');
   if (COMMITTED.has(o.status)) {
     check(
+      'count',
       'committed_order_consumed_its_stock',
       0,
       sum(holding.map((r) => r.qty)),
@@ -2989,30 +3041,40 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   }
   if (CLOSED_UNSHIPPED.has(o.status)) {
     check(
+      'money',
       'closed_order_holds_no_money',
       0,
       o.paidPaise - o.refundedPaise,
       'a cancelled, expired or failed order must refund everything captured for it',
     );
-    check('no_orphan_reservations', 0, holding.length, 'a closed order must hold no stock');
+    check(
+      'count',
+      'no_orphan_reservations',
+      0,
+      holding.length,
+      'a closed order must hold no stock',
+    );
   }
   if (s.allocations.length > 0) {
     const planned = sum(s.allocations.map((a) => a.amountPaise));
     const sent = sum(s.transfers.map((t) => t.amountPaise));
     const reversed = sum(s.transfers.map((t) => t.reversedPaise));
     check(
+      'money',
       'transfers_equal_transferable',
       planned,
       sum(s.transfers.filter((t) => t.status !== 'FAILED').map((t) => t.amountPaise)),
       'the payouts must add up to the transferable amount',
     );
     check(
+      'money',
       'allocations_match_transfers',
       planned,
       sent,
       'every planned allocation needs its transfer',
     );
     check(
+      'money',
       'reversed_within_transferred',
       sent,
       reversed,
@@ -3021,6 +3083,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     );
     for (const refund of s.refunds.filter((r) => r.status === 'PROCESSED')) {
       check(
+        'money',
         `refund_reversals_within_amount_${refund.refundNumber}`,
         refund.amountPaise,
         refund.amountPaise,
@@ -3033,6 +3096,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     const live = parcels.filter((p) => p.status !== 'CANCELLED');
     const sent = parcels.filter((p) => DISPATCHED.has(p.status));
     check(
+      'count',
       'no_foreign_shipment_items',
       0,
       parcels.flatMap((p) => p.items).filter((i) => !o.items.some((x) => x.id === i.orderItemId))
@@ -3042,6 +3106,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     for (const item of o.items) {
       const packed = units(live, item.id);
       check(
+        'count',
         `shipped_within_ordered_${item.sku}`,
         item.qty - item.cancelledQty,
         packed,
@@ -3049,6 +3114,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
         packed <= item.qty - item.cancelledQty,
       );
       check(
+        'count',
         `fulfilled_matches_dispatched_${item.sku}`,
         units(sent, item.id),
         item.fulfilledQty,
@@ -3059,6 +3125,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
       const onParcels = sum(live.map((p) => p.codAmountPaise));
       const complete = remainingOf(w, s).every((r) => r.qty === 0);
       check(
+        'money',
         'cod_allocated_equals_due',
         complete ? o.duePaise : onParcels,
         onParcels,
@@ -3069,14 +3136,22 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
   const invoices = s.documents.filter((d) => d.type === 'TAX_INVOICE');
   const [taxInvoice] = invoices;
   if (taxInvoice) {
-    check('one_invoice_per_order', 1, invoices.length, 'an order has exactly one tax invoice');
     check(
+      'count',
+      'one_invoice_per_order',
+      1,
+      invoices.length,
+      'an order has exactly one tax invoice',
+    );
+    check(
+      'money',
       'invoice_total_matches_order',
       o.grandTotalPaise,
       taxInvoice.totalPaise,
       'the tax invoice total must equal the order total',
     );
     check(
+      'money',
       'invoice_tax_matches_order',
       o.taxPaise,
       taxInvoice.taxPaise,
@@ -3087,6 +3162,7 @@ function ledgerOf(w: World, s: OrderState): LedgerCheckDto {
     const creditNote = s.documents.find((d) => d.id === s.creditNotes.get(refund.id));
     if (!creditNote) continue;
     check(
+      'money',
       `credit_note_matches_refund_${refund.refundNumber}`,
       refund.amountPaise,
       creditNote.totalPaise,

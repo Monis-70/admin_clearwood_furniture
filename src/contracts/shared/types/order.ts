@@ -2,9 +2,12 @@ import type {
   CancelBlockedReason,
   CheckoutStep,
   CheckoutUnavailableCode,
+  CodGuestVerificationMode,
+  CodPayoutMethod,
   FulfillmentStatus,
   OrderChannel,
   OrderStatus,
+  PaymentAttentionKind,
   PaymentMethodType,
   PaymentProvider,
   PaymentStatus,
@@ -12,10 +15,13 @@ import type {
   RefundStatus,
   ReservationStatus,
   SettlementStatus,
+  ShopperRefundState,
   SplitBasis,
   SplitMode,
   SplitScope,
   TransferStatus,
+  LedgerCheckUnit,
+  VerifyPaymentOutcome,
   WebhookStatus,
 } from '../enums';
 import type { PriceBreakdown, PriceComponent } from './pricing';
@@ -152,9 +158,32 @@ export interface OrderDto {
   cancellable: boolean;
   /** BC-9: why not, when `cancellable` is false; null when it is true. */
   cancelBlockedReason: CancelBlockedReason | null;
+  /**
+   * A-037: until when the shopper may still cancel this order by themselves (the payment
+   * settings' cancellation window, counted from `placedAt`); null when no window applies - the
+   * order is not cancellable, not yet confirmed, or seen by staff, who may cancel at any time.
+   */
+  cancellableUntil: string | null;
+  /**
+   * Phase 3 - the money going back on this order, as the shopper is told it; null when no refund
+   * was ever asked for (rejected and cancelled refunds do not count).
+   */
+  refund: ShopperRefundDto | null;
   expiresAt: string | null;
   createdAt: string;
   version: number;
+}
+
+/** Phase 3 - the refunds of an order, summed up for the shopper (docs/handoff/STOREFRONT.md). */
+export interface ShopperRefundDto {
+  /** The least settled refund decides: ATTENTION, then PROCESSING, then REQUESTED, else PROCESSED. */
+  state: ShopperRefundState;
+  /** Paise still to go back: refunds requested, approved, at Razorpay, or with our team. */
+  pendingPaise: number;
+  /** Paise already back with the shopper (processed refunds). */
+  refundedPaise: number;
+  /** When the latest refund was processed; null until one is. */
+  lastProcessedAt: string | null;
 }
 
 /** What a guest sees from `/orders/track` — deliberately narrower than `OrderDto`. */
@@ -194,6 +223,14 @@ export interface CheckoutPaymentMethodDto {
   unavailableReason: string | null;
   /** BC-37: why the method is not offered, as a code; null when it is available. */
   unavailableCode: CheckoutUnavailableCode | null;
+  /**
+   * A-037: what choosing this method adds to the order - the payment settings' cash on delivery
+   * fee for COD, 0 otherwise. Charged with delivery: it is part of `shippingPaise` and taxed like
+   * it, so the total below is the engine's, not this fee added to the session's total.
+   */
+  feePaise: number;
+  /** A-037: the order's grand total when paid this way (the breakdown's total plus any fee). */
+  grandTotalPaise: number;
 }
 
 export interface CheckoutSessionDto {
@@ -222,6 +259,12 @@ export interface CheckoutSessionDto {
   etaMinDays: number | null;
   etaMaxDays: number | null;
   codAvailable: boolean;
+  /**
+   * A-026: true once the session's mobile number was confirmed by a one-time code (it stops being
+   * true if the number is changed). Only asked of a guest paying on delivery, and only while the
+   * payment settings require it: methods[] COD says CONTACT_UNVERIFIED then.
+   */
+  contactPhoneVerified: boolean;
   expiresAt: string;
   status: string;
   version: number;
@@ -240,7 +283,11 @@ export interface PlaceOrderResultDto {
   currency: 'INR';
   keyId: string | null;
   prefill: { name: string | null; email: string | null; contact: string | null };
-  /** COD confirms immediately; everything else waits for the provider. */
+  /**
+   * True while the order can still be paid on `providerOrderId`: online and waiting for its
+   * payment. False for cash on delivery, once paid or authorised, and (A-080) for an order that
+   * failed, expired or was cancelled - its checkout then places a new order.
+   */
   requiresPayment: boolean;
 }
 
@@ -251,6 +298,13 @@ export interface VerifyPaymentResultDto {
   paymentStatus: PaymentStatus;
   /** True when the webhook got there first — the verify call is then a happy no-op (L3). */
   alreadyConfirmed: boolean;
+  /**
+   * A-031 - what to tell the shopper (docs/handoff/STOREFRONT.md has the words). CONFIRMED only
+   * when Razorpay says the payment is captured; PAYMENT_PENDING: ask again (verify is idempotent).
+   */
+  outcome: VerifyPaymentOutcome;
+  /** REFUND_REQUESTED: the amount being returned to the shopper, in paise; null otherwise. */
+  refundPaise: number | null;
 }
 
 /* ------------------------------------------------------------- payments */
@@ -273,6 +327,12 @@ export interface PaymentDto {
   failedAt: string | null;
   errorCode: string | null;
   errorDescription: string | null;
+  /**
+   * A-038 (D3): on a cash-on-delivery payment, who recorded the cash as collected (an admin user
+   * id) and the reference they gave; `capturedAt` is when. Null for online payments.
+   */
+  collectedById: string | null;
+  collectionReference: string | null;
   createdAt: string;
 }
 
@@ -310,6 +370,20 @@ export interface RefundDto {
   processedAt: string | null;
   errorCode: string | null;
   errorDescription: string | null;
+  /**
+   * A-038 (D3): a cash-on-delivery refund is paid by staff outside the system - how, and the
+   * payout's reference (the UTR). Null for refunds Razorpay makes.
+   */
+  payoutMethod: CodPayoutMethod | null;
+  payoutReference: string | null;
+  /**
+   * A-036: the parts of `amountPaise` that are the order's rather than a line's - the delivery
+   * charge before its tax, that tax, and the rounding. 0 when the refund does not return them; a
+   * refund of money the order did not take has none.
+   */
+  shippingPaise: number;
+  shippingTaxPaise: number;
+  roundingPaise: number;
   createdAt: string;
 }
 
@@ -416,6 +490,8 @@ export interface LedgerCheckDto {
     expected: number;
     actual: number;
     message: string;
+    /** BC-42 - `money`: expected and actual are paise; `count`: they count things. */
+    unit: LedgerCheckUnit;
   }[];
 }
 
@@ -424,9 +500,211 @@ export interface ReconciliationReportDto {
   confirmed: number;
   released: number;
   expired: number;
+  /** Kept with their holds: a payment is authorised, or a failed one may still be (A-015). */
+  waiting: number;
+  /** Left as they were: Razorpay could not be asked, or a step failed. The next run asks again. */
+  unreachable: number;
   capturedWithoutTransfers: string[];
   allocationMismatches: string[];
+  /**
+   * Holds closed orders still keep after this run gave back every one it could (the Phase 3
+   * sweep): more than zero needs a person.
+   */
   orphanReservations: number;
+  /** A-040 - closed orders (inside the capture window) asked about at Razorpay by this run. */
+  closedChecked: number;
+  /**
+   * Refunds this run asked for: money that reached an order closed first (A-016), and a cancelled
+   * order's refund its cancel never got to ask for (the Phase 3 sweep).
+   */
+  refundsRequested: number;
+  /** A-040 - captured payments with no Route transfers whose follow-up steps were made due. */
+  transfersRepaired: number;
+  /** A-040 - steps of the run that failed; the rest still ran. Empty when all went well. */
+  stepsFailed: string[];
+  /** A-027 - DRAFT orders whose placement died, expired with their holds given back. */
+  draftsExpired: number;
+  /** A-027 - variants whose `reservedQty` is not the sum of their RESERVED holds. */
+  reservedMismatches: { variantId: string; sku: string; reservedQty: number; heldQty: number }[];
+}
+
+/* -------------------------------------------------- the attention queue (BC-40) */
+
+/** What every entry of the attention queue says (BC-40, BC-41). */
+export interface PaymentAttentionEntryBase {
+  kind: PaymentAttentionKind;
+  /** BC-41 - the order the entry is about; null only for an event no order was tied to. */
+  orderId: string | null;
+  orderNumber: string | null;
+  /** Staff words: what happened and what to do. */
+  reason: string;
+  /** Whether the entry offers a retry button; false means a sweep or a person settles it. */
+  canRetry: boolean;
+}
+
+export interface PaymentAttentionRefundDto extends PaymentAttentionEntryBase {
+  id: string;
+  refundNumber: string;
+  status: RefundStatus;
+  amountPaise: number;
+  executionAttempt: number;
+  executionLockedAt: string | null;
+  providerRefundId: string | null;
+  /** H7 - held capacity is why an order may refuse a further refund. */
+  capacityHeldPaise: number;
+}
+
+export interface PaymentAttentionReversalDto extends PaymentAttentionEntryBase {
+  id: string;
+  refundNumber: string | null;
+  status: string;
+  amountPaise: number;
+  error: string | null;
+}
+
+export interface PaymentAttentionStockDto extends PaymentAttentionEntryBase {
+  id: string;
+  orderStatus: OrderStatus;
+  variantId: string;
+  qty: number;
+  status: ReservationStatus;
+}
+
+export interface PaymentAttentionTransferDto extends PaymentAttentionEntryBase {
+  id: string;
+  accountKey: string;
+  status: TransferStatus;
+  amountPaise: number;
+  providerTransferId: string | null;
+  sentAt: string | null;
+  error: string | null;
+}
+
+export interface PaymentAttentionWebhookDto extends PaymentAttentionEntryBase {
+  id: string;
+  eventType: string;
+  attempts: number;
+  error: string | null;
+}
+
+export interface PaymentAttentionOrderDto extends PaymentAttentionEntryBase {
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  /** FOLLOW_UP_FAILING: how many times the steps ran, and the last reason. */
+  followUpAttempts: number;
+  error: string | null;
+}
+
+/**
+ * A-038 (D3): COD_UNCOLLECTED - a cash-on-delivery order delivered more than the settings'
+ * `codCollectionAlertDays` ago whose cash nobody has recorded as collected.
+ */
+export interface PaymentAttentionCodDto extends PaymentAttentionEntryBase {
+  status: OrderStatus;
+  /** What the crew or courier should have collected. */
+  duePaise: number;
+  /** When the order was delivered (the status history's DELIVERED). */
+  deliveredAt: string;
+  daysSinceDelivery: number;
+}
+
+/** `GET /api/v1/admin/payments/attention` (BC-40). */
+export interface PaymentAttentionDto {
+  refunds: PaymentAttentionRefundDto[];
+  reversals: PaymentAttentionReversalDto[];
+  stock: PaymentAttentionStockDto[];
+  transfers: PaymentAttentionTransferDto[];
+  webhooks: PaymentAttentionWebhookDto[];
+  orders: PaymentAttentionOrderDto[];
+  /** A-038: delivered cash-on-delivery orders whose cash is not recorded. */
+  cod: PaymentAttentionCodDto[];
+  /** Every entry above. */
+  total: number;
+}
+
+/**
+ * `POST /api/v1/admin/orders/{id}/cod-collected` (A-038, D3): the cash recorded, once. Its
+ * transaction touches only the COD payment and the order's money - no status, stock or transfer.
+ */
+export interface CodCollectionDto {
+  orderId: string;
+  orderNumber: string;
+  paymentId: string;
+  amountPaise: number;
+  collectedAt: string;
+  collectedById: string | null;
+  reference: string | null;
+}
+
+/* ------------------------------------------------------- payment settings */
+
+/**
+ * `GET` and `PUT /api/v1/admin/payments/settings` (A-037). Every field is in effect: checkout, the
+ * split engine, cancellation and the worker read these (cached for at most 30 s, dropped at once
+ * by a change), never the env. `availability` says what this server can do whatever is chosen.
+ */
+export interface PaymentSettingsDto {
+  /**
+   * Split the online payments of orders placed from now on with the Route partners. Orders placed
+   * while it was on keep their split; in effect only while `availability.split` is true.
+   */
+  splitEnabled: boolean;
+  codEnabled: boolean;
+  /** The largest order, fee included, that may be paid on delivery. */
+  codMaxOrderPaise: number;
+  /** Added to cash-on-delivery orders with delivery: part of `shippingPaise`, taxed like it. */
+  codFeePaise: number;
+  /** The methods checkout offers; RAZORPAY also needs `availability.onlinePayments`. */
+  methodsEnabled: PaymentProvider[];
+  captureMode: 'AUTOMATIC' | 'MANUAL';
+  /** A-015: how long after a payment is created it can still be captured. */
+  captureWindowMinutes: number;
+  /** How long a checkout session and an unpaid order keep their stock and coupon holds. */
+  holdMinutes: number;
+  /** Hours after placing in which a shopper may cancel a confirmed order; 0 = only staff can. */
+  cancellationWindowHours: number;
+  /** Always true: COD orders are confirmed when placed (no staff-confirmation hold is built). */
+  autoConfirmCod: boolean;
+  /**
+   * A-026 (D2): how many undelivered cash-on-delivery orders one phone number, one email address
+   * and one device may have at once, and one connection may place in 24 hours. Above any of them
+   * COD is not offered (`OPEN_ORDER_LIMIT`). A connection that is not a public address (loopback,
+   * a private network) is never counted: behind a misconfigured proxy every shopper shares it.
+   */
+  codMaxOpenPerPhone: number;
+  codMaxOpenPerEmail: number;
+  codMaxOpenPerDevice: number;
+  codMaxPerIpPerDay: number;
+  /**
+   * A-026 (D2): OTP - a guest confirms their mobile number with a one-time code before paying on
+   * delivery (`CONTACT_UNVERIFIED` until they do). Refused while no code can reach a shopper
+   * (`availability.otpDelivery` false), and not in effect if that changes later.
+   */
+  codGuestVerification: CodGuestVerificationMode;
+  /**
+   * A-038 (D3): days after delivery before a COD order whose cash nobody recorded as collected is
+   * put on the attention queue (COD_UNCOLLECTED).
+   */
+  codCollectionAlertDays: number;
+  availability: {
+    /** False while Razorpay is not enabled on this server: RAZORPAY is then never offered. */
+    onlinePayments: boolean;
+    /** False while Route is not configured on this server: no order is split. */
+    split: boolean;
+    /** False while a one-time code cannot reach a shopper (production with the log OTP driver). */
+    otpDelivery: boolean;
+  };
+}
+
+/** `POST /api/v1/checkout/{sessionId}/contact/code` (A-026): where the code went. */
+export interface CheckoutContactCodeDto {
+  /** The session's mobile number, masked to its last four digits. */
+  destination: string;
+  channel: 'SMS';
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  /** Development and test only: the code itself, so the flow runs without an SMS provider. */
+  devCode?: string;
 }
 
 /* ------------------------------------------------------------------ admin */

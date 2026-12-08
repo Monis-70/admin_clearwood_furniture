@@ -88,8 +88,26 @@ export const CHECKOUT_UNAVAILABLE_CODES = [
   'PINCODE',
   'LIMIT',
   'ONLINE_UNAVAILABLE',
+  /**
+   * A-026 (D2): the buyer's phone, email, device or connection already has as many undelivered
+   * cash-on-delivery orders as the payment settings allow.
+   */
+  'OPEN_ORDER_LIMIT',
+  /** A-026 (D2): the payment settings ask a guest to confirm their mobile number by a code first. */
+  'CONTACT_UNVERIFIED',
 ] as const;
 export type CheckoutUnavailableCode = (typeof CHECKOUT_UNAVAILABLE_CODES)[number];
+
+/** A-026 (D2): whether a guest must confirm their mobile number by a one-time code before COD. */
+export const COD_GUEST_VERIFICATION_MODES = ['OFF', 'OTP'] as const;
+export type CodGuestVerificationMode = (typeof COD_GUEST_VERIFICATION_MODES)[number];
+
+/**
+ * A-038 (D3): how staff paid a cash-on-delivery refund outside the system. Only the payout's
+ * reference (the UTR) is recorded - never the customer's bank details.
+ */
+export const COD_PAYOUT_METHODS = ['BANK_TRANSFER', 'UPI'] as const;
+export type CodPayoutMethod = (typeof COD_PAYOUT_METHODS)[number];
 
 export const PAYMENT_METHOD_TYPES = [
   'CARD',
@@ -106,16 +124,41 @@ export type PaymentMethodType = (typeof PAYMENT_METHOD_TYPES)[number];
 export const PaymentMethodType = enumFrom(PAYMENT_METHOD_TYPES);
 export const isPaymentMethodType = guard(PAYMENT_METHOD_TYPES);
 
+/**
+ * A Route transfer leg (A-018, A-163). PENDING: on record and not yet paid out - an intent not yet
+ * sent (`sentAt` null), a request with no answer yet, or a transfer Razorpay holds as
+ * created/pending. RETRYING: a FAILED leg claimed for a retry. CANCELLED: never sent, because
+ * refunds took back everything it would have paid.
+ */
 export const TRANSFER_STATUSES = [
   'PENDING',
   'PROCESSED',
   'FAILED',
+  'RETRYING',
+  'CANCELLED',
   'REVERSED',
   'PARTIALLY_REVERSED',
 ] as const;
 export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 export const TransferStatus = enumFrom(TRANSFER_STATUSES);
 export const isTransferStatus = guard(TRANSFER_STATUSES);
+
+/**
+ * Taking a partner's share of a refund back (A-018). PENDING: planned on a leg Razorpay processed,
+ * its amount reserved on the leg. AWAITING_TRANSFER: an obligation on a leg not yet processed,
+ * executed when it is. PENDING_VERIFICATION: sent with no answer; settled by reading Razorpay back.
+ */
+export const REVERSAL_STATUSES = [
+  'PENDING',
+  'AWAITING_TRANSFER',
+  'PROCESSED',
+  'FAILED',
+  'PENDING_VERIFICATION',
+  'CANCELLED',
+] as const;
+export type ReversalStatus = (typeof REVERSAL_STATUSES)[number];
+export const ReversalStatus = enumFrom(REVERSAL_STATUSES);
+export const isReversalStatus = guard(REVERSAL_STATUSES);
 
 export const SETTLEMENT_STATUSES = ['PENDING', 'SETTLED', 'FAILED'] as const;
 export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
@@ -187,6 +230,71 @@ export type WebhookStatus = (typeof WEBHOOK_STATUSES)[number];
 export const WebhookStatus = enumFrom(WEBHOOK_STATUSES);
 export const isWebhookStatus = guard(WEBHOOK_STATUSES);
 
+/**
+ * A-031 - what `POST /checkout/verify` tells the shopper. CONFIRMED only when Razorpay says the
+ * payment is captured; PAYMENT_PENDING while it is authorised, unanswered or not yet known (the
+ * worker confirms it); PAYMENT_FAILED when Razorpay says this attempt failed (the order stays
+ * payable); REFUND_REQUESTED when the money arrived for an order that was closed or already paid
+ * (A-016). The words are in docs/handoff/STOREFRONT.md.
+ */
+export const VERIFY_PAYMENT_OUTCOMES = [
+  'CONFIRMED',
+  'PAYMENT_PENDING',
+  'PAYMENT_FAILED',
+  'REFUND_REQUESTED',
+] as const;
+export type VerifyPaymentOutcome = (typeof VERIFY_PAYMENT_OUTCOMES)[number];
+export const VerifyPaymentOutcome = enumFrom(VERIFY_PAYMENT_OUTCOMES);
+
+/**
+ * Phase 3 - the money going back on an order, as the shopper is told it (the words are in
+ * docs/handoff/STOREFRONT.md). REQUESTED: started, waiting for staff or its turn; PROCESSING:
+ * Razorpay has it and the bank credits it in a few working days; PROCESSED: back with the shopper;
+ * ATTENTION: our team is resolving it - never promise a date.
+ */
+export const SHOPPER_REFUND_STATES = ['REQUESTED', 'PROCESSING', 'PROCESSED', 'ATTENTION'] as const;
+export type ShopperRefundState = (typeof SHOPPER_REFUND_STATES)[number];
+export const ShopperRefundState = enumFrom(SHOPPER_REFUND_STATES);
+
+/**
+ * A-040, BC-40 - why an entry is on `GET /admin/payments/attention`. Each names one failure a
+ * person must look at; docs/handoff/ADMIN.md gives the words and what to do for each.
+ */
+export const PAYMENT_ATTENTION_KINDS = [
+  /** Razorpay never answered the refund; only reconciliation may settle it. */
+  'REFUND_UNVERIFIED',
+  /** Locked past its timeout, or held `pending` at Razorpay for longer than usual. */
+  'REFUND_STUCK',
+  /** Razorpay processed it, and the order could not record it. */
+  'REFUND_NOT_BOOKED',
+  /** Razorpay refused or failed it: the customer has not been paid back. */
+  'REFUND_FAILED',
+  /** A closed order still holds money captured for it (A-016): approve and execute the refund. */
+  'CAPTURE_ON_CLOSED_ORDER',
+  'REVERSAL_UNVERIFIED',
+  'REVERSAL_FAILED',
+  /** Razorpay refused a Route transfer. */
+  'TRANSFER_FAILED',
+  /** A Route transfer sent with no answer, and not reported since. */
+  'TRANSFER_AMBIGUOUS',
+  /** A confirmed order's hold never became the sale. */
+  'STOCK_NOT_TAKEN',
+  /** A hold marked consumed with no stock movement recorded. */
+  'STOCK_NOT_RECORDED',
+  /** A Razorpay event that failed on every attempt it had. */
+  'WEBHOOK_FAILED',
+  /** What follows an order's confirmation keeps failing (A-029). */
+  'FOLLOW_UP_FAILING',
+  /** A delivered cash-on-delivery order whose cash was never recorded as collected (A-038). */
+  'COD_UNCOLLECTED',
+] as const;
+export type PaymentAttentionKind = (typeof PAYMENT_ATTENTION_KINDS)[number];
+export const PaymentAttentionKind = enumFrom(PAYMENT_ATTENTION_KINDS);
+
+/** BC-42 - what an order money-check row counts: paise, or things (units, rows, documents). */
+export const LEDGER_CHECK_UNITS = ['money', 'count'] as const;
+export type LedgerCheckUnit = (typeof LEDGER_CHECK_UNITS)[number];
+
 /** A hold on stock. Every RESERVED row has an expiry and an owner — see L5. */
 export const RESERVATION_STATUSES = [
   'RESERVED',
@@ -214,6 +322,8 @@ export const CANCEL_BLOCKED_REASONS = [
   'REFUNDED',
   'CANCELLED',
   'EXPIRED',
+  /** A-037: past the payment settings' cancellation window - the shopper asks staff instead. */
+  'WINDOW_CLOSED',
 ] as const;
 export type CancelBlockedReason = (typeof CANCEL_BLOCKED_REASONS)[number];
 export const CancelBlockedReason = enumFrom(CANCEL_BLOCKED_REASONS);
@@ -947,6 +1057,8 @@ export const PRICE_SOURCE_TYPES = [
   'SHIPPING_RATE',
   'TAX_CLASS',
   'ROUNDING',
+  /** A-037: a charge for the way the order is paid (the cash on delivery fee). */
+  'PAYMENT_METHOD',
 ] as const;
 export type PriceSourceType = (typeof PRICE_SOURCE_TYPES)[number];
 export const PriceSourceType = enumFrom(PRICE_SOURCE_TYPES);
@@ -1429,6 +1541,8 @@ export const PERMISSION_CODES = [
   'payment.settings.update',
   'payment.split.read',
   'payment.split.update',
+  /** A-038 (D3): record the cash a courier or crew collected on a cash-on-delivery order. */
+  'payment.cod.collect',
   'cms.page.read',
   'cms.page.create',
   'cms.page.update',

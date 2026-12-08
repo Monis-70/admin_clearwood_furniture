@@ -244,7 +244,7 @@ export function ErrorState({
 }
 
 /**
- * The 403 state. Loaded on demand: it carries the plain-language names of all 86 permissions,
+ * The 403 state. Loaded on demand: it carries the plain-language names of all 87 permissions,
  * which most page views never need.
  */
 export const PermissionNotice = dynamic(

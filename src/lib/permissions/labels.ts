@@ -1,7 +1,7 @@
 import type { Permission } from '@shared/enums';
 
 /**
- * Plain-language names for the 86 backend permission codes, used in "you need…" explanations and
+ * Plain-language names for the 87 backend permission codes, used in "you need…" explanations and
  * the role screens. `Record<Permission, …>` makes the compiler reject a missing or unknown code.
  */
 export const PERMISSION_LABELS: Readonly<Record<Permission, string>> = {
@@ -61,6 +61,7 @@ export const PERMISSION_LABELS: Readonly<Record<Permission, string>> = {
   'payment.settings.update': 'Edit payment settings',
   'payment.split.read': 'View payment splits',
   'payment.split.update': 'Edit payment splits',
+  'payment.cod.collect': 'Record cash collected on delivery',
   'cms.page.read': 'View pages and site content',
   'cms.page.create': 'Create pages and site content',
   'cms.page.update': 'Edit and publish pages and site content',

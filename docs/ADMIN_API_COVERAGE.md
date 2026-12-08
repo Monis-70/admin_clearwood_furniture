@@ -1,18 +1,18 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `a143814`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `4ef517f`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-323 admin routes are mounted under `/api/v1/admin`; every one is classified. 288 have a screen, 35 are deliberately screen-less (§4).
+325 admin routes are mounted under `/api/v1/admin`; every one is classified. 288 have a screen, 37 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
 | --- | --- | --- |
 | hold:email | MAIL_DRIVER=log: in production the message is only logged, never delivered | 4 |
-| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 15 |
+| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 17 |
 | hold:refunds | refund execution needs a live payment provider | 5 |
 | hold:returns | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | 7 |
 | hold:shipping | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | 3 |
@@ -26,7 +26,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 20 |
-| **Total** | | **323** |
+| **Total** | | **325** |
 
 ## 2. Legend
 
@@ -428,7 +428,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/customers/{id}/cart` | A customer's active cart | `order.customer.read` | — | /carts?customer=, /customers/view?id= → Customer cart | SA AD OM | — | G | **P8** ✓ |  |
 | GET | `/wishlists/stats` | Most-wishlisted products and price-drop candidates | `order.customer.read` | — | /carts?tab=wishlists → Wishlist insights | SA AD OM | — | G | **P8** ✓ |  |
 
-### Orders (limited verification) (26)
+### Orders (limited verification) (27)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -438,8 +438,9 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/orders/{id}/ledger-check` | Does the order's money balance? | `order.order.read` | — | /orders/view?id= → Ledger check (advanced) | SA AD OM | — | G | **P9** ✓ |  |
 | POST | `/orders/{id}/status` | Guarded status transition | `order.order.update` | yes | /orders/view?id= → Change status | SA AD OM | — | A | **P9** ✓ | Allowed transitions live only in the backend state machine |
 | POST | `/orders/{id}/cancel` | Cancel an order | `order.order.cancel` | yes | /orders/view?id= → Cancel order | SA AD OM | Irreversible | A | **P9** ✓ |  |
+| POST | `/orders/{id}/cod-collected` | Record the cash collected on a cash-on-delivery order | `payment.cod.collect` | yes | (hidden) → — | SA AD | — | A | **hold:payments** | New at backend 4ef517f (A-038); ADM-13 wires it in pass 5; Idempotency-Key |
 | GET | `/orders/{id}/split-preview` | What the payout split would allocate | `payment.split.read` | — | (hidden) → — | SA AD | — | G | **hold:payments** |  |
-| POST | `/orders/{id}/retry-transfers` | Retry failed payout legs | `payment.split.update` | yes | (hidden) → — | SA | — | A | **hold:payments** |  |
+| POST | `/orders/{id}/retry-transfers` | Retry failed payout legs | `payment.split.update` | yes | (hidden) → — | SA | — | A | **hold:payments** | Idempotency-Key |
 | POST | `/orders/reconcile` | Payment reconciliation sweep | `order.order.update` | yes | (hidden) → — | SA AD OM | — | A | **hold:payments** | Pending online payments only exist when Razorpay is live |
 | GET | `/orders/{orderNumber}/shipments` | Shipments and unshipped quantities of an order | `order.order.read` | — | /orders/view?id=&tab=fulfilment → Fulfilment panel | SA AD OM | — | G | **P9** ✓ |  |
 | POST | `/orders/{orderNumber}/shipments` | Draft a shipment (manual: true) | `order.order.fulfil` | yes | /orders/view?id=&tab=fulfilment → Create manual shipment | SA AD OM | — | C | **P9** ✓ | UI always sends manual: true while the courier integration is on hold; Idempotency-Key; Idempotency-Key |
@@ -459,7 +460,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/logs` | What was sent / skipped / failed | `order.order.read` | — | /orders/notifications → Notification log | SA AD OM | — | L | **P9** ✓ | Read-only; delivery is on hold (MAIL_DRIVER=log) |
 | GET | `/reports` | Operational reports (CSV or JSON totals) | computed per request | — | /orders/reports → Generate report | per kind (see notes) | — | DL | **P9** ✓ | Permission per kind: SALES_SUMMARY, GST_HSN_SUMMARY, TOP_PRODUCTS need order.order.export; INVENTORY_MOVEMENT needs catalog.inventory.read. REFUND_SUMMARY and SPLIT_PAYOUT belong to on-hold domains and are never offered |
 
-### On hold · Payments (12)
+### On hold · Payments (13)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -475,6 +476,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/payments/split-simulate` | Simulate a split | `payment.split.read` | yes | (hidden) → — | SA AD | — | P | **hold:payments** |  |
 | GET | `/webhooks` | Stored provider events | `order.order.read` | — | (hidden) → — | SA AD OM | — | L | **hold:payments** |  |
 | POST | `/webhooks/{id}/replay` | Re-process a stored event | `order.order.update` | yes | (hidden) → — | SA AD OM | — | A | **hold:payments** |  |
+| POST | `/reversals/{id}/retry` | Retry taking a partner's share of a refund back | `payment.split.update` | yes | (hidden) → — | SA | — | A | **hold:payments** | New at backend 4ef517f (A-018): Route only. Online payment starts later (lead decision L3, pass 5); Idempotency-Key |
 
 ### On hold · Refunds & returns (12)
 
@@ -500,11 +502,11 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/templates` | Notification templates | `system.setting.read` | — | (hidden) → — | SA AD | — | L | **hold:email** | Templates only matter once a delivery channel is live |
 | PUT | `/notifications/templates` | Create/update a template | `system.setting.update` | yes | (hidden) → — | SA AD | — | u | **hold:email** |  |
 
-## 4. Routes without a screen (35)
+## 4. Routes without a screen (37)
 
 | Status | Routes | Why | Re-enable when |
 | --- | --- | --- | --- |
-| hold:payments | 15 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
+| hold:payments | 17 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
 | hold:refunds | 5 | refund execution needs a live payment provider | payments are live and the refund policy is approved |
 | hold:returns | 7 | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | FEATURE_CUSTOMER_RETURNS=true |
 | hold:shipping | 3 | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | Shiprocket is verified against a live account |

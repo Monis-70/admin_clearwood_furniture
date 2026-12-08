@@ -22,8 +22,8 @@ route guards (`requirePermission`), and the permission checks inside handlers li
 
 | Role | Description (from seed) | Grant patterns | Denied | Codes |
 | --- | --- | --- | --- | --- |
-| SUPER_ADMIN | Unrestricted access, including roles, payments and the audit trail | `*` | — | 86 |
-| ADMIN | Runs the business day to day; cannot change roles or payment settings | `*` | `system.role.*`, `system.user.delete`, `payment.settings.update`, `payment.split.update` | 79 |
+| SUPER_ADMIN | Unrestricted access, including roles, payments and the audit trail | `*` | — | 87 |
+| ADMIN | Runs the business day to day; cannot change roles or payment settings | `*` | `system.role.*`, `system.user.delete`, `payment.settings.update`, `payment.split.update` | 80 |
 | CATALOG_MANAGER | Owns products, categories, attributes, media and price adjustments | `catalog.*`, `pricing.adjustment.*`, `pricing.tax.read`, `media.*`, `cms.navigation.read` | — | 36 |
 | ORDER_MANAGER | Processes orders, inventory and customer records; cannot approve refunds | `order.order.*`, `order.customer.*`, `order.refund.read`, `order.refund.create`, `catalog.product.read`, `catalog.inventory.*`, `lead.enquiry.read` | — | 15 |
 | CONTENT_MANAGER | Owns pages, banners, FAQs, navigation, media and enquiries | `cms.*`, `media.*`, `lead.enquiry.*`, `catalog.category.read`, `catalog.product.read` | — | 24 |
@@ -96,7 +96,8 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `payment.settings.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | on-hold payment routes only (reports use per-kind permissions since b5861fd) |
 | `payment.settings.update` | ⚠ | ✓ |  |  |  |  | 3 | on hold (payments) |
 | `payment.split.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | on hold (payments) |
-| `payment.split.update` | ⚠ | ✓ |  |  |  |  | 4 | on hold (payments) |
+| `payment.split.update` | ⚠ | ✓ |  |  |  |  | 5 | on hold (payments), including the reversal retry new at 4ef517f |
+| `payment.cod.collect` | ⚠ | ✓ | ✓ |  |  |  | 1 | new at backend 4ef517f (A-038): "Record cash collected on delivery"; on hold until ADM-13 wires it |
 | `cms.page.read` |  | ✓ | ✓ |  |  | ✓ | 10 | /content/pages(/edit), /content/help-centre, /content/testimonials, /content/stores, SEO preview |
 | `cms.page.create` |  | ✓ | ✓ |  |  | ✓ | 6 | same |
 | `cms.page.update` |  | ✓ | ✓ |  |  | ✓ | 17 | same + sitemap rebuild |

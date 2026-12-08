@@ -56,7 +56,7 @@ describe('SessionProvider', () => {
     signInAs();
     renderWithProviders(<Probe />);
     expect(stateText()).toBe('loading');
-    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:86'));
+    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:87'));
     expect(callsTo('/api/v1/admin/auth/me')).toHaveLength(1);
   });
 
@@ -64,7 +64,7 @@ describe('SessionProvider', () => {
     signInAs();
     expireAccessToken();
     renderWithProviders(<Probe />);
-    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:86'));
+    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:87'));
     expect(callsTo('/api/v1/admin/auth/refresh')).toHaveLength(1);
   });
 
@@ -81,7 +81,7 @@ describe('SessionProvider', () => {
     await waitFor(() => expect(stateText()).toBe('unavailable'));
     server.resetHandlers();
     act(() => api().retryBootstrap());
-    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:86'));
+    await waitFor(() => expect(stateText()).toBe('authenticated:priya@clearwood.test:87'));
   });
 
   it('signs in with the real permissions of the role and ignores the body token', async () => {

@@ -355,6 +355,8 @@ const PERMISSION_NOTES: Partial<Record<Permission, string>> = {
   'payment.settings.update': 'Changes payment provider settings. Payments are on hold.',
   'payment.split.read': 'Payout accounts and split rules. Payments are on hold.',
   'payment.split.update': 'Changes payout accounts and split rules. Payments are on hold.',
+  'payment.cod.collect':
+    'Records the cash a courier or crew collected on a cash-on-delivery order.',
   'order.refund.approve': 'Approves refunds. Refunds are on hold in this release.',
 };
 

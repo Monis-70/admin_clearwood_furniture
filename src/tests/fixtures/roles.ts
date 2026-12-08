@@ -1,6 +1,7 @@
 /**
  * Seeded role grants, resolved from backend/prisma/seed/data/roles.ts with its own resolver
- * (backend b5861fd; roles.ts unchanged since the analysis). Test fixtures only: the app never
+ * (backend b5861fd; roles.ts unchanged since the analysis). Re-resolved at 4ef517f: the new
+ * `payment.cod.collect` reaches SUPER_ADMIN and ADMIN through `*`. Test fixtures only: the app never
  * reasons about role names, it reads the permission list the API returns.
  */
 import type { Permission } from '@shared/enums';
@@ -63,6 +64,7 @@ export const ROLE_PERMISSIONS = {
     'payment.settings.update',
     'payment.split.read',
     'payment.split.update',
+    'payment.cod.collect',
     'cms.page.read',
     'cms.page.create',
     'cms.page.update',
@@ -149,6 +151,7 @@ export const ROLE_PERMISSIONS = {
     'order.customer.export',
     'payment.settings.read',
     'payment.split.read',
+    'payment.cod.collect',
     'cms.page.read',
     'cms.page.create',
     'cms.page.update',

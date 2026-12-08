@@ -16,7 +16,7 @@ const visibleIds = (role: SeededRole, phase = 10) =>
 describe('permission labels', () => {
   it('names exactly the backend permission codes', () => {
     expect(Object.keys(PERMISSION_LABELS).sort()).toEqual([...PERMISSION_CODES].sort());
-    expect(PERMISSION_CODES).toHaveLength(86);
+    expect(PERMISSION_CODES).toHaveLength(87);
   });
 
   it('labels every permission group', () => {
@@ -58,10 +58,10 @@ describe('requirements', () => {
   });
 });
 
-describe('seeded roles (backend seed, b5861fd)', () => {
+describe('seeded roles (backend seed, 4ef517f)', () => {
   it.each([
-    ['SUPER_ADMIN', 86],
-    ['ADMIN', 79],
+    ['SUPER_ADMIN', 87],
+    ['ADMIN', 80],
     ['CATALOG_MANAGER', 36],
     ['ORDER_MANAGER', 15],
     ['CONTENT_MANAGER', 24],

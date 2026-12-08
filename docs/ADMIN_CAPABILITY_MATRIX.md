@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `a143814`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `4ef517f`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -13,10 +13,10 @@ Implemented through phase **P9**.
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 288 | 6 | 294 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 34 | 0 | 34 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 36 | 0 | 36 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
-| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 117 | 117 |
-| **Total** | | **323** | **123** | **446** |
+| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
+| **Total** | | **325** | **125** | **450** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
@@ -37,7 +37,7 @@ Implemented through phase **P9**.
 | Content · Pages | 19 | 19 | 0 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
 | Media | 22 | 21 | 0 | 0 | 1 | 14 |
-| On hold · Payments | 12 | 0 | 0 | 12 | 0 | 0 |
+| On hold · Payments | 13 | 0 | 0 | 13 | 0 | 0 |
 | Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
 | Pricing · Delivery charges | 13 | 13 | 0 | 0 | 0 | 13 |
 | System · Admin users & roles | 13 | 13 | 0 | 0 | 0 | 7 |
@@ -47,7 +47,7 @@ Implemented through phase **P9**.
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
-| Orders (limited verification) | 26 | 20 | 0 | 6 | 0 | 0 |
+| Orders (limited verification) | 27 | 20 | 0 | 7 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Refunds & returns | 12 | 0 | 0 | 12 | 0 | 0 |
@@ -119,7 +119,8 @@ and the password-reset pair, which is on hold).
 | `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 0 | 0 | 2 |
 | `payment.settings.update` | ✓ |  |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.read` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
-| `payment.split.update` | ✓ |  |  |  |  | 4 | 0 | 0 | 4 |
+| `payment.split.update` | ✓ |  |  |  |  | 5 | 0 | 0 | 5 |
+| `payment.cod.collect` | ✓ | ✓ |  |  |  | 1 | 0 | 0 | 1 |
 | `cms.page.read` | ✓ | ✓ |  |  | ✓ | 10 | 10 | 0 | 0 |
 | `cms.page.create` | ✓ | ✓ |  |  | ✓ | 6 | 6 | 0 | 0 |
 | `cms.page.update` | ✓ | ✓ |  |  | ✓ | 17 | 17 | 0 | 0 |
@@ -151,18 +152,18 @@ and the password-reset pair, which is on hold).
 
 Permissions that guard no admin route (4): `order.order.export`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`.
 
-## 5. Admin mutations: security and data integrity (212)
+## 5. Admin mutations: security and data integrity (214)
 
 | Property | Mutations | Of |
 | --- | ---: | ---: |
-| CSRF token required (double submit) | 208 | 212 |
-| Permission guard on the route, computed per request, or checked in the handler | 204 | 212 |
-| Request validated by a schema (body, params or query) | 203 | 212 |
-| POST/PUT/PATCH with a validated body | 142 | 172 |
-| Idempotency-Key honoured | 18 | 212 |
-| Rate limited | 17 | 212 |
-| Versioned update (409 on a stale version) | 26 | 212 |
-| Destructive: reversible / irreversible | 21 / 43 | 212 |
+| CSRF token required (double submit) | 210 | 214 |
+| Permission guard on the route, computed per request, or checked in the handler | 206 | 214 |
+| Request validated by a schema (body, params or query) | 205 | 214 |
+| POST/PUT/PATCH with a validated body | 143 | 174 |
+| Idempotency-Key honoured | 21 | 214 |
+| Rate limited | 17 | 214 |
+| Versioned update (409 on a stale version) | 26 | 214 |
+| Destructive: reversible / irreversible | 21 / 43 | 214 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -187,7 +188,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 - `POST /catalog/import/{entity}`: in the controller, per entity (`assertImportAllowed`: `IMPORT_PERMISSIONS`, e.g. `catalog.product.import`)
 - `POST /catalog/import/jobs/{id}/commit`: in the controller, before the job is read (`assertAnyImportAllowed`), then per entity
 
-**POST/PUT/PATCH without a body schema (30)** — multipart uploads, or actions whose only input is the path:
+**POST/PUT/PATCH without a body schema (31)** — multipart uploads, or actions whose only input is the path:
 
 - `POST /auth/logout` — End this session and clear cookies
 - `POST /auth/logout-all` — End every session of the signed-in admin
@@ -214,6 +215,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 - `POST /refunds/{id}/credit-note` — Issue the credit note for a processed refund
 - `POST /returns/{returnNumber}/complete` — Close, restock and raise the refund
 - `POST /returns/{returnNumber}/receive` — Mark goods received
+- `POST /reversals/{id}/retry` — Retry taking a partner's share of a refund back
 - `POST /search/popularity/recompute` — Recompute popularity scores
 - `POST /search/reindex` — Start a (partial or full) reindex job
 - `POST /seo/sitemap/rebuild` — Rebuild the sitemap cache
@@ -380,7 +382,8 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/navigation/{key}/reorder` | R | - | `cms.navigation.update` | yes | params: menuKeyParamSchema; body: cmsReorderSchema | — | — | UI required: built |
 | POST | `/ndr/{id}/action` | A | - | `order.order.fulfil` | yes | params: idParamSchema; body: ndrActionSchema | — | — | UI required: built |
 | POST | `/orders/{id}/cancel` | A | X | `order.order.cancel` | yes | params: idParamSchema; body: orderCancelSchema | — | — | UI required: built |
-| POST | `/orders/{id}/retry-transfers` | A | - | `payment.split.update` | yes | params: idParamSchema | — | — | On hold (integration) |
+| POST | `/orders/{id}/cod-collected` | A | - | `payment.cod.collect` | yes | params: idParamSchema; body: codCollectedSchema | yes | — | On hold (integration) |
+| POST | `/orders/{id}/retry-transfers` | A | - | `payment.split.update` | yes | params: idParamSchema | yes | — | On hold (integration) |
 | POST | `/orders/{id}/status` | A | - | `order.order.update` | yes | params: idParamSchema; body: adminOrderStatusSchema | — | — | UI required: built |
 | POST | `/orders/{orderNumber}/documents/invoice` | A | X | `order.order.update` | yes | params: orderNumberParamSchema | yes | — | UI required: built |
 | POST | `/orders/{orderNumber}/refunds` | C | - | `order.refund.create` | yes | params: orderNumberParamSchema; body: refundRequestSchema | yes | — | On hold (integration) |
@@ -413,6 +416,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/returns/{returnNumber}/inspect` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnInspectSchema | — | — | On hold (integration) |
 | POST | `/returns/{returnNumber}/receive` | A | - | `order.order.update` | yes | params: returnNumberParamSchema | — | — | On hold (integration) |
 | POST | `/returns/{returnNumber}/reject` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnRejectSchema | — | — | On hold (integration) |
+| POST | `/reversals/{id}/retry` | A | - | `payment.split.update` | yes | params: idParamSchema | yes | — | On hold (integration) |
 | POST | `/roles` | C | - | `system.role.create` | yes | body: roleCreateSchema | — | — | UI required: built |
 | POST | `/search/popularity/recompute` | A | - | `catalog.product.update` | yes | — | — | — | UI required: built |
 | POST | `/search/reindex` | A | - | `catalog.product.update` | yes | query: reindexQuerySchema | — | — | UI required: built |
@@ -442,7 +446,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `a143814`. The admin shows none of them and imitates none of them.
+Not offered by the API at `4ef517f`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -455,7 +459,7 @@ Not offered by the API at `a143814`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 139 of 446 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 137 of 323 admin routes, of which
+The backend's OpenAPI document does not describe 139 of 450 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 137 of 325 admin routes, of which
 136 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

@@ -177,6 +177,8 @@ const CANCEL_BLOCKED: Readonly<Record<CancelBlockedReason, string>> = {
   REFUNDED: "This order has been refunded, so it can't be cancelled.",
   CANCELLED: 'This order is already cancelled.',
   EXPIRED: 'This order expired before it was paid, so it is already closed.',
+  // A-037: only the shopper's view applies the cancellation window; staff may cancel at any time.
+  WINDOW_CLOSED: "The customer's own cancellation window has closed.",
 };
 
 export function cancelBlockedText(reason: string | null): string {
