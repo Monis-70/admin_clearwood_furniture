@@ -99,10 +99,18 @@ export function ShipmentSheet({
                 <StatusBadge status={s.status} registry={SHIPMENT_STATUS} />
               </SheetTitle>
               <SheetDescription>
-                For order{' '}
-                <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
-                  {s.orderNumber}
-                </Link>{' '}
+                {s.orderNumber ? (
+                  <>
+                    For order{' '}
+                    <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
+                      {s.orderNumber}
+                    </Link>
+                  </>
+                ) : (
+                  <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
+                    Open its order
+                  </Link>
+                )}{' '}
                 · created {formatDateTime(s.createdAt)}
               </SheetDescription>
             </SheetHeader>

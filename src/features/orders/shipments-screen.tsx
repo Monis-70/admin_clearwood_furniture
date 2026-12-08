@@ -108,7 +108,9 @@ function Shipments() {
           onClick={() => params.setFilter('n', row.original.shipmentNumber)}
         >
           <span className="font-medium hover:underline">{row.original.shipmentNumber}</span>
-          <span className="text-xs text-muted-foreground">Order {row.original.orderNumber}</span>
+          {row.original.orderNumber ? (
+            <span className="text-xs text-muted-foreground">Order {row.original.orderNumber}</span>
+          ) : null}
         </button>
       ),
     },

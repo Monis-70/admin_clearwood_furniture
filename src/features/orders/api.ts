@@ -24,6 +24,7 @@ import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
 import { ORDER_MONEY_ERRORS } from './error-words';
+import { readShipment } from './shipment-wire';
 
 // Every orders screen and dialog reads through this module, so its refusals have words there.
 registerErrorRules(ORDER_MONEY_ERRORS);
@@ -226,18 +227,21 @@ export const ordersApi = {
     return (await apiRequest(refundsRoutes.creditNote, { params: { id }, idempotencyKey }))
       .data as OrderDocumentDto;
   },
-  async shipmentsFor(orderNumber: string, signal?: AbortSignal) {
-    return (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))
+  async shipmentsFor(orderNumber: string, signal?: AbortSignal): Promise<OrderShipments> {
+    const data = (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))
       .data as OrderShipments;
+    return {
+      ...data,
+      shipments: data.shipments.map((shipment) => readShipment(shipment, orderNumber)),
+    };
   },
   async createShipment(orderNumber: string, body: Body, idempotencyKey: string) {
-    return (
-      await apiRequest(ordersRoutes.createShipment, {
-        params: { orderNumber },
-        body,
-        idempotencyKey,
-      })
-    ).data as ShipmentDto;
+    const created = await apiRequest(ordersRoutes.createShipment, {
+      params: { orderNumber },
+      body,
+      idempotencyKey,
+    });
+    return readShipment(created.data, orderNumber);
   },
   async documents(orderNumber: string, signal?: AbortSignal) {
     return (await apiRequest(ordersRoutes.documents, { params: { orderNumber }, signal }))
@@ -267,29 +271,35 @@ export const ordersApi = {
 };
 
 export const shipmentsApi = {
-  list(query: ShipmentListQuery, signal?: AbortSignal): Promise<Page<ShipmentDto>> {
-    return apiPage<ShipmentDto>(shipmentsRoutes.list, { query: { ...query }, signal });
+  async list(query: ShipmentListQuery, signal?: AbortSignal): Promise<Page<ShipmentDto>> {
+    const page = await apiPage<unknown>(shipmentsRoutes.list, { query: { ...query }, signal });
+    return { ...page, items: page.items.map((shipment) => readShipment(shipment)) };
   },
   async get(shipmentNumber: string, signal?: AbortSignal) {
-    return (await apiRequest(shipmentsRoutes.get, { params: { shipmentNumber }, signal }))
-      .data as ShipmentDto;
+    return readShipment(
+      (await apiRequest(shipmentsRoutes.get, { params: { shipmentNumber }, signal })).data,
+    );
   },
   async assignAwb(shipmentNumber: string, body: Body, idempotencyKey: string) {
-    return (
-      await apiRequest(shipmentsRoutes.assignAwb, {
-        params: { shipmentNumber },
-        body,
-        idempotencyKey,
-      })
-    ).data as ShipmentDto;
+    return readShipment(
+      (
+        await apiRequest(shipmentsRoutes.assignAwb, {
+          params: { shipmentNumber },
+          body,
+          idempotencyKey,
+        })
+      ).data,
+    );
   },
   async cancel(shipmentNumber: string, body: { reason: string; force: boolean }) {
-    return (await apiRequest(shipmentsRoutes.cancel, { params: { shipmentNumber }, body }))
-      .data as ShipmentDto;
+    return readShipment(
+      (await apiRequest(shipmentsRoutes.cancel, { params: { shipmentNumber }, body })).data,
+    );
   },
   async setStatus(shipmentNumber: string, body: Body) {
-    return (await apiRequest(shipmentsRoutes.setStatus, { params: { shipmentNumber }, body }))
-      .data as ShipmentDto;
+    return readShipment(
+      (await apiRequest(shipmentsRoutes.setStatus, { params: { shipmentNumber }, body })).data,
+    );
   },
   ndr(query: SimpleQuery, signal?: AbortSignal): Promise<Page<NdrRecordDto>> {
     return apiPage<NdrRecordDto>(shipmentsRoutes.ndr, { query: { ...query }, signal });
