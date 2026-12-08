@@ -102,7 +102,38 @@ describe('DataTable', () => {
     expect(within(table).getByRole('cell', { name: 'Kabir Sofa' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Products' })).toBeInTheDocument();
     expect(screen.getByText('Showing 1–2 of 2')).toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: /^Details of / })).toBeNull();
     await expectNoA11yViolations(container);
+  });
+
+  it('moves a low-priority column into the row details below its width, never off-screen (UX-47)', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTable({
+      columns: [
+        columns[0]!,
+        columns[1]!,
+        { ...columns[2]!, meta: { label: 'Reference', collapse: '2xl' } },
+      ],
+      rowLabel: (row) => row.name,
+    });
+    const table = screen.getByRole('table', { name: 'Products' });
+    const header = within(table).getByRole('columnheader', { name: 'Reference' });
+    expect(header).toHaveClass('hidden', '2xl:table-cell');
+    const toggle = within(table).getByRole('button', { name: 'Details of Kabir Sofa' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle.closest('td')).toHaveClass('2xl:hidden');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const details = container.querySelector(`#${toggle.getAttribute('aria-controls')!}`)!;
+    expect(details).toHaveClass('2xl:hidden');
+    expect(within(details as HTMLElement).getByText('Reference')).toBeInTheDocument();
+    expect(within(details as HTMLElement).getByText('r1')).toBeInTheDocument();
+    await expectNoA11yViolations(container);
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(container.querySelector('[id^="row-details-"]')).toBeNull();
   });
 
   it('shows a skeleton on first load and the error state with retry', async () => {

@@ -10,8 +10,8 @@ import {
   type RowData,
   type RowSelectionState,
 } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Columns3 } from 'lucide-react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 
 import type { PaginationMeta } from '@shared/types/api';
 
@@ -52,8 +52,17 @@ export interface DataTableColumnMeta {
   pinned?: boolean;
   /** How the column appears on small screens: the card title, a detail line, or not at all. */
   mobile?: 'title' | 'detail' | 'hidden';
+  /**
+   * UX-47: the screen width below which the column leaves the table (`xl` 1280 px, `2xl` 1536 px);
+   * its value then shows in the row's details, never off-screen.
+   */
+  collapse?: 'xl' | '2xl';
   className?: string;
 }
+
+/** Literal class names, so the stylesheet keeps them: the column, and its line in the details. */
+const COLLAPSED_COLUMN = { xl: 'hidden xl:table-cell', '2xl': 'hidden 2xl:table-cell' } as const;
+const COLLAPSED_DETAIL = { xl: 'xl:hidden', '2xl': '2xl:hidden' } as const;
 
 export const dataTableFeatures = tableFeatures({
   columnVisibilityFeature,
@@ -100,6 +109,8 @@ interface DataTableProps<TData extends RowData> {
   /** Enables the checkbox column and renders these actions for the selected rows. */
   bulkActions?: (selected: TData[], clear: () => void) => ReactNode;
   canSelect?: (row: TData) => boolean;
+  /** What a row is called in the label of its details toggle ("Details of Oslo sofa"). */
+  rowLabel?: (row: TData) => string;
 }
 
 const isVisibilityState = (value: unknown): value is ColumnVisibilityState =>
@@ -156,6 +167,7 @@ export function DataTable<TData extends RowData>({
   filtered,
   bulkActions,
   canSelect,
+  rowLabel,
 }: DataTableProps<TData>) {
   const [columnVisibility, setColumnVisibility] = usePreference<ColumnVisibilityState>(
     `table:${preferenceKey ?? label}:columns`,
@@ -163,6 +175,7 @@ export function DataTable<TData extends RowData>({
     isVisibilityState,
   );
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const items = query.data?.items;
   const data = useMemo(() => items ?? [], [items]);
   const selectable = Boolean(bulkActions);
@@ -250,6 +263,23 @@ export function DataTable<TData extends RowData>({
     const titleColumn =
       visible.find((column) => column.columnDef.meta?.mobile === 'title') ??
       visible.find((c) => c.id !== '__select');
+    const collapsing = visible.filter((column) => column.columnDef.meta?.collapse);
+    // The details toggle shows while any column is out of the table: below the widest breakpoint.
+    const toggleClass = collapsing.some((column) => column.columnDef.meta?.collapse === '2xl')
+      ? COLLAPSED_DETAIL['2xl']
+      : COLLAPSED_DETAIL.xl;
+    const cellClass = (columnMeta: DataTableColumnMeta | undefined) =>
+      cn(
+        columnMeta?.align === 'right' && 'text-right',
+        columnMeta?.collapse && COLLAPSED_COLUMN[columnMeta.collapse],
+        columnMeta?.className,
+      );
+    const toggle = (id: string) =>
+      setExpanded((current) => {
+        const next = new Set(current);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      });
     body = (
       <>
         {/* `relative`: the sr-only text in cells is absolutely positioned and would otherwise
@@ -273,10 +303,7 @@ export function DataTable<TData extends RowData>({
                         aria-sort={
                           active ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined
                         }
-                        className={cn(
-                          columnMeta?.align === 'right' && 'text-right',
-                          columnMeta?.className,
-                        )}
+                        className={cellClass(columnMeta)}
                       >
                         {header.isPlaceholder
                           ? null
@@ -284,28 +311,74 @@ export function DataTable<TData extends RowData>({
                       </TableHead>
                     );
                   })}
+                  {collapsing.length > 0 ? (
+                    <TableHead scope="col" className={cn('w-10', toggleClass)}>
+                      <span className="sr-only">Details</span>
+                    </TableHead>
+                  ) : null}
                 </TableRow>
               ))}
             </TableHeader>
             <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
-                  {row.getVisibleCells().map((cell) => {
-                    const columnMeta = cell.column.columnDef.meta;
-                    return (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          columnMeta?.align === 'right' && 'text-right',
-                          columnMeta?.className,
-                        )}
-                      >
-                        <table.FlexRender cell={cell} />
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              ))}
+              {table.getRowModel().rows.map((row) => {
+                const open = expanded.has(row.id);
+                const detailsId = `row-details-${row.id}`;
+                const cells = row.getVisibleCells();
+                return (
+                  <Fragment key={row.id}>
+                    <TableRow data-state={row.getIsSelected() ? 'selected' : undefined}>
+                      {cells.map((cell) => (
+                        <TableCell key={cell.id} className={cellClass(cell.column.columnDef.meta)}>
+                          <table.FlexRender cell={cell} />
+                        </TableCell>
+                      ))}
+                      {collapsing.length > 0 ? (
+                        <TableCell className={toggleClass}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-expanded={open}
+                            aria-controls={open ? detailsId : undefined}
+                            aria-label={`Details of ${rowLabel ? rowLabel(row.original) : `row ${row.index + 1}`}`}
+                            onClick={() => toggle(row.id)}
+                          >
+                            <ChevronDown
+                              aria-hidden
+                              className={cn('transition-transform', open && 'rotate-180')}
+                            />
+                          </Button>
+                        </TableCell>
+                      ) : null}
+                    </TableRow>
+                    {open ? (
+                      <TableRow id={detailsId} className={cn('bg-muted/30', toggleClass)}>
+                        <TableCell colSpan={cells.length + 1}>
+                          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+                            {cells
+                              .filter((cell) => cell.column.columnDef.meta?.collapse)
+                              .map((cell) => (
+                                <div
+                                  key={cell.id}
+                                  className={cn(
+                                    'contents',
+                                    COLLAPSED_DETAIL[cell.column.columnDef.meta!.collapse!],
+                                  )}
+                                >
+                                  <dt className="text-muted-foreground">
+                                    {cell.column.columnDef.meta?.label}
+                                  </dt>
+                                  <dd className="min-w-0">
+                                    <table.FlexRender cell={cell} />
+                                  </dd>
+                                </div>
+                              ))}
+                          </dl>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

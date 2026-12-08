@@ -213,7 +213,7 @@ function ProductsList() {
     },
     {
       id: 'category',
-      meta: { label: 'Category', mobile: 'detail' },
+      meta: { label: 'Category', mobile: 'detail', collapse: '2xl' },
       header: 'Category',
       cell: ({ row }) =>
         row.original.primaryCategoryId ? (
@@ -246,7 +246,7 @@ function ProductsList() {
     },
     {
       id: 'completeness',
-      meta: { label: 'Complete', align: 'right', mobile: 'detail' },
+      meta: { label: 'Complete', align: 'right', mobile: 'detail', collapse: '2xl' },
       header: 'Complete',
       cell: ({ row }) => {
         const score = row.original.completenessScore;
@@ -266,6 +266,7 @@ function ProductsList() {
         label: 'Updated',
         sortKey: 'updatedAt',
         mobile: 'hidden',
+        collapse: '2xl',
         className: 'whitespace-nowrap',
       },
       header: 'Updated',
@@ -359,6 +360,7 @@ function ProductsList() {
         columns={columns}
         query={products}
         getRowId={(row) => row.id}
+        rowLabel={(row) => row.name}
         sort={{ field: params.sort, order: params.order, onChange: params.setSort }}
         onPageChange={params.setPage}
         onLimitChange={params.setLimit}
