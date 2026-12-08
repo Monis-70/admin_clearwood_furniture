@@ -104,17 +104,14 @@ test.describe('collection products (ADM-25)', () => {
 
   test('drags a product to the top and saves the order shown', async ({ page, api }) => {
     const list = await openProducts(page);
-    await expect(
-      page.getByText(
-        'Products keep their place. New ones are added at the end; drag to change the order.',
-      ),
-    ).toBeVisible();
+    await expect(page.getByText(/nothing changes on the storefront before that/)).toBeVisible();
     await page.getByTestId('drag-handle-3').dragTo(list.getByRole('listitem').first());
     await expect(list.getByRole('link')).toHaveText(['Mira Lamp', 'Teak Bench', 'Asha Chair']);
+    await expect(page.getByText('1 unsaved change')).toBeVisible();
     expect(await audit(page)).toEqual([]);
 
-    await page.getByRole('button', { name: 'Save this order' }).click();
-    await expect(page.getByText('The new order is not saved yet.')).toBeHidden();
+    await page.getByRole('button', { name: 'Save products' }).click();
+    await expect(page.getByText('1 unsaved change')).toBeHidden();
     expect(api.callsTo('POST', `${MEMBERS}/reorder`).map((call) => call.body)).toEqual([
       {
         items: [
@@ -139,8 +136,8 @@ test.describe('collection products (ADM-25)', () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    await page.getByRole('button', { name: 'Save this order' }).click();
-    await expect(page.getByText('The new order is not saved yet.')).toBeHidden();
+    await page.getByRole('button', { name: 'Save products' }).click();
+    await expect(page.getByText('1 unsaved change')).toBeHidden();
     expect(api.callsTo('POST', `${MEMBERS}/reorder`).map((call) => call.body)).toEqual([
       {
         items: [

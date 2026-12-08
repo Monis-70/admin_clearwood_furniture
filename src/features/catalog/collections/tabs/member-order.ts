@@ -23,21 +23,6 @@ export function withDraft(
   ];
 }
 
-export function moveId(ids: readonly string[], from: number, to: number): string[] {
-  if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return [...ids];
-  const next = [...ids];
-  const [id] = next.splice(from, 1);
-  next.splice(to, 0, id!);
-  return next;
-}
-
-export function sameOrder(
-  ids: readonly string[],
-  members: readonly AdminCollectionProductDto[],
-): boolean {
-  return ids.length === members.length && ids.every((id, i) => members[i]!.productId === id);
-}
-
 /**
  * The order shown, as positions 0, 1, 2…: only products whose stored position differs are sent,
  * in batches the API accepts. Products left out already hold the position they are shown at.

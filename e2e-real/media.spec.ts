@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
 import {
+  JOINS,
   apiData,
   createDraft,
   csrfHeader,
@@ -57,6 +58,12 @@ async function rowsOf(page: Page, productId: string): Promise<GalleryRow[]> {
 async function openMedia(page: Page, productId: string) {
   await page.goto(`/catalog/products/edit?id=${productId}&tab=media`);
   await expect(page.getByRole('heading', { name: 'Media & Gallery' })).toBeVisible();
+}
+
+/** UX-49 (L1): uploads, library picks and removals are a draft; one Save applies them. */
+async function saveGallery(page: Page) {
+  await page.getByRole('button', { name: 'Save gallery' }).click();
+  await expect(toast(page, 'Gallery saved')).toBeVisible();
 }
 
 async function newProduct(page: Page, key: keyof typeof ids, label: string) {
@@ -127,8 +134,9 @@ test('1. upload three images; they appear in the gallery and survive a reload', 
   kept.a2 = uniquePng();
   await page.getByLabel('Upload images').setInputFiles([png('a1'), png('a2', kept.a2), png('a3')]);
   await expect(uploads(page).getByText('3 uploaded successfully')).toBeVisible();
-  await expect(uploads(page).getByText('Added to the gallery')).toHaveCount(3);
+  await expect(uploads(page).getByText(JOINS)).toHaveCount(3);
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(3);
+  await saveGallery(page);
   expect(sent.started).toBe(3);
   expect(sent.max).toBeLessThanOrEqual(2);
 
@@ -219,6 +227,7 @@ test('2. upload four at once: one request per file, two at a time, real per-file
       .some((value) => value > 0 && value < 100),
   ).toBe(true);
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(4);
+  await saveGallery(page);
 });
 
 test('3. make image 2 primary; the old primary becomes a gallery image', async ({ page }) => {
@@ -280,8 +289,9 @@ test('5. attach an existing library image: linked, never copied', async ({ page 
   await expect(choices).toHaveCount(1);
   await choices.first().click();
   await picker.getByRole('button', { name: 'Use 1 image' }).click();
-  await expect(toast(page, '1 image added')).toBeVisible();
+  await expect(page.getByText('1 image added: save the gallery to keep it.')).toBeVisible();
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(1);
+  await saveGallery(page);
 
   const library = await apiData<{ id: string }[]>(
     page,
@@ -375,8 +385,9 @@ test('7. uploading a file the library already has offers the existing image', as
   await expect(row.getByText('This image is already in your media library.')).toBeVisible();
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(1);
   await row.getByRole('button', { name: `Use existing image for e2e-${RUN}-dup.png` }).click();
-  await expect(row.getByText('Added to the gallery')).toBeVisible();
+  await expect(row.getByText(JOINS)).toBeVisible();
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(2);
+  await saveGallery(page);
   expect(await cardNames(page)).toContain(`Image 2: e2e-${RUN}-a2.png`);
   expect(sent.statuses).toEqual([201]);
   // No second copy of the file was stored.
@@ -410,6 +421,8 @@ test('8. one refused file does not undo the others', async ({ page }) => {
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(5);
   await failed.getByRole('button', { name: `Remove e2e-${RUN}-fake.png from the list` }).click();
   await expect(failed).toHaveCount(0);
+  await saveGallery(page);
+  expect(await rowsOf(page, ids.c!)).toHaveLength(5);
 });
 
 test('9. removing an image from the product keeps the file in the library', async ({ page }) => {
@@ -417,10 +430,13 @@ test('9. removing an image from the product keeps the file in the library', asyn
   await openMedia(page, ids.a!);
   const before = await rowsOf(page, ids.a!);
   await galleryList(page).getByRole('button', { name: 'More actions for image 3' }).click();
-  await page.getByRole('menuitem', { name: 'Remove from this product…' }).click();
-  const confirm = page.getByRole('alertdialog', { name: 'Remove this image from the product?' });
-  await confirm.getByRole('button', { name: 'Remove from product' }).click();
-  await expect(toast(page, 'Image removed from this product')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Remove from this product' }).click();
+  // Dimmed with Undo until Save: nothing has left the product yet.
+  await expect(
+    galleryList(page).getByRole('listitem').nth(2).getByText('Leaves on save'),
+  ).toBeVisible();
+  expect(await rowsOf(page, ids.a!)).toHaveLength(3);
+  await saveGallery(page);
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(2);
   const file = await apiData<{ id: string; deletedAt: string | null }>(
     page,

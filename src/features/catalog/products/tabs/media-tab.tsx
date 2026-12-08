@@ -3,14 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, ImagePlus, Images, TriangleAlert } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 import type { MediaAssetDto, ProductMediaItemDto } from '@shared/types/media';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
-import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { EmptyState, ErrorState } from '@/components/patterns/states';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/surface';
@@ -38,17 +37,22 @@ import { CustomerView } from './media/customer-view';
 import { GALLERY_DRAG_TYPE, GalleryCard } from './media/gallery-card';
 import {
   ROLE_LABELS,
+  addImages,
   changeCount,
+  isNewId,
   moveItem,
   patchItem,
   planSave,
   reconcile,
+  removeImage,
+  restoreImage,
   scopeLabel,
   scopeOptions,
+  shownItem,
   type Draft,
   type DraftItem,
 } from './media/gallery-model';
-import { useProductUploads, type AttachState } from './media/use-product-uploads';
+import { useProductUploads, type PlaceState } from './media/use-product-uploads';
 
 const MediaPicker = dynamic(
   () => import('@/features/media/media-picker').then((m) => m.MediaPicker),
@@ -129,7 +133,6 @@ type Dialog =
   | { kind: 'picker' }
   | { kind: 'preview'; index: number }
   | { kind: 'details'; id: string }
-  | { kind: 'remove'; id: string }
   | { kind: 'delete-file'; id: string }
   | null;
 
@@ -166,7 +169,11 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
   const changes = changeCount(plan);
   const dirty = changes > 0;
   const scopes = scopeOptions(product.variants, attributes.data ?? []);
-  const hasPrimary = server.some((item) => item.role === 'PRIMARY');
+  // Uploads finish between renders: they join the draft as it is then, never a stale copy.
+  const latest = useRef({ view, server });
+  useEffect(() => {
+    latest.current = { view, server };
+  });
 
   /** Everything that shows this product's images reloads from the API; nothing is patched by hand. */
   const refresh = () =>
@@ -180,12 +187,16 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
   const allowedMime = limits?.allowedImageMime ?? [];
   const minSide = limits?.minProductImageDimension ?? 0;
   const uploads = useProductUploads({
-    productId: product.id,
-    hasPrimary,
     validate: (file) =>
       limits ? fileProblem(file, { allowedMime, maxUploadSizeMb: limits.maxUploadSizeMb }) : null,
     inspect: (file) => productImageProblem(file, minSide),
-    onAttached: () => void refresh(),
+    onReady: (asset) => {
+      if (latest.current.view.some((item) => item.mediaId === asset.id && !item.removed)) {
+        return 'already';
+      }
+      setDraft((current) => addImages(reconcile(current, latest.current.server), [asset]).draft);
+      return 'added';
+    },
   });
 
   useUnsavedChangesGuard(
@@ -215,10 +226,33 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
   const move = (from: number, to: number) => setDraft(moveItem(view, from, to));
 
   const save = useMutation({
+    // In the API's order: attach, detach, the files' own fields, the rows' fields (a promotion to
+    // Primary last), then the order. A refusal stops there; what came before it is stored.
     mutationFn: async () => {
+      for (const entry of plan.attach) {
+        try {
+          await mediaApi.attach(product.id, [
+            { mediaId: entry.mediaId, role: entry.role, ...entry.fields },
+          ]);
+        } catch (error) {
+          // Attached meanwhile (another admin): it is in the gallery already.
+          if (!(isApiError(error) && error.status === 409)) throw error;
+        }
+      }
+      for (const id of plan.detach) await mediaApi.detach(product.id, id);
       for (const asset of plan.assets) await mediaApi.update(asset.mediaId, asset.patch);
       for (const item of plan.items) await mediaApi.updateItem(product.id, item.id, item.patch);
-      if (plan.reorder) await mediaApi.reorder(product.id, plan.reorder);
+      if (!plan.reorder) return;
+      // Added images have ids only now: read them back by their file.
+      const stored = await mediaApi.productMedia(product.id);
+      const byMedia = new Map(stored.map((item) => [item.mediaId, item.id]));
+      const ids = plan.reorder.flatMap(
+        (id) => (isNewId(id) ? byMedia.get(id.slice('new:'.length)) : id) ?? [],
+      );
+      await mediaApi.reorder(
+        product.id,
+        ids.map((id, position) => ({ id, position })),
+      );
     },
     onSuccess: async () => {
       await refresh();
@@ -229,47 +263,24 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
     onError: () => void refresh(),
   });
 
-  const pick = useMutation({
-    mutationFn: async (assets: MediaAssetDto[]) => {
-      let added = 0;
-      let already = 0;
-      let primaryGiven = hasPrimary;
-      let failure: unknown = null;
-      for (const asset of assets) {
-        const role = primaryGiven ? 'GALLERY' : 'PRIMARY';
-        try {
-          await mediaApi.attach(product.id, [{ mediaId: asset.id, role }]);
-          added += 1;
-          primaryGiven = true;
-        } catch (error) {
-          if (isApiError(error) && error.status === 409) already += 1;
-          else failure ??= error;
-        }
-      }
-      return { added, already, failure };
-    },
-    onSuccess: async ({ added, already, failure }) => {
-      await refresh();
-      setDialog(null);
-      if (added > 0 || already > 0) {
-        notifySuccess(
-          `${formatCount(added, 'image')} added`,
-          already > 0
-            ? `${formatCount(already, 'image was', 'images were')} already in this gallery.`
-            : undefined,
-        );
-      }
-      if (failure) notifyError(failure, 'Some images could not be added');
-    },
-  });
-
-  const detach = useMutation({
-    mutationFn: (item: ProductMediaItemDto) => mediaApi.detach(product.id, item.id),
-    onSuccess: async () => {
-      await refresh();
-      notifySuccess('Image removed from this product', 'It stays in the media library.');
-    },
-  });
+  /** Library files join the draft; they are attached when the gallery is saved. */
+  const choose = (assets: MediaAssetDto[]) => {
+    const result = addImages(view, assets);
+    setDraft(result.draft);
+    setDialog(null);
+    setNotice(
+      [
+        result.added > 0
+          ? `${formatCount(result.added, 'image')} added: save the gallery to keep ${result.added === 1 ? 'it' : 'them'}.`
+          : null,
+        result.already > 0
+          ? `${formatCount(result.already, 'image was', 'images were')} already in this gallery.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  };
 
   const restoreFile = useMutation({
     mutationFn: (item: ProductMediaItemDto) => mediaApi.restore(item.mediaId),
@@ -308,18 +319,18 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
 
   const uploadExtra = (item: UploadItem) =>
     item.status === 'done' ? (
-      <AttachStatus
+      <PlaceStatus
         item={item}
-        state={uploads.attach[item.id]}
-        onUseExisting={() => uploads.attachExisting(item)}
-        onRetry={() => uploads.retryAttach(item)}
+        state={uploads.placed[item.id]}
+        onUseExisting={() => uploads.addExisting(item)}
       />
     ) : null;
 
   const entries = view.flatMap((draftItem) => {
-    const item = byId.get(draftItem.id);
+    const item = shownItem(draftItem, byId.get(draftItem.id));
     return item ? [{ item, draft: draftItem, scope: scopeLabel(draftItem.scope, scopes) }] : [];
   });
+  const staying = entries.filter((entry) => !entry.draft.removed);
   const dialogItem =
     dialog && 'id' in dialog ? entries.find((entry) => entry.item.id === dialog.id) : undefined;
   const changedIds = new Set([
@@ -328,18 +339,18 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
       server.filter((item) => item.mediaId === asset.mediaId).map((item) => item.id),
     ),
   ]);
-  const primaryMissing = !view.some((item) => item.role === 'PRIMARY');
+  const primaryMissing = !staying.some((entry) => entry.draft.role === 'PRIMARY');
 
   return (
     <section aria-labelledby="gallery-heading" className="flex flex-col gap-4">
       <Intro />
 
       <GallerySummary
-        count={view.length}
+        count={staying.length}
         primaryMissing={primaryMissing}
-        scoped={view.filter((item) => item.scope !== '').length}
+        scoped={staying.filter((entry) => entry.draft.scope !== '').length}
         notReady={
-          server.filter((item) => item.media.deletedAt || item.media.status !== 'READY').length
+          staying.filter(({ item }) => item.media.deletedAt || item.media.status !== 'READY').length
         }
       />
 
@@ -426,14 +437,27 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
                 total={entries.length}
                 scope={scope}
                 changed={changedIds.has(item.id)}
+                added={Boolean(draftItem.added)}
+                removed={Boolean(draftItem.removed)}
                 dragging={dragFrom === index}
                 dropTarget={dropAt === index && dragFrom !== null && dragFrom !== index}
-                canDeleteFile={canDeleteFile}
+                canDeleteFile={canDeleteFile && !draftItem.added}
                 onChange={(change) => edit(item.id, change)}
                 onMove={(to) => move(index, to)}
                 onPreview={() => setDialog({ kind: 'preview', index })}
                 onDetails={() => setDialog({ kind: 'details', id: item.id })}
-                onRemove={() => setDialog({ kind: 'remove', id: item.id })}
+                onRemove={() => {
+                  setDraft(removeImage(view, item.id));
+                  setNotice(
+                    draftItem.added
+                      ? `${item.media.originalName} taken out of the gallery again.`
+                      : `${item.media.originalName} leaves this product when the gallery is saved.`,
+                  );
+                }}
+                onRestore={() => {
+                  setDraft(restoreImage(view, item.id));
+                  setNotice(`${item.media.originalName} stays in the gallery.`);
+                }}
                 onDeleteFile={() => setDialog({ kind: 'delete-file', id: item.id })}
                 onRestoreFile={() => restoreFile.mutate(item)}
                 onDragStart={onDragStart(index)}
@@ -483,11 +507,11 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
       {dialog?.kind === 'picker' ? (
         <MediaPicker
           title={`Select images for ${product.name}`}
-          attachedIds={new Set(server.map((item) => item.mediaId))}
+          attachedIds={new Set(staying.map((entry) => entry.item.mediaId))}
           minSide={minSide}
           onClose={() => setDialog(null)}
-          busy={pick.isPending}
-          onChoose={(assets) => pick.mutate(assets)}
+          busy={false}
+          onChoose={choose}
         />
       ) : null}
       {dialog?.kind === 'preview' ? (
@@ -509,20 +533,7 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
           onClose={() => setDialog(null)}
         />
       ) : null}
-      {dialog?.kind === 'remove' && dialogItem ? (
-        <LazyConfirmDialog
-          open
-          onOpenChange={(open) => (open ? undefined : setDialog(null))}
-          title="Remove this image from the product?"
-          description={`${dialogItem.item.media.originalName} leaves this gallery only. The file stays in the media library and anything else using it keeps it.`}
-          confirmLabel="Remove from product"
-          level="standard"
-          onConfirm={async () => {
-            await detach.mutateAsync(dialogItem.item);
-            setDialog(null);
-          }}
-        />
-      ) : null}
+
       {dialog?.kind === 'delete-file' && dialogItem ? (
         <DeleteFileDialog
           item={dialogItem.item}
@@ -577,65 +588,44 @@ function GallerySummary({
   );
 }
 
-function AttachStatus({
+function PlaceStatus({
   item,
   state,
   onUseExisting,
-  onRetry,
 }: {
   item: UploadItem;
-  state: AttachState | undefined;
+  state: PlaceState | undefined;
   onUseExisting(): void;
-  onRetry(): void;
 }) {
-  if (!state) {
-    if (!item.deduplicated || !item.asset) return null;
+  if (state === 'added') {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-        <img
-          src={renditionUrl(item.asset, 120)}
-          alt=""
-          className="size-8 rounded bg-muted object-cover"
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-label={`Use existing image for ${item.file.name}`}
-          onClick={onUseExisting}
-        >
-          Use existing image
-        </Button>
-      </div>
+      <p className="flex items-center gap-1 text-xs text-success">
+        <CircleCheck aria-hidden className="size-3.5" />
+        In the media library; joins this product when the gallery is saved
+      </p>
     );
   }
-  switch (state.kind) {
-    case 'attaching':
-      return <p className="text-xs text-muted-foreground">Adding to the gallery…</p>;
-    case 'attached':
-      return (
-        <p className="flex items-center gap-1 text-xs text-success">
-          <CircleCheck aria-hidden className="size-3.5" />
-          Added to the gallery
-        </p>
-      );
-    case 'already':
-      return <p className="text-xs text-muted-foreground">Already in this gallery.</p>;
-    case 'failed':
-      return (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
-          <span>In the media library, but not added to this product: {state.message}</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={`Try adding again: ${item.file.name}`}
-            onClick={onRetry}
-          >
-            Try adding again
-          </Button>
-        </div>
-      );
+  if (state === 'already') {
+    return <p className="text-xs text-muted-foreground">Already in this gallery.</p>;
   }
+  if (!item.deduplicated || !item.asset) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
+      <img
+        src={renditionUrl(item.asset, 120)}
+        alt=""
+        className="size-8 rounded bg-muted object-cover"
+      />
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-label={`Use existing image for ${item.file.name}`}
+        onClick={onUseExisting}
+      >
+        Use existing image
+      </Button>
+    </div>
+  );
 }

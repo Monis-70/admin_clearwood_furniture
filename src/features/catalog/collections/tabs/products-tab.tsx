@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Undo2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type DragEvent, type ReactNode } from 'react';
 
@@ -10,12 +10,14 @@ import type { AdminCollectionProductDto } from '@shared/types/catalogAdmin';
 import { DataTablePagination } from '@/components/patterns/data-table/data-table-pagination';
 import { PAGE_SIZES } from '@/components/patterns/data-table/use-list-params';
 import { FormAlert } from '@/components/patterns/form/form-alert';
+import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
-import { formatNumber } from '@/lib/format/datetime';
+import { formatCount, formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -27,7 +29,19 @@ import { ProductSearch } from '../../product-search';
 import { productHref } from '../../products/href';
 import { collectionKeys, collectionsApi, type CollectionDetail } from '../api';
 
-import { MEMBER_DRAG_TYPE, moveId, reorderBatches, sameOrder, withDraft } from './member-order';
+import {
+  addMember,
+  draftMember,
+  memberChanges,
+  memberRows,
+  moveMember,
+  reconcileMembers,
+  removeMember,
+  restoreMember,
+  type MemberChanges,
+  type MembersDraft,
+} from './collection-draft';
+import { MEMBER_DRAG_TYPE, reorderBatches, withDraft } from './member-order';
 
 /** Saving products sends the whole list, at most 1,000, so a manual collection is read whole. */
 const PAGE_LIMIT = 100;
@@ -46,15 +60,6 @@ async function wholeList(collectionId: string, signal?: AbortSignal) {
 }
 
 const membersKey = (id: string) => [...collectionKeys.detail(id), 'members'] as const;
-
-/** What one click changes. It is applied to a fresh read, never to the list on screen. */
-type MemberChange = { add: string } | { remove: string };
-
-function applyChange(current: readonly string[], change: MemberChange): string[] {
-  if ('add' in change)
-    return current.includes(change.add) ? [...current] : [...current, change.add];
-  return current.filter((id) => id !== change.remove);
-}
 
 export function ProductsTab({ collection }: { collection: CollectionDetail }) {
   return collection.type === 'MANUAL' ? (
@@ -76,15 +81,27 @@ function Heading({ total, children }: { total: number; children: ReactNode }) {
   );
 }
 
-function MemberCells({ member, number }: { member: AdminCollectionProductDto; number: number }) {
+function MemberCells({
+  member,
+  number,
+  removed = false,
+}: {
+  member: AdminCollectionProductDto;
+  /** Its place once saved; none for a product leaving on Save. */
+  number: number | null;
+  removed?: boolean;
+}) {
   return (
     <>
       <span className="tabular w-8 shrink-0 text-right text-muted-foreground">
-        {formatNumber(number)}
+        {number === null ? '' : formatNumber(number)}
       </span>
       <Link
         href={productHref(member.productId)}
-        className="min-w-0 flex-1 truncate font-medium hover:underline"
+        className={cn(
+          'min-w-0 flex-1 truncate font-medium hover:underline',
+          removed && 'text-muted-foreground line-through',
+        )}
       >
         {member.name}
       </Link>
@@ -94,6 +111,10 @@ function MemberCells({ member, number }: { member: AdminCollectionProductDto; nu
   );
 }
 
+/**
+ * A hand-picked collection (UX-49, L1): adding, removing and reordering change a draft; Save sends
+ * it in the API's order (who is in, then where), and a refused step leaves the rest unsaved.
+ */
 function ManualProducts({ collection }: { collection: CollectionDetail }) {
   const { canCall } = usePermissions();
   const queryClient = useQueryClient();
@@ -102,54 +123,63 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
     queryFn: ({ signal }) => wholeList(collection.id, signal),
     ...cachePolicy.list,
   });
-  const [draft, setDraft] = useState<string[] | null>(null);
+  const [draft, setDraft] = useState<MembersDraft | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
+
+  const server = members.data?.items ?? [];
+  const view = reconcileMembers(draft, server);
+  const rows = memberRows(view, server);
+  const changes = memberChanges(view, server);
+  const dirty = changes.count > 0;
+  useUnsavedChangesGuard(
+    dirty,
+    'This collection has unsaved product changes. Leave this page and lose them?',
+  );
 
   /** Every write is followed by a fresh read, so the list shows what is stored. */
   const reread = async () => {
     void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
     await queryClient.invalidateQueries({ queryKey: collectionKeys.all });
   };
-  const replace = useMutation({
-    mutationFn: async (change: MemberChange) => {
-      // The PUT replaces the whole membership, so a product added since the list was read (the
-      // bulk "Add to a collection", another admin) would be dropped if the list on screen were
-      // sent. The ids come from a read made for this write.
-      const fresh = await queryClient.fetchQuery({
-        queryKey: membersKey(collection.id),
-        queryFn: ({ signal }) => wholeList(collection.id, signal),
-        staleTime: 0,
-      });
-      // Grown past one saved list meanwhile: the tab now says so and offers no change.
-      if (!fresh.complete) return null;
-      const current = fresh.items.map((member) => member.productId);
-      const next = applyChange(current, change);
-      if (next.length !== current.length) await collectionsApi.setProducts(collection.id, next);
-      return next.length;
-    },
-    onSuccess: async (count) => {
-      await reread();
-      if (count === null) return;
-      notifySuccess(
-        'Collection products saved',
-        `${count} product${count === 1 ? '' : 's'} in ${collection.name}.`,
-      );
-    },
-  });
-  const saveOrder = useMutation({
-    mutationFn: async (list: readonly AdminCollectionProductDto[]) => {
-      for (const items of reorderBatches(list)) {
-        await collectionsApi.reorderProducts(collection.id, items);
+  const freshMembers = () =>
+    queryClient.fetchQuery({
+      queryKey: membersKey(collection.id),
+      queryFn: ({ signal }) => wholeList(collection.id, signal),
+      staleTime: 0,
+    });
+  const save = useMutation({
+    mutationFn: async (plan: MemberChanges) => {
+      if (plan.added.length > 0 || plan.removed.length > 0) {
+        // The PUT replaces the whole membership, so it is built on a read made for this write: a
+        // product added elsewhere meanwhile (the bulk "Add to a collection", another admin) stays.
+        const fresh = await freshMembers();
+        // Grown past one saved list meanwhile: the tab now says so and saves nothing.
+        if (!fresh.complete) return false;
+        const current = fresh.items.map((member) => member.productId);
+        const leaving = new Set(plan.removed);
+        await collectionsApi.setProducts(collection.id, [
+          ...current.filter((id) => !leaving.has(id)),
+          ...plan.added.filter((id) => !current.includes(id)),
+        ]);
       }
+      if (plan.moved) {
+        // Positions are sent from a read of where the API put every product.
+        const placed = await freshMembers();
+        for (const items of reorderBatches(withDraft(plan.desired, placed.items))) {
+          await collectionsApi.reorderProducts(collection.id, items);
+        }
+      }
+      return true;
     },
-    onSuccess: async () => {
+    onSuccess: async (saved, plan) => {
       await reread();
+      if (!saved) return;
       setDraft(null);
-      notifySuccess('Order saved');
+      notifySuccess('Collection products saved', `${formatCount(plan.count, 'change')} saved.`);
     },
-    // A failed batch may follow a saved one: read the stored positions before a retry.
+    // What was applied before a refusal is stored; the rest stays as unsaved changes.
     onError: () => void reread(),
   });
 
@@ -161,24 +191,30 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
   const open = !collection.deletedAt && complete;
   const canEdit = open && canCall(collectionsRoutes.setProducts);
   const canReorder = open && canCall(collectionsRoutes.reorderProducts);
-  const busy = replace.isPending || saveOrder.isPending;
-  const ids = items.map((member) => member.productId);
-  const list = withDraft(draft, items);
-  const dirty = !sameOrder(
-    list.map((member) => member.productId),
-    items,
-  );
+  const busy = save.isPending;
+  const listed = new Set(rows.filter((row) => !row.removed).map((row) => row.member.productId));
+  const keptIds = rows.filter((row) => !row.removed).map((row) => row.member.productId);
+  const kept = keptIds.length;
+  const numbered = rows.map((row) => ({
+    ...row,
+    number: row.removed ? null : keptIds.indexOf(row.member.productId) + 1,
+  }));
 
+  const edit = (next: MembersDraft, message: string) => {
+    setDraft(next);
+    setNotice(message);
+  };
+  const keptIndexes = numbered.flatMap((row, index) => (row.removed ? [] : [index]));
+  /** The nearest row above or below that stays: a row leaving on save is stepped over. */
+  const neighbour = (index: number, step: -1 | 1) =>
+    keptIndexes[keptIndexes.indexOf(index) + step] ?? -1;
   const move = (from: number, to: number) => {
-    const moved = list[from];
-    if (!moved || from === to || to < 0 || to >= list.length) return;
-    const next = moveId(
-      list.map((member) => member.productId),
-      from,
-      to,
-    );
-    setDraft(sameOrder(next, items) ? null : next);
-    setNotice(`${moved.name} moved to position ${to + 1} of ${list.length}.`);
+    const row = numbered[from];
+    if (!row || row.removed || from === to || to < 0) return;
+    const next = moveMember(view, from, to);
+    const position =
+      next.order.filter((id) => !next.removed.has(id)).indexOf(row.member.productId) + 1;
+    edit(next, `${row.member.name} moved to position ${position} of ${kept}. Not saved yet.`);
   };
   const endDrag = () => {
     setDragFrom(null);
@@ -217,21 +253,22 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
         </Alert>
       ) : canEdit || canReorder ? (
         <Alert tone="info" live="off">
-          Products keep their place. New ones are added at the end; drag to change the order.
+          Add, remove and reorder, then choose Save products: nothing changes on the storefront
+          before that. New products go at the end; drag or use the arrows to change the order.
         </Alert>
       ) : null}
-      <FormAlert error={replace.error ?? saveOrder.error} />
       {canEdit ? (
         <ProductSearch
           label="Add a product"
           actionLabel="Add"
-          exclude={new Set(ids)}
+          exclude={listed}
           onPick={(product) => {
-            if (!busy) replace.mutate({ add: product.id });
+            if (!busy)
+              edit(addMember(view, draftMember(product)), `${product.name} added. Not saved yet.`);
           }}
         />
       ) : null}
-      {list.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           title="No products yet"
           description={canEdit ? 'Search above to add the first product.' : undefined}
@@ -242,7 +279,7 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
           className="flex flex-col divide-y rounded-md border"
           aria-label="Products in this collection"
         >
-          {list.map((member, index) => (
+          {numbered.map(({ member, added, removed, number }, index) => (
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a drop target for pointer drags; the move buttons do the same by keyboard and touch
             <li
               key={member.productId}
@@ -250,6 +287,7 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
               onDrop={canReorder ? onDrop(index) : undefined}
               className={cn(
                 'flex items-center gap-2 px-3 py-2 text-sm',
+                removed && 'bg-muted/40',
                 dragFrom === index && 'opacity-50',
                 dropAt === index &&
                   dragFrom !== null &&
@@ -260,25 +298,30 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
               {canReorder ? (
                 // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- a pointer-only drag handle; the move buttons are the keyboard and touch equivalent
                 <span
-                  draggable={!busy}
+                  draggable={!busy && !removed}
                   onDragStart={onDragStart(index)}
                   onDragEnd={endDrag}
-                  title="Drag to change the order"
+                  title={removed ? undefined : 'Drag to change the order'}
                   data-testid={`drag-handle-${index + 1}`}
-                  className="hidden cursor-grab text-muted-foreground active:cursor-grabbing sm:inline-flex"
+                  className={cn(
+                    'hidden text-muted-foreground sm:inline-flex',
+                    removed ? 'invisible' : 'cursor-grab active:cursor-grabbing',
+                  )}
                 >
                   <GripVertical aria-hidden className="size-4" />
                 </span>
               ) : null}
-              <MemberCells member={member} number={index + 1} />
-              {canReorder ? (
+              <MemberCells member={member} number={number} removed={removed} />
+              {added ? <Badge tone="info">Added</Badge> : null}
+              {removed ? <Badge tone="neutral">Leaves on save</Badge> : null}
+              {canReorder && !removed ? (
                 <span className="flex">
                   <Button
                     size="icon-sm"
                     variant="ghost"
                     aria-label={`Move ${member.name} up`}
-                    disabled={index === 0 || saveOrder.isPending}
-                    onClick={() => move(index, index - 1)}
+                    disabled={neighbour(index, -1) < 0 || busy}
+                    onClick={() => move(index, neighbour(index, -1))}
                   >
                     <ArrowUp aria-hidden />
                   </Button>
@@ -286,20 +329,40 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
                     size="icon-sm"
                     variant="ghost"
                     aria-label={`Move ${member.name} down`}
-                    disabled={index === list.length - 1 || saveOrder.isPending}
-                    onClick={() => move(index, index + 1)}
+                    disabled={neighbour(index, 1) < 0 || busy}
+                    onClick={() => move(index, neighbour(index, 1))}
                   >
                     <ArrowDown aria-hidden />
                   </Button>
                 </span>
               ) : null}
-              {canEdit ? (
+              {canEdit && removed ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Undo removing ${member.name}`}
+                  disabled={busy}
+                  onClick={() =>
+                    edit(restoreMember(view, member.productId), `${member.name} stays in.`)
+                  }
+                >
+                  <Undo2 aria-hidden />
+                  Undo
+                </Button>
+              ) : canEdit ? (
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   aria-label={`Remove ${member.name} from the collection`}
                   disabled={busy}
-                  onClick={() => replace.mutate({ remove: member.productId })}
+                  onClick={() =>
+                    edit(
+                      removeMember(view, member.productId),
+                      added
+                        ? `${member.name} taken out again.`
+                        : `${member.name} leaves the collection on save.`,
+                    )
+                  }
                 >
                   <X aria-hidden />
                 </Button>
@@ -311,15 +374,28 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
       <p className="sr-only" aria-live="polite">
         {notice}
       </p>
-      {canReorder && dirty ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <p className="mr-auto text-sm text-muted-foreground">The new order is not saved yet.</p>
-          <Button variant="ghost" disabled={saveOrder.isPending} onClick={() => setDraft(null)}>
-            Discard order
-          </Button>
-          <Button loading={saveOrder.isPending} onClick={() => saveOrder.mutate(list)}>
-            Save this order
-          </Button>
+      {dirty || save.isPending || save.error ? (
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 border-t bg-background px-1 py-3">
+          <FormAlert error={save.error} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span role="status" className="mr-auto text-sm text-muted-foreground">
+              {dirty ? formatCount(changes.count, 'unsaved change') : 'All changes saved'}
+            </span>
+            <Button
+              variant="ghost"
+              disabled={!dirty || busy}
+              onClick={() => {
+                setDraft(null);
+                save.reset();
+                setNotice('Changes discarded.');
+              }}
+            >
+              Discard
+            </Button>
+            <Button loading={busy} disabled={!dirty || !open} onClick={() => save.mutate(changes)}>
+              Save products
+            </Button>
+          </div>
         </div>
       ) : null}
     </section>

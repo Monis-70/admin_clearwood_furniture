@@ -355,6 +355,11 @@ test.describe('top workflows (Pass 4)', () => {
       }),
     );
     await expect(page.getByText('Primary', { exact: true }).first()).toBeVisible();
+    // UX-49 (L1): the upload is in the library at once; the gallery takes it on Save.
+    await steps.run('Save gallery', () =>
+      page.getByRole('button', { name: 'Save gallery' }).click(),
+    );
+    await expect(page.getByText('Gallery saved').first()).toBeVisible();
 
     await steps.run('Specifications', () =>
       sections.getByRole('link', { name: /^Specifications/ }).click(),
@@ -378,7 +383,7 @@ test.describe('top workflows (Pass 4)', () => {
       page.getByRole('button', { name: 'Publish now' }).first().click(),
     );
     await expect(page.getByText('Product published').first()).toBeVisible();
-    steps.report(20);
+    steps.report(21);
   });
 
   test('a hand-picked collection: created, two products added, reordered, one removed', async ({
@@ -411,15 +416,15 @@ test.describe('top workflows (Pass 4)', () => {
           .first()
           .click(),
       );
-      await expect(page.getByText(/Collection products saved/).first()).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Products in this collection' }).getByRole('link', {
+          name,
+        }),
+      ).toBeVisible();
     }
     await steps.run('Move the bookshelf up', () =>
       page.getByRole('button', { name: 'Move Kaveri Sheesham Five-Shelf Bookshelf up' }).click(),
     );
-    await steps.run('Save this order', () =>
-      page.getByRole('button', { name: 'Save this order' }).click(),
-    );
-    await expect(page.getByText('Order saved').first()).toBeVisible();
     await steps.run('Remove the sofa', () =>
       page
         .getByRole('button', {
@@ -427,11 +432,15 @@ test.describe('top workflows (Pass 4)', () => {
         })
         .click(),
     );
+    // UX-49 (L1): adding, reordering and removing were one draft; one Save stores them.
+    await expect(page.getByText('1 unsaved change')).toBeVisible();
+    await steps.run('Save products', () =>
+      page.getByRole('button', { name: 'Save products' }).click(),
+    );
+    await expect(page.getByText('Collection products saved').first()).toBeVisible();
     await expect(
-      page.getByRole('button', {
-        name: 'Remove Kaveri Sheesham Three-Seater Sofa from the collection',
-      }),
-    ).toBeHidden();
+      page.getByRole('list', { name: 'Products in this collection' }).getByRole('link'),
+    ).toHaveText(['Kaveri Sheesham Five-Shelf Bookshelf']);
     steps.report(11);
   });
 

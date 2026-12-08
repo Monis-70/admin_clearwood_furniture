@@ -7,6 +7,9 @@ import { RUN } from './stack';
 
 export const SOFAS = 'cmuhdg3og008dr9gkp8k4fm0y';
 
+/** An upload's status in a product gallery (UX-49, L1): the gallery attaches it on Save. */
+export const JOINS = 'In the media library; joins this product when the gallery is saved';
+
 /** The toast region the app announces saves in. */
 export const toast = (page: Page, text: string | RegExp) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text }).first();

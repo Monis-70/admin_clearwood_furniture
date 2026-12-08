@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { SOFAS, createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
+import { JOINS, SOFAS, createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
 import { RUN, appears, expectAccessible, signInAsSuperAdmin, trackApi } from './stack';
 
 /**
@@ -186,9 +186,10 @@ test('products: fix every publish blocker, publish, unpublish', async ({ page })
     mimeType: 'image/png',
     buffer: uniquePng(),
   });
-  await expect(
-    page.getByRole('region', { name: 'Uploads' }).getByText('Added to the gallery'),
-  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Uploads' }).getByText(JOINS)).toBeVisible();
+  // UX-49 (L1): the gallery takes the upload on Save.
+  await page.getByRole('button', { name: 'Save gallery' }).click();
+  await expect(toast(page, 'Gallery saved')).toBeVisible();
 
   await expect(blockers()).toHaveCount(0);
   await expect(attention).toHaveAccessibleName('Ready');
@@ -317,20 +318,22 @@ test('collections: create, add products, order them and delete', async ({ page }
   await expect(page).toHaveURL(/tab=products/);
 
   const members = page.getByRole('region', { name: /^Products/ });
+  const list = page.getByRole('list', { name: 'Products in this collection' });
   for (const term of ['Trikon', 'Amber']) {
     await members.getByLabel('Add a product').fill(term);
     await members
       .getByRole('button', { name: /^.+ Add / })
       .first()
       .click();
-    await expect(toast(page, 'Collection products saved')).toBeVisible();
   }
-  const list = page.getByRole('list', { name: 'Products in this collection' });
+  // UX-49 (L1): the two additions are one draft until Save.
   await expect(list.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Save products' }).click();
+  await expect(toast(page, 'Collection products saved')).toBeVisible();
   const first = (await list.getByRole('link').first().textContent())!.trim();
   await list.getByRole('button', { name: `Move ${first} down` }).click();
-  await page.getByRole('button', { name: 'Save this order' }).click();
-  await expect(toast(page, 'Order saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Save products' }).click();
+  await expect(page.getByText('1 unsaved change')).toBeHidden();
   await expectAccessible(page);
 
   const workbench = page.getByRole('complementary', { name: 'Collection workbench' });
@@ -361,7 +364,7 @@ test('media: upload, attach from the library, reorder, make primary, remove', as
   });
   const uploads = page.getByRole('region', { name: 'Uploads' });
   await expect(uploads.getByText('1 uploaded successfully')).toBeVisible();
-  await expect(uploads.getByText('Added to the gallery')).toBeVisible();
+  await expect(uploads.getByText(JOINS)).toBeVisible();
 
   // And the image that is already in the library.
   await page.getByRole('button', { name: 'Select from media library' }).click();
@@ -372,7 +375,7 @@ test('media: upload, attach from the library, reorder, make primary, remove', as
   await choices.first().click();
   await expect(picker.getByText('1 selected')).toBeVisible();
   await picker.getByRole('button', { name: 'Use 1 image' }).click();
-  await expect(toast(page, '1 image added')).toBeVisible();
+  await expect(page.getByText('1 image added: save the gallery to keep it.')).toBeVisible();
 
   const gallery = page.getByRole('list', { name: 'Product images in display order' });
   const items = gallery.getByRole('listitem');
@@ -388,9 +391,10 @@ test('media: upload, attach from the library, reorder, make primary, remove', as
   await expectAccessible(page);
 
   await gallery.getByRole('button', { name: 'More actions for image 2' }).click();
-  await page.getByRole('menuitem', { name: 'Remove from this product…' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove from product' }).click();
-  await expect(toast(page, 'Image removed from this product')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Remove from this product' }).click();
+  await expect(items.nth(1).getByText('Leaves on save')).toBeVisible();
+  await page.getByRole('button', { name: 'Save gallery' }).click();
+  await expect(toast(page, 'Gallery saved')).toBeVisible();
   await expect(gallery.getByRole('listitem')).toHaveCount(1);
   await trashProduct(page, id);
 

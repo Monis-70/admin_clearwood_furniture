@@ -164,6 +164,17 @@ function serveGallery() {
         { csrf: true },
       ),
     ),
+    http.delete(
+      `${API}/admin/products/:productId/media/:id`,
+      guarded(
+        (_account, request) => {
+          const id = new URL(request.url).pathname.split('/').pop();
+          rows = rows.filter((row) => row.id !== id);
+          return ok(null);
+        },
+        { csrf: true },
+      ),
+    ),
     http.patch(
       `${API}/admin/products/:productId/media/:id`,
       guarded(
@@ -197,6 +208,11 @@ function renderTab(role: 'SUPER_ADMIN' | 'CONTENT_MANAGER' = 'SUPER_ADMIN') {
 }
 
 const attachCalls = () => callsTo(GALLERY, 'POST').map((call) => call.body);
+/** One attach as the gallery's Save sends it: the image with its role and where it shows. */
+const attached = (mediaId: string, role: ProductMediaItemDto['role']) => ({
+  items: [{ mediaId, role, deviceTarget: 'ALL', variantId: null, attributeValueId: null }],
+});
+const JOINS = 'In the media library; joins this product when the gallery is saved';
 const gallery = () => screen.getByRole('list', { name: 'Product images in display order' });
 
 beforeEach(async () => {
@@ -230,12 +246,10 @@ describe('Media & Gallery', () => {
     await waitFor(() => expect(within(gallery()).getAllByRole('listitem')).toHaveLength(4));
     expect(maxUploadsInFlight).toBe(2);
     expect(callsTo('/api/v1/admin/media/upload', 'POST')).toHaveLength(4);
-    expect(attachCalls()).toEqual([
-      { items: [{ mediaId: 'med_one.png', role: 'PRIMARY' }] },
-      { items: [{ mediaId: 'med_two.png', role: 'GALLERY' }] },
-      { items: [{ mediaId: 'med_three.png', role: 'GALLERY' }] },
-      { items: [{ mediaId: 'med_four.png', role: 'GALLERY' }] },
-    ]);
+    // UX-49 (L1): in the library at once, in the gallery as a draft until Save.
+    expect(attachCalls()).toEqual([]);
+    expect(within(uploads).getAllByText(JOINS)).toHaveLength(4);
+    expect(screen.getByText('4 unsaved gallery changes')).toBeInTheDocument();
     const cards = within(gallery()).getAllByRole('listitem');
     expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
       'Image 1: one.png',
@@ -244,8 +258,59 @@ describe('Media & Gallery', () => {
       'Image 4: four.png',
     ]);
     expect(within(cards[0]!).getByText('Primary')).toBeInTheDocument();
-    expect(within(uploads).getAllByText('Added to the gallery')).toHaveLength(4);
+    expect(within(cards[0]!).getByText('Added')).toBeInTheDocument();
     await expectNoA11yViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(screen.queryByText(/unsaved gallery change/)).toBeNull());
+    expect(attachCalls()).toEqual([
+      attached('med_one.png', 'PRIMARY'),
+      attached('med_two.png', 'GALLERY'),
+      attached('med_three.png', 'GALLERY'),
+      attached('med_four.png', 'GALLERY'),
+    ]);
+    expect(callsTo(`${GALLERY}/reorder`, 'PATCH')).toHaveLength(0);
+    const saved = within(gallery()).getAllByRole('listitem');
+    expect(saved.map((card) => card.getAttribute('aria-label'))).toEqual([
+      'Image 1: one.png',
+      'Image 2: two.png',
+      'Image 3: three.png',
+      'Image 4: four.png',
+    ]);
+    expect(within(saved[0]!).queryByText('Added')).toBeNull();
+  });
+
+  it('removes an image only on Save, dimmed with Undo until then', async () => {
+    rows = ['a', 'b'].map((key, position) => ({
+      id: `pm_${key}`,
+      mediaId: `med_${key}`,
+      role: position === 0 ? 'PRIMARY' : 'GALLERY',
+      position,
+      altText: null,
+      deviceTarget: 'ALL',
+      attributeValueId: null,
+      variantId: null,
+      media: asset(`med_${key}`, `${key}.png`),
+    }));
+    const user = userEvent.setup();
+    const { container } = renderTab();
+    await waitFor(() => expect(within(gallery()).getAllByRole('listitem')).toHaveLength(2));
+
+    await user.click(screen.getByRole('button', { name: 'More actions for image 2' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove from this product' }));
+    const card = within(gallery()).getAllByRole('listitem')[1]!;
+    expect(within(card).getByText('Leaves on save')).toBeInTheDocument();
+    expect(screen.getByText('1 unsaved gallery change')).toBeInTheDocument();
+    await expectNoA11yViolations(container);
+    await user.click(within(card).getByRole('button', { name: 'Undo removing image 2' }));
+    expect(screen.queryByText(/unsaved gallery change/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'More actions for image 2' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove from this product' }));
+    expect(callsTo(`${GALLERY}/pm_b`, 'DELETE')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(within(gallery()).getAllByRole('listitem')).toHaveLength(1));
+    expect(callsTo(`${GALLERY}/pm_b`, 'DELETE')).toHaveLength(1);
   });
 
   it('keeps the successes when one file is refused, with the reason and a way to remove it', async () => {
@@ -265,12 +330,14 @@ describe('Media & Gallery', () => {
     // A refusal that would only happen again offers Remove, not Retry.
     expect(within(uploads).queryByRole('button', { name: /^Retry bad\.png/ })).toBeNull();
     await waitFor(() => expect(within(gallery()).getAllByRole('listitem')).toHaveLength(2));
-    expect(attachCalls()).toEqual([
-      { items: [{ mediaId: 'med_good-1.png', role: 'PRIMARY' }] },
-      { items: [{ mediaId: 'med_good-2.png', role: 'GALLERY' }] },
-    ]);
     await user.click(within(uploads).getByRole('button', { name: 'Remove bad.png from the list' }));
     expect(within(uploads).queryByText('bad.png')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(attachCalls()).toHaveLength(2));
+    expect(attachCalls()).toEqual([
+      attached('med_good-1.png', 'PRIMARY'),
+      attached('med_good-2.png', 'GALLERY'),
+    ]);
   });
 
   it('offers the existing library image for a duplicate instead of attaching it silently', async () => {
@@ -286,8 +353,10 @@ describe('Media & Gallery', () => {
     await user.click(
       within(uploads).getByRole('button', { name: 'Use existing image for again.png' }),
     );
-    expect(await within(uploads).findByText('Added to the gallery')).toBeInTheDocument();
-    expect(attachCalls()).toEqual([{ items: [{ mediaId: 'med_existing', role: 'PRIMARY' }] }]);
+    expect(await within(uploads).findByText(JOINS)).toBeInTheDocument();
+    expect(attachCalls()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(attachCalls()).toEqual([attached('med_existing', 'PRIMARY')]));
   });
 
   it('keeps order, primary and alt text as unsaved changes until Save gallery, then sends only what changed', async () => {
@@ -401,7 +470,9 @@ describe('Media & Gallery', () => {
       ),
     ).toBeInTheDocument();
     expect(callsTo('/api/v1/admin/media/upload', 'POST')).toHaveLength(1);
-    expect(attachCalls()).toEqual([{ items: [{ mediaId: 'med_large.png', role: 'PRIMARY' }] }]);
+    await waitFor(() => expect(within(gallery()).getAllByRole('listitem')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(attachCalls()).toEqual([attached('med_large.png', 'PRIMARY')]));
   });
 
   it('shows library images below the minimum as not selectable', async () => {

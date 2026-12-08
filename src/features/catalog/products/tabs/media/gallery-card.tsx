@@ -1,6 +1,14 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, GripVertical, MoreHorizontal, Pencil, Star } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  GripVertical,
+  MoreHorizontal,
+  Pencil,
+  Star,
+  Undo2,
+} from 'lucide-react';
 import type { DragEvent } from 'react';
 
 import type { ProductMediaItemDto } from '@shared/types/media';
@@ -31,6 +39,10 @@ export interface GalleryCardProps {
   total: number;
   scope: string;
   changed: boolean;
+  /** Added in the draft: attached when the gallery is saved. */
+  added: boolean;
+  /** Leaving on save: dimmed, with Undo. */
+  removed: boolean;
   dragging: boolean;
   dropTarget: boolean;
   canDeleteFile: boolean;
@@ -39,6 +51,7 @@ export interface GalleryCardProps {
   onPreview(): void;
   onDetails(): void;
   onRemove(): void;
+  onRestore(): void;
   onDeleteFile(): void;
   onRestoreFile(): void;
   onDragStart(event: DragEvent): void;
@@ -54,6 +67,8 @@ export function GalleryCard({
   total,
   scope,
   changed,
+  added,
+  removed,
   dragging,
   dropTarget,
   canDeleteFile,
@@ -62,6 +77,7 @@ export function GalleryCard({
   onPreview,
   onDetails,
   onRemove,
+  onRestore,
   onDeleteFile,
   onRestoreFile,
   onDragStart,
@@ -80,7 +96,8 @@ export function GalleryCard({
       onDrop={onDrop}
       className={cn(
         'flex flex-col overflow-hidden rounded-lg border bg-card transition-shadow',
-        primary && 'ring-2 ring-primary/60',
+        primary && !removed && 'ring-2 ring-primary/60',
+        removed && 'opacity-60',
         dragging && 'opacity-50',
         dropTarget && 'ring-2 ring-primary',
       )}
@@ -113,16 +130,21 @@ export function GalleryCard({
           ) : item.media.status !== 'READY' ? (
             <Badge tone="warning">Processing</Badge>
           ) : null}
-          {changed ? <Badge tone="info">Unsaved</Badge> : null}
+          {added ? <Badge tone="info">Added</Badge> : null}
+          {removed ? <Badge tone="neutral">Leaves on save</Badge> : null}
+          {changed && !added && !removed ? <Badge tone="info">Unsaved</Badge> : null}
         </span>
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- a pointer-only drag handle; the move buttons are the keyboard and touch equivalent */}
         <span
-          draggable
+          draggable={!removed}
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
           title="Drag to reorder"
           data-testid={`drag-handle-${n}`}
-          className="absolute top-2 right-2 hidden cursor-grab rounded-md bg-card/90 p-1 text-muted-foreground shadow-sm active:cursor-grabbing sm:block"
+          className={cn(
+            'absolute top-2 right-2 hidden cursor-grab rounded-md bg-card/90 p-1 text-muted-foreground shadow-sm active:cursor-grabbing',
+            !removed && 'sm:block',
+          )}
         >
           <GripVertical aria-hidden className="size-4" />
         </span>
@@ -137,102 +159,128 @@ export function GalleryCard({
             {draft.deviceTarget !== 'ALL' ? ` · ${DEVICE_LABELS[draft.deviceTarget]}` : ''}
           </p>
         </div>
-        {trashed ? (
+        {removed ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">
+              Leaves this product when the gallery is saved; the file stays in the media library.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Undo removing image ${n}`}
+              onClick={onRestore}
+            >
+              <Undo2 aria-hidden />
+              Undo
+            </Button>
+          </div>
+        ) : null}
+        {trashed && !removed ? (
           <p className="text-xs text-destructive">
             This file is in the media library&apos;s trash: customers do not see it and publishing
             is blocked until it is restored or removed from this product.
           </p>
         ) : null}
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Alt text
-          <Input
-            aria-label={`Alt text for image ${n}`}
-            placeholder={item.media.altText ?? 'Describe the image for screen readers'}
-            maxLength={300}
-            value={draft.altText}
-            onChange={(event) => onChange({ altText: event.target.value })}
-            className="h-8 text-sm font-normal"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-1">
-          {primary ? null : (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={`Make primary (image ${n})`}
-              onClick={() => onChange({ role: 'PRIMARY' })}
-            >
-              <Star aria-hidden />
-              Make primary
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label={`Details for image ${n}`}
-            onClick={onDetails}
-          >
-            <Pencil aria-hidden />
-            Details
-          </Button>
-          <span className="ml-auto flex gap-0.5">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Move image ${n} earlier`}
-              disabled={index === 0}
-              onClick={() => onMove(index - 1)}
-            >
-              <ArrowLeft aria-hidden />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Move image ${n} later`}
-              disabled={index === total - 1}
-              onClick={() => onMove(index + 1)}
-            >
-              <ArrowRight aria-hidden />
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+        {removed ? null : (
+          <>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Alt text
+              <Input
+                aria-label={`Alt text for image ${n}`}
+                placeholder={item.media.altText ?? 'Describe the image for screen readers'}
+                maxLength={300}
+                value={draft.altText}
+                onChange={(event) => onChange({ altText: event.target.value })}
+                className="h-8 text-sm font-normal"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-1">
+              {primary ? null : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Make primary (image ${n})`}
+                  onClick={() => onChange({ role: 'PRIMARY' })}
+                >
+                  <Star aria-hidden />
+                  Make primary
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`Details for image ${n}`}
+                onClick={onDetails}
+              >
+                <Pencil aria-hidden />
+                Details
+              </Button>
+              <span className="ml-auto flex gap-0.5">
                 <Button
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={`More actions for image ${n}`}
+                  aria-label={`Move image ${n} earlier`}
+                  disabled={index === 0}
+                  onClick={() => onMove(index - 1)}
                 >
-                  <MoreHorizontal aria-hidden />
+                  <ArrowLeft aria-hidden />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={onPreview}>Preview</DropdownMenuItem>
-                <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(0)}>
-                  Move to first
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={index === total - 1} onSelect={() => onMove(total - 1)}>
-                  Move to last
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onRemove}>Remove from this product…</DropdownMenuItem>
-                {canDeleteFile ? (
-                  trashed ? (
-                    <DropdownMenuItem onSelect={onRestoreFile}>Restore file</DropdownMenuItem>
-                  ) : null
-                ) : null}
-                {canDeleteFile ? (
-                  <DropdownMenuItem className="text-destructive" onSelect={onDeleteFile}>
-                    Delete media file…
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </span>
-        </div>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Move image ${n} later`}
+                  disabled={index === total - 1}
+                  onClick={() => onMove(index + 1)}
+                >
+                  <ArrowRight aria-hidden />
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`More actions for image ${n}`}
+                    >
+                      <MoreHorizontal aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={onPreview}>Preview</DropdownMenuItem>
+                    <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(0)}>
+                      Move to first
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={index === total - 1}
+                      onSelect={() => onMove(total - 1)}
+                    >
+                      Move to last
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={onRemove}>
+                      Remove from this product
+                    </DropdownMenuItem>
+                    {canDeleteFile ? (
+                      trashed ? (
+                        <DropdownMenuItem onSelect={onRestoreFile}>Restore file</DropdownMenuItem>
+                      ) : null
+                    ) : null}
+                    {canDeleteFile ? (
+                      <DropdownMenuItem className="text-destructive" onSelect={onDeleteFile}>
+                        Delete media file…
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </span>
+            </div>
+          </>
+        )}
       </div>
     </li>
   );

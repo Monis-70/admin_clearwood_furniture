@@ -1,12 +1,18 @@
 import type { AdminVariantDto } from '@shared/types/catalogAdmin';
 import type { DeviceTarget, MediaRole } from '@shared/enums';
 import type { MediaUpdateInput, ProductMediaUpdateInput } from '@shared/schemas/media';
-import type { FocalPoint, ProductMediaItemDto } from '@shared/types/media';
+import type { FocalPoint, MediaAssetDto, ProductMediaItemDto } from '@shared/types/media';
+
+import type { AttachItem } from '@/features/media/api';
+
+/** What an added image is attached with, besides its file and role. */
+type AttachFields = Omit<AttachItem, 'mediaId' | 'role' | 'position'>;
 
 /**
- * The gallery editor keeps local edits (order, primary, role, alt text, device, where an image is
- * shown, the file's title and focal point) until the admin saves, then sends only what changed.
- * Nothing here decides what customers see: the API's gallery resolver does.
+ * The gallery editor keeps local edits (images added and removed, order, primary, role, alt text,
+ * device, where an image is shown, the file's title and focal point) until the admin saves, then
+ * sends only what changed (UX-49, lead decision L1). Nothing here decides what customers see: the
+ * API's gallery resolver does.
  */
 
 /** Mirrors MEDIA_ROLES (pinned by a test) without importing the shared enum module at runtime. */
@@ -28,7 +34,9 @@ export const DEVICE_LABELS: Readonly<Record<DeviceTarget, string>> = {
 };
 
 export interface DraftItem {
+  /** The stored row's id, or `new:<mediaId>` for an image added in this draft. */
   id: string;
+  mediaId: string;
   role: MediaRole;
   /** '' when the image has no product-specific alt text. */
   altText: string;
@@ -38,9 +46,16 @@ export interface DraftItem {
   /** The file's own title and focal point: shared by everything that uses the file. */
   title: string;
   focalPoint: FocalPoint | null;
+  /** Added in this draft: the library file, attached on Save. */
+  added?: MediaAssetDto;
+  /** A stored image leaving on Save: it keeps its place, dimmed, and can be put back. */
+  removed?: boolean;
 }
 
 export type Draft = readonly DraftItem[];
+
+const NEW = 'new:';
+export const isNewId = (id: string) => id.startsWith(NEW);
 
 export function byPosition(items: readonly ProductMediaItemDto[]): ProductMediaItemDto[] {
   return [...items].sort((a, b) => a.position - b.position);
@@ -64,6 +79,7 @@ export function scopeFields(scope: string): {
 export function toDraftItem(item: ProductMediaItemDto): DraftItem {
   return {
     id: item.id,
+    mediaId: item.mediaId,
     role: item.role,
     altText: item.altText ?? '',
     deviceTarget: item.deviceTarget,
@@ -74,16 +90,92 @@ export function toDraftItem(item: ProductMediaItemDto): DraftItem {
 }
 
 /**
- * The API's rows with the local edits applied. A row attached meanwhile (upload, library) joins at
- * the end with its saved values; a row removed meanwhile disappears.
+ * The API's rows with the local edits applied. A row attached meanwhile (another admin, or this
+ * draft's own save) joins at the end with its saved values, or takes the place of the added image
+ * it is; a row removed meanwhile disappears.
  */
 export function reconcile(draft: Draft | null, server: readonly ProductMediaItemDto[]): Draft {
   const ordered = byPosition(server);
   if (!draft) return ordered.map(toDraftItem);
   const known = new Set(ordered.map((item) => item.id));
-  const kept = draft.filter((item) => known.has(item.id));
+  const byMedia = new Map(ordered.map((item) => [item.mediaId, item]));
+  const kept = draft.flatMap((item): DraftItem[] => {
+    if (!item.added) return known.has(item.id) ? [item] : [];
+    const stored = byMedia.get(item.mediaId);
+    if (!stored) return [item];
+    // Attached: from now on it is the stored row, still with this draft's edits.
+    return [{ ...item, id: stored.id, added: undefined }];
+  });
   const keptIds = new Set(kept.map((item) => item.id));
   return [...kept, ...ordered.filter((item) => !keptIds.has(item.id)).map(toDraftItem)];
+}
+
+/** A library file as a draft image: the first image of a gallery without a primary becomes it. */
+export function addImages(
+  draft: Draft,
+  assets: readonly MediaAssetDto[],
+): { draft: Draft; added: number; already: number } {
+  let next = [...draft];
+  let added = 0;
+  let already = 0;
+  for (const asset of assets) {
+    const present = next.find((item) => item.mediaId === asset.id);
+    if (present?.removed) {
+      next = next.map((item) => (item === present ? { ...item, removed: false } : item));
+      added += 1;
+      continue;
+    }
+    if (present) {
+      already += 1;
+      continue;
+    }
+    const primary = next.some((item) => item.role === 'PRIMARY' && !item.removed);
+    next.push({
+      id: `${NEW}${asset.id}`,
+      mediaId: asset.id,
+      role: primary ? 'GALLERY' : 'PRIMARY',
+      altText: '',
+      deviceTarget: 'ALL',
+      scope: '',
+      title: asset.title ?? '',
+      focalPoint: asset.focalPoint,
+      added: asset,
+    });
+    added += 1;
+  }
+  return { draft: next, added, already };
+}
+
+/** An image added in this draft just leaves it; a stored one is marked to leave on Save. */
+export function removeImage(draft: Draft, id: string): Draft {
+  return draft.flatMap((item) => {
+    if (item.id !== id) return [item];
+    return item.added ? [] : [{ ...item, removed: true }];
+  });
+}
+
+export function restoreImage(draft: Draft, id: string): Draft {
+  return draft.map((item) => (item.id === id ? { ...item, removed: false } : item));
+}
+
+/** The row an added image will be, for the screens that show stored rows. */
+export function shownItem(
+  item: DraftItem,
+  stored: ProductMediaItemDto | undefined,
+): ProductMediaItemDto | undefined {
+  if (stored) return stored;
+  if (!item.added) return undefined;
+  return {
+    id: item.id,
+    mediaId: item.mediaId,
+    role: item.role,
+    position: -1,
+    altText: null,
+    deviceTarget: 'ALL',
+    attributeValueId: null,
+    variantId: null,
+    media: item.added,
+  };
 }
 
 export function moveItem(draft: Draft, from: number, to: number): Draft {
@@ -104,24 +196,64 @@ export function patchItem(draft: Draft, id: string, change: Partial<Omit<DraftIt
 }
 
 export interface SavePlan {
+  /** Images added in the draft, in its order, attached with the role and fields they have here. */
+  attach: { id: string; mediaId: string; role: MediaRole; fields: AttachFields }[];
+  /** Stored rows leaving the gallery. */
+  detach: string[];
   /** Item changes; a promotion to Primary is sent last so the API's demotion cannot undo it. */
   items: { id: string; patch: ProductMediaUpdateInput }[];
   assets: { mediaId: string; patch: MediaUpdateInput }[];
-  /** The full order, or null when the order did not change. */
-  reorder: { id: string; position: number }[] | null;
+  /**
+   * The draft ids in the order to save (`new:` ids resolve once attached), or null when it is where
+   * the API puts them anyway: stored rows in place, added ones at the end.
+   */
+  reorder: string[] | null;
 }
 
 const sameFocal = (a: FocalPoint | null, b: FocalPoint | null) =>
   a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y);
 
+function assetPatch(
+  item: DraftItem,
+  file: Pick<MediaAssetDto, 'title' | 'focalPoint'>,
+): MediaUpdateInput | null {
+  const asset: MediaUpdateInput = {};
+  const title = item.title.trim();
+  if (title !== (file.title ?? '')) asset.title = title || null;
+  if (!sameFocal(item.focalPoint, file.focalPoint)) asset.focalPoint = item.focalPoint;
+  return Object.keys(asset).length > 0 ? asset : null;
+}
+
 export function planSave(server: readonly ProductMediaItemDto[], draft: Draft): SavePlan {
   const saved = new Map(server.map((item) => [item.id, item]));
+  const attach: SavePlan['attach'] = [];
+  const detach: string[] = [];
   const items: SavePlan['items'] = [];
   const promotions: SavePlan['items'] = [];
   const assets: SavePlan['assets'] = [];
   for (const item of draft) {
+    if (item.added) {
+      const altText = item.altText.trim();
+      attach.push({
+        id: item.id,
+        mediaId: item.mediaId,
+        role: item.role,
+        fields: {
+          ...(altText ? { altText } : {}),
+          deviceTarget: item.deviceTarget,
+          ...scopeFields(item.scope),
+        },
+      });
+      const asset = assetPatch(item, item.added);
+      if (asset) assets.push({ mediaId: item.mediaId, patch: asset });
+      continue;
+    }
     const before = saved.get(item.id);
     if (!before) continue;
+    if (item.removed) {
+      detach.push(item.id);
+      continue;
+    }
     const patch: ProductMediaUpdateInput = {};
     if (item.role !== before.role) patch.role = item.role;
     const altText = item.altText.trim();
@@ -131,27 +263,35 @@ export function planSave(server: readonly ProductMediaItemDto[], draft: Draft): 
     if (Object.keys(patch).length > 0) {
       (patch.role === 'PRIMARY' ? promotions : items).push({ id: item.id, patch });
     }
-
-    const asset: MediaUpdateInput = {};
-    const title = item.title.trim();
-    if (title !== (before.media.title ?? '')) asset.title = title || null;
-    if (!sameFocal(item.focalPoint, before.media.focalPoint)) asset.focalPoint = item.focalPoint;
-    if (Object.keys(asset).length > 0) assets.push({ mediaId: before.mediaId, patch: asset });
+    const asset = assetPatch(item, before.media);
+    if (asset) assets.push({ mediaId: before.mediaId, patch: asset });
   }
-  const savedOrder = byPosition(server)
-    .filter((item) => draft.some((entry) => entry.id === item.id))
-    .map((item) => item.id);
-  const draftOrder = draft.filter((item) => saved.has(item.id)).map((item) => item.id);
-  const reordered = draftOrder.some((id, index) => savedOrder[index] !== id);
+  const staying = draft.filter((item) => !item.removed && (item.added || saved.has(item.id)));
+  const desired = staying.map((item) => item.id);
+  const placed = [
+    ...byPosition(server)
+      .filter((item) => desired.includes(item.id))
+      .map((item) => item.id),
+    ...staying.filter((item) => item.added).map((item) => item.id),
+  ];
+  const reordered = desired.some((id, index) => placed[index] !== id);
   return {
+    attach,
+    detach,
     items: [...items, ...promotions],
     assets,
-    reorder: reordered ? draftOrder.map((id, position) => ({ id, position })) : null,
+    reorder: reordered ? desired : null,
   };
 }
 
 export function changeCount(plan: SavePlan): number {
-  return plan.items.length + plan.assets.length + (plan.reorder ? 1 : 0);
+  return (
+    plan.attach.length +
+    plan.detach.length +
+    plan.items.length +
+    plan.assets.length +
+    (plan.reorder ? 1 : 0)
+  );
 }
 
 export interface ScopeOption {

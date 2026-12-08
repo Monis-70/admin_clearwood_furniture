@@ -188,8 +188,8 @@ The sweep (§6) keeps these results from regressing.
   | Order cancelled with typed confirmation | 5 | 5 | The typed confirmation stays (brief). |
   | Customer found, blocked with a reason, unblocked | 9 | 9 | |
   | Price rule for one product | 8 | 8 | From the product's Pricing tab ("Manage price rules") the product is pre-chosen: 5. |
-  | New product published (image, variant, specifications) | 22 | 20 | UX-37. |
-  | Hand-picked collection: created, two added, reordered, one removed | 11 | 11 | |
+  | New product published (image, variant, specifications) | 22 | 21 | UX-37 made it 20; UX-49 (L1, pass 5) adds **Save gallery** after the upload: 21. |
+  | Hand-picked collection: created, two added, reordered, one removed | 11 | 11 | UX-49 (L1, pass 5): the adds, the move and the removal are one draft, saved once (Save products), still 11. |
   | Page built from a hero and a product grid, published | 20 | 20 | |
   | COD order delivered and the cash recorded (pass 5) | — | 13 | The cash part from a "Cash not recorded" entry, keyboard only: 6. |
   | COD refund paid offline with its UTR, and its credit note (pass 5) | — | 17 | |

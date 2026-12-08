@@ -144,8 +144,9 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
 - **Stock**: low-stock queue (made-to-order and trashed products excluded by the API), variant
   stock page with the ledger, **Adjust stock…** (add / remove / set to, reason, note) showing the
   exact before → after and sending `expectedBalance`; bulk adjust by selected rows or SKU lines.
-- **Collections**: manual (add by search, remove, drag or move up/down, **Save this order**; the
-  list is the collection's stored order, products keep their place and new ones go to the end) or
+- **Collections**: manual (add by search, remove, drag or move up/down, all one draft until **Save
+  products**, UX-49; the list is the collection's stored order, products keep their place and new
+  ones go to the end) or
   rule-based (rule builder, preview, re-evaluate; its products are listed read-only, a page at a
   time); workbench with Delete….
 - **Media**: library (upload queue with per-file progress, folders, filters, selection → Move to
@@ -256,21 +257,27 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
   failures), Remove (finished rows); "3 uploaded successfully / 1 failed" with the API's reason. A
   `429` puts the file back in line and pauses the queue for `Retry-After` ("Uploading resumes in N
   s"). Leaving the page while uploads run asks first.
-- Each finished upload is attached with its own `POST /products/{productId}/media` in the chosen
-  order (a file still uploading holds back the ones after it; failed ones are skipped); the first
-  image becomes Primary when the product has none. A file the library already had ("This image is
-  already in your media library.") waits for **Use existing image**; `409` reads "Already in this
-  gallery".
-- Editing is staged until **Save gallery** (Discard reverts; leaving asks first): drag by the handle
-  or Move earlier/later/first/last, **Make primary** (the old primary shows as Gallery), alt text on
-  the card, and **Details** (sheet): focal point (click or percentages), alt text on this product,
-  title in the media library, role, **Shown for** (all variants / one variant of this product / one
-  option value its variants use), device. Save sends `PATCH /media/{id}` for file fields, `PATCH
-  …/media/{id}` per changed item (a promotion to Primary last) and one `PATCH …/media/reorder`.
+- UX-49 (lead decision L1): the gallery is a draft until **Save gallery** ("N unsaved gallery
+  changes", Discard reverts, leaving asks first). A finished upload goes to the media library at
+  once and joins the draft in the chosen order ("In the media library; joins this product when the
+  gallery is saved"; a file still uploading holds back the ones after it; failed ones are skipped);
+  library picks join it too ("N images added: save the gallery to keep them"); the first image
+  becomes Primary when the gallery has none. A file the library already had ("This image is already
+  in your media library.") joins only on **Use existing image**. New cards read "Added".
+- In the draft: drag by the handle or Move earlier/later/first/last, **Make primary** (the old
+  primary shows as Gallery), alt text on the card, **Remove from this product** (the card stays,
+  dimmed, "Leaves on save", with **Undo**), and **Details** (sheet): focal point (click or
+  percentages), alt text on this product, title in the media library, role, **Shown for** (all
+  variants / one variant of this product / one option value its variants use), device.
+- Save applies the draft in the API's order: `POST /products/{productId}/media` per added image
+  (its role and fields; `409` = attached meanwhile), `DELETE …/media/{id}` per removed one, `PATCH
+  /media/{id}` for file fields, `PATCH …/media/{id}` per changed item (a promotion to Primary last),
+  then one `PATCH …/media/reorder` when the order is not where the API put them. A refusal stops
+  there: what came before is stored, the rest stays unsaved, in the API's words.
 - **Preview** (large rendition, previous/next and arrow keys, zoom, position, role, scope, alt text,
   file facts). **What customers see** (live products only) asks the storefront's
   `GET /catalog/products/{slug}/gallery` for a chosen variant and device.
-- **Remove from this product…** → `DELETE …/media/{id}` (the file stays in the library). **Delete
+- Removing from the product (above) never touches the file, which stays in the library. **Delete
   media file…** lists every usage from `GET /media/{id}`, then offers **Move file to trash**
   (`DELETE /media/{id}`; restorable, and the card offers **Restore file**) or **Delete permanently…**
   (typed DELETE → `DELETE /media/{id}/permanent`; the API refuses with `409 MEDIA_IN_USE` while
@@ -292,8 +299,12 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
   per-line results shown.
 
 ### C8 Collections (`catalog.collection.*`)
-- **Manual**: pick products (product search) → `PUT /catalog/collections/{id}/products`, drag order →
-  `POST …/products/reorder`.
+- **Manual** (UX-49, L1): adding (product search), removing (the row stays, dimmed, "Leaves on
+  save", with **Undo**) and reordering (drag or Move up/down) are one draft: "N unsaved changes" with
+  **Discard** and **Save products**; leaving asks first. Save applies it in the API's order: who is in
+  (`PUT /catalog/collections/{id}/products`, built on a fresh read so a product added elsewhere
+  stays), then where (`POST …/products/reorder`, only changed positions, read back from where the
+  API put them). A refusal leaves what was not applied as unsaved, in the API's words.
 - **Automatic**: rule builder (match ALL/ANY; groups of rules; fields such as category, category path,
   brand, price, attribute value, flags, stock status; operators equals, between, in, contains…) →
   **Preview** `POST /collections/rules/preview` (matched count + sample) → save → **Refresh

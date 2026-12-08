@@ -7,10 +7,14 @@ import type { MediaAssetDto, ProductMediaItemDto } from '@shared/types/media';
 import {
   DEVICE_LABELS,
   ROLE_LABELS,
+  addImages,
+  changeCount,
   moveItem,
   patchItem,
   planSave,
   reconcile,
+  removeImage,
+  restoreImage,
   scopeLabel,
   scopeOptions,
 } from './gallery-model';
@@ -45,7 +49,13 @@ describe('gallery draft', () => {
   it('follows the API order and has nothing to save until something changes', () => {
     const view = reconcile(null, [server[2]!, server[0]!, server[1]!]);
     expect(view.map((item) => item.id)).toEqual(['a', 'b', 'c']);
-    expect(planSave(server, view)).toEqual({ items: [], assets: [], reorder: null });
+    expect(planSave(server, view)).toEqual({
+      attach: [],
+      detach: [],
+      items: [],
+      assets: [],
+      reorder: null,
+    });
   });
 
   it('keeps local edits when rows are attached or removed meanwhile', () => {
@@ -54,15 +64,60 @@ describe('gallery draft', () => {
     expect(next.map((item) => item.id)).toEqual(['c', 'a', 'd']);
   });
 
-  it('sends the full new order once, positions from zero', () => {
+  it('sends the full new order once', () => {
     const view = moveItem(reconcile(null, server), 2, 0);
-    expect(planSave(server, view).reorder).toEqual([
-      { id: 'c', position: 0 },
-      { id: 'a', position: 1 },
-      { id: 'b', position: 2 },
-    ]);
+    expect(planSave(server, view).reorder).toEqual(['c', 'a', 'b']);
     expect(moveItem(view, 0, 0)).toBe(view);
     expect(moveItem(view, 0, 9)).toBe(view);
+  });
+
+  const file = (id: string) =>
+    ({ id: `med_${id}`, title: `File ${id}`, focalPoint: null }) as unknown as MediaAssetDto;
+
+  it('adds library files to the draft: the first is primary when the gallery has none, a known one is skipped', () => {
+    const empty = addImages([], [file('x'), file('y')]);
+    expect(empty.draft.map((item) => [item.id, item.role])).toEqual([
+      ['new:med_x', 'PRIMARY'],
+      ['new:med_y', 'GALLERY'],
+    ]);
+    const again = addImages(reconcile(null, server), [file('a'), file('z')]);
+    expect(again).toMatchObject({ added: 1, already: 1 });
+    // Added at the end, where the API appends them: no reorder to send.
+    const plan = planSave(server, again.draft);
+    expect(plan.attach).toEqual([
+      { id: 'new:med_z', mediaId: 'med_z', role: 'GALLERY', fields: expect.any(Object) },
+    ]);
+    expect(plan.reorder).toBeNull();
+    expect(changeCount(plan)).toBe(1);
+  });
+
+  it('removes a stored image on Save, keeps it in place until then, and puts it back on Undo', () => {
+    const view = removeImage(reconcile(null, server), 'b');
+    expect(view.map((item) => [item.id, Boolean(item.removed)])).toEqual([
+      ['a', false],
+      ['b', true],
+      ['c', false],
+    ]);
+    expect(planSave(server, view)).toMatchObject({ detach: ['b'], reorder: null });
+    expect(changeCount(planSave(server, restoreImage(view, 'b')))).toBe(0);
+    // An image added in this draft just leaves it.
+    const added = addImages(view, [file('z')]).draft;
+    expect(removeImage(added, 'new:med_z')).toEqual(view);
+  });
+
+  it('orders an added image before stored ones only through a reorder, by its draft id', () => {
+    const view = moveItem(addImages(reconcile(null, server), [file('z')]).draft, 3, 0);
+    expect(planSave(server, view).reorder).toEqual(['new:med_z', 'a', 'b', 'c']);
+  });
+
+  it('turns an added image into the stored row once attached, keeping its draft edits', () => {
+    let view = addImages(reconcile(null, server), [file('z')]).draft;
+    view = patchItem(view, 'new:med_z', { altText: 'Detail' });
+    const attached = [...server, row('z', 3, { mediaId: 'med_z' })];
+    const next = reconcile(view, attached);
+    expect(next.at(-1)).toMatchObject({ id: 'z', mediaId: 'med_z', altText: 'Detail' });
+    expect(next.at(-1)?.added).toBeUndefined();
+    expect(planSave(attached, next).items).toEqual([{ id: 'z', patch: { altText: 'Detail' } }]);
   });
 
   it('keeps one primary: promoting demotes the old one, and the promotion is sent last', () => {

@@ -7,7 +7,16 @@ import type { AdminCollectionProductDto } from '@shared/types/catalogAdmin';
 
 import { AuthGate } from '@/lib/auth/guards';
 import { productDetail } from '@/tests/fixtures/catalog';
-import { API, account, callsTo, guarded, ok, signInAs } from '@/tests/msw/backend';
+import {
+  API,
+  account,
+  backend,
+  callsTo,
+  errorBody,
+  guarded,
+  ok,
+  signInAs,
+} from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
@@ -171,11 +180,7 @@ describe('ProductsTab', () => {
     const user = userEvent.setup();
     await screen.findByRole('list', { name: 'Products in this collection' });
     expect(shown()).toEqual(['Teak Bench', 'Asha Chair', 'Mira Lamp']);
-    expect(
-      screen.getByText(
-        'Products keep their place. New ones are added at the end; drag to change the order.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/nothing changes on the storefront before that/)).toBeInTheDocument();
     expect(callsTo('/api/v1/admin/catalog/products')).toHaveLength(0);
 
     const drag = dataTransfer();
@@ -184,14 +189,13 @@ describe('ProductsTab', () => {
     fireEvent.dragOver(firstRow, { dataTransfer: drag });
     fireEvent.drop(firstRow, { dataTransfer: drag });
     expect(shown()).toEqual(['Mira Lamp', 'Teak Bench', 'Asha Chair']);
-    expect(screen.getByText('The new order is not saved yet.')).toBeInTheDocument();
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
     await expectNoA11yViolations(container);
 
     const reads = callsTo(MEMBERS, 'GET').length;
-    await user.click(screen.getByRole('button', { name: 'Save this order' }));
-    await waitFor(() =>
-      expect(screen.queryByText('The new order is not saved yet.')).not.toBeInTheDocument(),
-    );
+    await user.click(screen.getByRole('button', { name: 'Save products' }));
+    await waitFor(() => expect(screen.queryByText('1 unsaved change')).not.toBeInTheDocument());
+    expect(callsTo(MEMBERS, 'PUT')).toHaveLength(0);
     expect(callsTo(`${MEMBERS}/reorder`, 'POST')[0]!.body).toEqual({
       items: [
         { id: 'prd_mira', position: 0 },
@@ -203,9 +207,9 @@ describe('ProductsTab', () => {
     expect(shown()).toEqual(['Mira Lamp', 'Teak Bench', 'Asha Chair']);
   });
 
-  it('adds at the end and removes without re-sorting, keeping an unsaved order', async () => {
+  it('keeps adding, removing and reordering as one draft until Save, then saves who is in before where', async () => {
     serveManual(['prd_teak', 'prd_asha', 'prd_mira']);
-    renderTab('MANUAL');
+    const { container } = renderTab('MANUAL');
     const user = userEvent.setup();
     await screen.findByRole('list', { name: 'Products in this collection' });
     await user.click(screen.getByRole('button', { name: 'Move Mira Lamp up' }));
@@ -213,38 +217,51 @@ describe('ProductsTab', () => {
 
     await user.type(screen.getByLabelText('Add a product'), 'diya');
     await user.click(await screen.findByRole('button', { name: /Add\s*Diya Lamp$/ }));
-    await waitFor(() =>
-      expect(shown()).toEqual(['Teak Bench', 'Mira Lamp', 'Asha Chair', 'Diya Lamp']),
-    );
-    expect(callsTo(MEMBERS, 'PUT')[0]!.body).toEqual({
-      productIds: ['prd_teak', 'prd_asha', 'prd_mira', 'prd_diya'],
-    });
+    expect(shown()).toEqual(['Teak Bench', 'Mira Lamp', 'Asha Chair', 'Diya Lamp']);
+    const rows = () => within(productsList()).getAllByRole('listitem');
+    expect(rows()[3]).toHaveTextContent('Added');
 
     await user.click(screen.getByRole('button', { name: 'Remove Teak Bench from the collection' }));
+    // A removed product keeps its place, dimmed, until Save; Undo puts it back.
+    expect(shown()).toEqual(['Teak Bench', 'Mira Lamp', 'Asha Chair', 'Diya Lamp']);
+    expect(rows()[0]).toHaveTextContent('Leaves on save');
+    expect(screen.getByText('3 unsaved changes')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo removing Teak Bench' }));
+    expect(rows()[0]).not.toHaveTextContent('Leaves on save');
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Teak Bench from the collection' }));
+    expect(callsTo(MEMBERS, 'PUT')).toHaveLength(0);
+    expect(callsTo(`${MEMBERS}/reorder`, 'POST')).toHaveLength(0);
+    await expectNoA11yViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Save products' }));
     await waitFor(() => expect(shown()).toEqual(['Mira Lamp', 'Asha Chair', 'Diya Lamp']));
-    expect(callsTo(MEMBERS, 'PUT')[1]!.body).toEqual({
+    expect(callsTo(MEMBERS, 'PUT')[0]!.body).toEqual({
       productIds: ['prd_asha', 'prd_mira', 'prd_diya'],
     });
-
-    await user.click(screen.getByRole('button', { name: 'Save this order' }));
-    await waitFor(() => expect(callsTo(`${MEMBERS}/reorder`, 'POST')).toHaveLength(1));
     expect(callsTo(`${MEMBERS}/reorder`, 'POST')[0]!.body).toEqual({
       items: [
         { id: 'prd_mira', position: 0 },
         { id: 'prd_diya', position: 2 },
       ],
     });
+    const writes = backend.calls
+      .filter((c) => c.path.startsWith(MEMBERS) && c.method !== 'GET')
+      .map((c) => c.method);
+    expect(writes).toEqual(['PUT', 'POST']);
+    expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument();
   });
 
-  it('builds a remove on a fresh read, so a product added elsewhere meanwhile stays in', async () => {
-    const backend = serveManual(['prd_teak', 'prd_asha', 'prd_mira']);
+  it('builds the save on a fresh read, so a product added elsewhere meanwhile stays in', async () => {
+    const state = serveManual(['prd_teak', 'prd_asha', 'prd_mira']);
     renderTab('MANUAL');
     const user = userEvent.setup();
     await screen.findByRole('list', { name: 'Products in this collection' });
-    // Added from the products list ("Add to a collection") while this tab stays open.
-    backend.stored.push({ productId: 'prd_diya', position: 3 });
-
     await user.click(screen.getByRole('button', { name: 'Remove Teak Bench from the collection' }));
+    // Added from the products list ("Add to a collection") while this tab stays open.
+    state.stored.push({ productId: 'prd_diya', position: 3 });
+
+    await user.click(screen.getByRole('button', { name: 'Save products' }));
     await waitFor(() => expect(callsTo(MEMBERS, 'PUT')).toHaveLength(1));
     expect(callsTo(MEMBERS, 'PUT')[0]!.body).toEqual({
       productIds: ['prd_asha', 'prd_mira', 'prd_diya'],
@@ -252,6 +269,41 @@ describe('ProductsTab', () => {
     await waitFor(() => expect(shown()).toEqual(['Asha Chair', 'Mira Lamp', 'Diya Lamp']));
   });
 
+  it('keeps what a refused step left unsaved, in the API words', async () => {
+    serveManual(['prd_teak', 'prd_asha', 'prd_mira']);
+    server.use(
+      http.post(
+        `${API}/admin/catalog/collections/:id/products/reorder`,
+        guarded(
+          () =>
+            errorBody(
+              409,
+              'COLLECTION_BUSY',
+              'Another change to this collection is being saved. Try again in a moment.',
+            ),
+          { csrf: true },
+        ),
+      ),
+    );
+    renderTab('MANUAL');
+    const user = userEvent.setup();
+    await screen.findByRole('list', { name: 'Products in this collection' });
+    await user.click(screen.getByRole('button', { name: 'Move Mira Lamp up' }));
+    await user.click(screen.getByRole('button', { name: 'Move Mira Lamp up' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Asha Chair from the collection' }));
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save products' }));
+    expect(
+      await screen.findByText(
+        'Another change to this collection is being saved. Try again in a moment.',
+      ),
+    ).toBeInTheDocument();
+    // The removal is stored; only the order is still unsaved.
+    await waitFor(() => expect(screen.getByText('1 unsaved change')).toBeInTheDocument());
+    expect(shown()).toEqual(['Mira Lamp', 'Teak Bench']);
+    expect(callsTo(MEMBERS, 'PUT')[0]!.body).toEqual({ productIds: ['prd_teak', 'prd_mira'] });
+  });
   it('reads an automatic collection a page at a time and offers no changes', async () => {
     const searches: string[] = [];
     server.use(

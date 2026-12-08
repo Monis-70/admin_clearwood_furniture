@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
-import { createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
+import { JOINS, createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
 import {
   API_FRESHNESS,
   STOREFRONT,
@@ -97,7 +97,10 @@ test('a product published in the admin is served to the storefront with its own 
     })),
   );
   const uploads = page.getByRole('region', { name: 'Uploads' });
-  await expect(uploads.getByText('Added to the gallery')).toHaveCount(2, { timeout: 60_000 });
+  await expect(uploads.getByText(JOINS)).toHaveCount(2, { timeout: 60_000 });
+  // UX-49 (L1): the gallery takes both uploads on Save.
+  await page.getByRole('button', { name: 'Save gallery' }).click();
+  await expect(toast(page, 'Gallery saved')).toBeVisible();
 
   await expect(workbench.getByRole('link', { name: /^Fix this\s*: / })).toHaveCount(0);
   await workbench.getByRole('button', { name: 'Publish now' }).click();
@@ -348,16 +351,18 @@ test('a collection curated in the admin is the collection the storefront lists, 
   await expect(page).toHaveURL(/tab=products/);
 
   const members = page.getByRole('region', { name: /^Products/ });
+  const list = page.getByRole('list', { name: 'Products in this collection' });
   for (const term of ['Trikon', 'Amber']) {
     await members.getByLabel('Add a product').fill(term);
     await members
       .getByRole('button', { name: /^.+ Add / })
       .first()
       .click();
-    await expect(toast(page, 'Collection products saved')).toBeVisible();
   }
-  const list = page.getByRole('list', { name: 'Products in this collection' });
+  // UX-49 (L1): the two additions are one draft until Save.
   await expect(list.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Save products' }).click();
+  await expect(toast(page, 'Collection products saved')).toBeVisible();
 
   const all = await publicJson<{ slug: string; name: string; productCount: number }[]>(
     request,
@@ -390,14 +395,14 @@ test('a collection curated in the admin is the collection the storefront lists, 
   expect(await adminOrder()).toEqual(shown);
   const reversed = [...shown].reverse();
   const saveOrder = async () => {
-    await page.getByRole('button', { name: 'Save this order' }).click();
-    await expect(page.getByRole('button', { name: 'Save this order' })).toBeHidden();
+    await page.getByRole('button', { name: 'Save products' }).click();
+    await expect(page.getByText('1 unsaved change')).toBeHidden();
   };
 
   await page.getByTestId('drag-handle-2').dragTo(list.getByRole('listitem').first());
   await expect.poll(adminOrder).toEqual(reversed);
   await saveOrder();
-  await expect(toast(page, 'Order saved')).toBeVisible();
+  await expect(toast(page, 'Collection products saved')).toBeVisible();
   const draggedAt = Date.now();
   await expect
     .poll(publicOrder, {
