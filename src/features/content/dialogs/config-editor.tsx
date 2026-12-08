@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,8 @@ import { ImagePicker } from '@/features/media/image-field';
 
 import { ProductPicker } from '../../pricing/product-picker';
 import {
+  liveOptions,
+  pageProductRefusal,
   useBrandChoices,
   useCategoryChoices,
   useCollectionChoices,
@@ -395,11 +398,14 @@ function ChoiceField({
   const collections = useCollectionChoices();
   const choices = name === 'categoryId' ? categories : collections;
   const current = (value as string | undefined) ?? '';
+  const chosenOff = choices.find((c) => c.value === current)?.off;
+  const noun = name === 'categoryId' ? 'category' : 'collection';
   return (
     <Labelled id={id} name={name} optional={optional}>
       <NativeSelect
         id={id}
         value={current}
+        aria-describedby={choices.some((c) => c.off) ? `${id}-live` : undefined}
         onChange={(e) =>
           onChange(e.target.value === '' ? (optional ? undefined : '') : e.target.value)
         }
@@ -408,12 +414,22 @@ function ChoiceField({
         {current && !choices.some((c) => c.value === current) ? (
           <option value={current}>{current} (not in the list)</option>
         ) : null}
-        {choices.map((c) => (
-          <option key={c.value} value={c.value}>
+        {liveOptions(choices, current).map((c) => (
+          <option key={c.value} value={c.value} disabled={c.disabled}>
             {c.label}
           </option>
         ))}
       </NativeSelect>
+      {chosenOff ? (
+        <p id={`${id}-live`} className="text-xs text-warning">
+          This {noun} is {chosenOff}: the page can&apos;t be published with it. Choose another, or
+          switch it on first.
+        </p>
+      ) : choices.some((c) => c.off) ? (
+        <p id={`${id}-live`} className="text-xs text-muted-foreground">
+          A switched-off {noun} is listed but can&apos;t be chosen: the page would not publish.
+        </p>
+      ) : null}
     </Labelled>
   );
 }
@@ -432,6 +448,8 @@ function IdList({
   const useChoices = ID_CHOICES[name] ?? (() => [] as Choice[]);
   const choices = useChoices();
   const known = new Map(choices.map((c) => [c.value, c.label]));
+  const offOf = new Map(choices.map((c) => [c.value, c.off]));
+  const addable = choices.filter((c) => !value.includes(c.value));
   const [adding, setAdding] = useState('');
   const full = max !== null && value.length >= max;
   const id = useId();
@@ -448,6 +466,7 @@ function IdList({
               <span className="flex-1">
                 {known.get(v) ?? <span className="font-mono text-xs">{v}</span>}
               </span>
+              {offOf.get(v) ? <Badge tone="warning">{capitalise(offOf.get(v)!)}</Badge> : null}
               <MoveButtons
                 index={i}
                 length={value.length}
@@ -474,13 +493,11 @@ function IdList({
             </label>
             <NativeSelect id={id} value={adding} onChange={(e) => setAdding(e.target.value)}>
               <option value="">Choose…</option>
-              {choices
-                .filter((c) => !value.includes(c.value))
-                .map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
+              {liveOptions(addable).map((c) => (
+                <option key={c.value} value={c.value} disabled={c.disabled}>
+                  {c.label}
+                </option>
+              ))}
             </NativeSelect>
             <Button
               type="button"
@@ -515,6 +532,16 @@ function IdList({
             </Button>
           </div>
         )
+      ) : null}
+      {value.some((v) => offOf.get(v)) ? (
+        <p className="text-xs text-warning">
+          The page can&apos;t be published while it shows something switched off: remove it, or
+          switch it on first.
+        </p>
+      ) : addable.some((c) => c.off) ? (
+        <p className="text-xs text-muted-foreground">
+          Switched-off ones are listed but can&apos;t be added: the page would not publish.
+        </p>
       ) : null}
     </fieldset>
   );
@@ -569,6 +596,7 @@ function ProductList({
         <ProductPicker
           exclude={value}
           actionLabel="Add"
+          refusal={pageProductRefusal}
           onPick={(p) => {
             setNames((n) => ({ ...n, [p.id]: p.name }));
             onChange([...value, p.id]);
@@ -648,6 +676,8 @@ function ObjectList({
     </fieldset>
   );
 }
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function move<T>(list: readonly T[], from: number, to: number): T[] {
   const next = [...list];

@@ -23,13 +23,15 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { mediaApi, mediaKeys, renditionUrl } from './api';
+import { MEDIA_STATUS } from './model';
 import { MEASURED_IMAGE_TYPES as MEASURED } from './upload-queue';
 
 /**
  * Choose images that are already in the media library (loaded only while the picker is open).
- * Choosing links the existing file; nothing is copied or uploaded again. Images already used by
- * the caller (`attachedIds`) or smaller than `minSide` on their shortest side are shown but cannot
- * be chosen.
+ * Choosing links the existing file; nothing is copied or uploaded again. Images that are not ready
+ * (UX-52: the publish gate refuses them, and the storefront could not show them), already used by
+ * the caller (`attachedIds`) or smaller than `minSide` on their shortest side are shown, with the
+ * reason, but cannot be chosen.
  */
 export function MediaPicker({
   title = 'Choose images',
@@ -125,6 +127,7 @@ export function MediaPicker({
             >
               {library.data.items.map((asset) => {
                 const on = chosen.some((a) => a.id === asset.id);
+                const unready = asset.status !== 'READY';
                 const attached = attachedIds?.has(asset.id) ?? false;
                 const tooSmall =
                   minSide > 0 &&
@@ -137,7 +140,7 @@ export function MediaPicker({
                     <button
                       type="button"
                       aria-pressed={on}
-                      disabled={attached || tooSmall}
+                      disabled={unready || attached || tooSmall}
                       onClick={() => toggle(asset)}
                       className={cn(
                         'group relative block w-full overflow-hidden rounded-md border-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60',
@@ -152,11 +155,13 @@ export function MediaPicker({
                         className="aspect-square w-full bg-muted object-cover"
                       />
                       <span className="block truncate px-1 py-0.5 text-left text-xs">
-                        {attached
-                          ? 'Already added · '
-                          : tooSmall
-                            ? `Too small (${asset.width} × ${asset.height}) · `
-                            : ''}
+                        {unready
+                          ? `${(MEDIA_STATUS[asset.status] ?? { label: asset.status }).label} · `
+                          : attached
+                            ? 'Already added · '
+                            : tooSmall
+                              ? `Too small (${asset.width} × ${asset.height}) · `
+                              : ''}
                         {asset.title ?? asset.originalName}
                       </span>
                       {on ? (
@@ -172,6 +177,12 @@ export function MediaPicker({
             </ul>
           )}
         </div>
+        {library.data?.items.some((asset) => asset.status !== 'READY') ? (
+          <p className="text-xs text-muted-foreground">
+            Only ready images can be chosen: one still uploading or processing is ready in a moment;
+            a failed or quarantined one needs a new upload.
+          </p>
+        ) : null}
         {library.data && library.data.meta.totalPages > 1 ? (
           <div className="flex items-center justify-between text-sm">
             <Button

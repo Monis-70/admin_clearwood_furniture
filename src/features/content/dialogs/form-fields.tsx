@@ -39,7 +39,8 @@ export function ChecklistField<T extends FieldValues>({
   name: FieldPath<T>;
   label: string;
   description?: ReactNode;
-  choices: readonly { value: string; label: string }[];
+  /** `off` is the choice's state when it is switched off or deleted (UX-52), shown beside it. */
+  choices: readonly { value: string; label: string; off?: string }[];
   emptyText?: string;
 }) {
   const { field } = useController<T>({ name });
@@ -66,6 +67,12 @@ export function ChecklistField<T extends FieldValues>({
                 onChange={() => toggle(c.value)}
               />
               {c.label}
+              {c.off ? (
+                <>
+                  {' '}
+                  <span className="text-muted-foreground">({c.off})</span>
+                </>
+              ) : null}
             </label>
           ))}
           {unknown.map((v) => (

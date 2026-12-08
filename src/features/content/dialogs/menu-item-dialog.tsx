@@ -22,7 +22,7 @@ import {
 } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
 import { contentApi, type MenuItemRow } from '../api';
-import { useCategoryChoices, useCollectionChoices } from '../lookups';
+import { liveOptions, useCategoryChoices, useCollectionChoices } from '../lookups';
 import { ITEM_TYPE_LABELS } from '../model';
 
 import {
@@ -76,7 +76,9 @@ const schema = z
 type Values = z.input<typeof schema>;
 
 function TargetField() {
-  const type = useFormContext<Values>().watch('type');
+  const { watch, formState } = useFormContext<Values>();
+  const type = watch('type');
+  const stored = formState.defaultValues;
   const categories = useCategoryChoices();
   const collections = useCollectionChoices();
   switch (type) {
@@ -87,8 +89,8 @@ function TargetField() {
           label="Category"
           required
           placeholder="Choose…"
-          options={categories}
-          description="Must be live on the storefront."
+          options={liveOptions(categories, stored?.categoryId)}
+          description="Must be live on the storefront: a switched-off one is listed but can't be chosen."
         />
       );
     case 'COLLECTION':
@@ -98,8 +100,8 @@ function TargetField() {
           label="Collection"
           required
           placeholder="Choose…"
-          options={collections}
-          description="Must be live on the storefront."
+          options={liveOptions(collections, stored?.collectionId)}
+          description="Must be live on the storefront: a switched-off one is listed but can't be chosen."
         />
       );
     case 'PAGE':

@@ -253,7 +253,9 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
   count against the API's "three or more" factor, variant-specific images, images processing or in
   the trash) sits above two entry points: **Upload new images** (drop zone + native multi-file input;
   a phone opens its photo picker) and **Select from media library** (multi-select; images already in
-  this gallery are shown but cannot be chosen; files are linked, never copied).
+  this gallery are shown but cannot be chosen; files are linked, never copied). UX-52: a file that
+  is not ready (uploading, processing, failed, quarantined) is shown with its state and cannot be
+  chosen in any library picker: the publish gate refuses it (`MEDIA_NOT_READY`).
 - Uploads: limits and types from `GET /media/config`; obvious refusals (type, size, empty) are
   listed before sending; each file is its own `POST /media/upload` (XHR, real byte progress), two at
   a time, in the chosen order; per-file Cancel (while queued or sending), Retry (network or server
@@ -443,7 +445,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   shared `blockRegistry` config schema (draft-tolerant) and is checked against the stricter publish
   schema before publishing; device visibility, schedule window, anchor id; add/edit/remove/reorder.
   `RICH_TEXT` and `CUSTOM_HTML` are sanitised by the server; the admin previews them only inside a
-  sandboxed iframe and edits `CUSTOM_HTML` as plain text.
+  sandboxed iframe and edits `CUSTOM_HTML` as plain text. UX-52: the pickers show each record's
+  state from its read; what publishing would refuse (`BLOCK_REFERENCE_MISSING`: a product that is
+  not published or archived, a switched-off collection, category or FAQ) is listed but disabled,
+  with the reason; a stored one that has since been switched off stays chosen, with a warning.
 - **H3 Revisions** — list; **Restore this version** writes a new revision (history never shrinks).
 - **H4 Banners** — placement (home hero, home strip, category top, PDP sidebar, cart promo,
   checkout, announcement bar, popup, footer), desktop/mobile image, texts, CTA (relative or https
@@ -452,7 +457,8 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 - **H6 Navigation** — five menus (Main, Footer primary, Footer secondary, Mobile, Top bar); item types
   Category, Collection, Page, URL, Lead form; the server verifies targets (live category/collection,
   published page, relative/https URL; no `//host`), depth ≤ 3, badges, highlight, new tab; drag to
-  reorder. Deleting an item with children is refused (`409 NAVIGATION_HAS_CHILDREN`).
+  reorder. Deleting an item with children is refused (`409 NAVIGATION_HAS_CHILDREN`). UX-52: a
+  switched-off category or collection is listed "(switched off)" and cannot be chosen.
 - **H7 FAQs** — categories + questions (visibility: global, product, category, order, shipping,
   payment, warranty, care; targeting products/categories); reorder.
 - **H8 Help centre** — category tree + Markdown articles (draft/published/archived, related

@@ -6,13 +6,18 @@ import { useEffect, useId, useState } from 'react';
 
 import type { AdminProductSummaryDto } from '@shared/types/catalogAdmin';
 
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { catalogApi, catalogKeys } from './api';
+import { publicationOf } from './model';
 
-/** Search products by name or SKU and pick one; the list comes from the product search API. */
+/**
+ * Search products by name or SKU and pick one; the list comes from the product search API. Each
+ * result shows its publication (UX-52): the screens using this one accept any product.
+ */
 export function ProductSearch({
   label = 'Find a product',
   onPick,
@@ -74,6 +79,9 @@ export function ProductSearch({
                   <span className="font-medium">{product.name}</span>{' '}
                   <span className="font-mono text-xs text-muted-foreground">{product.sku}</span>
                 </span>
+                <Badge tone={publicationOf(product.publication).tone}>
+                  {publicationOf(product.publication).label}
+                </Badge>
                 <span className="flex items-center gap-1 text-xs text-primary">
                   <Plus aria-hidden className="size-3.5" />
                   {actionLabel}

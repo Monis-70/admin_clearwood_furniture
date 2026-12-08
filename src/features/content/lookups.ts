@@ -20,13 +20,50 @@ import { contentApi, contentKeys } from './api';
 export interface Choice {
   value: string;
   label: string;
+  /** Its state when the read says it is switched off or deleted ("switched off"); else unset. */
+  off?: string;
+}
+
+const offOf = (row: { isActive: boolean; deletedAt?: string | null }) =>
+  row.deletedAt ? { off: 'deleted' } : row.isActive ? {} : { off: 'switched off' };
+
+/** "Summer Edit (switched off)": the choice with its state, where it is only shown. */
+export function choiceText(choice: Choice): string {
+  return choice.off ? `${choice.label} (${choice.off})` : choice.label;
+}
+
+/**
+ * Options for a target the API takes only while it is live (UX-52): menu items on save, page
+ * blocks on publish. A switched-off or deleted one is listed with its state but cannot be chosen,
+ * unless it is the one already stored.
+ */
+export function liveOptions(choices: readonly Choice[], stored?: unknown) {
+  return choices.map((choice) => ({
+    value: choice.value,
+    label: choiceText(choice),
+    disabled: Boolean(choice.off) && choice.value !== stored,
+  }));
+}
+
+/**
+ * Why a page can't show this product, or null when it can (UX-52). Publishing a page refuses a
+ * product whose status is not ACTIVE (BLOCK_REFERENCE_MISSING); a scheduled product is ACTIVE.
+ */
+export function pageProductRefusal(product: { publication: string }): string | null {
+  if (product.publication === 'DRAFT') return 'Not published yet: a page can show it once it is.';
+  if (product.publication === 'ARCHIVED') return 'Archived: a page cannot show it.';
+  return null;
 }
 
 /** Categories as "Parent › Child" choices; empty without catalog.category.read. */
 export function useCategoryChoices(): Choice[] {
   const tree = useCategoryOptions();
   const all = tree.data ?? [];
-  return flattenTree(all).map((c) => ({ value: c.id, label: categoryTrail(all, c.id) }));
+  return flattenTree(all).map((c) => ({
+    value: c.id,
+    label: categoryTrail(all, c.id),
+    ...offOf(c),
+  }));
 }
 
 /** The first 100 collections by name; empty without catalog.collection.read. */
@@ -39,7 +76,7 @@ export function useCollectionChoices(): Choice[] {
     enabled: canCall(catalogRoutes.collections),
     ...cachePolicy.reference,
   });
-  return (list.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }));
+  return (list.data?.items ?? []).map((c) => ({ value: c.id, label: c.name, ...offOf(c) }));
 }
 
 export function useBrandChoices(): Choice[] {
@@ -55,7 +92,7 @@ export function useFaqChoices(): Choice[] {
     enabled: canCall(contentRoutes.faqs),
     ...cachePolicy.reference,
   });
-  return (list.data ?? []).map((f) => ({ value: f.id, label: f.question }));
+  return (list.data ?? []).map((f) => ({ value: f.id, label: f.question, ...offOf(f) }));
 }
 
 export function useTestimonialChoices(): Choice[] {

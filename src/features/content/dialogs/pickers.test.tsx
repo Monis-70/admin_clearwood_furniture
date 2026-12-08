@@ -9,9 +9,10 @@ import { API, account, callsTo, guarded, ok, signInAs } from '@/tests/msw/backen
 import { server } from '@/tests/msw/server';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
-import type { FaqRow, StoreRow, TestimonialRow } from '../api';
+import type { FaqRow, MenuItemRow, StoreRow, TestimonialRow } from '../api';
 
 import { FaqDialog } from './faq-dialogs';
+import { MenuItemDialog } from './menu-item-dialog';
 import { StoreDialog } from './store-dialog';
 import { TestimonialDialog } from './testimonial-dialog';
 
@@ -26,9 +27,10 @@ const meta = (n: number) => ({
 });
 
 const PRODUCTS: Record<string, string> = { prd_sofa: 'Kabir Sofa', prd_lamp: 'Diya Lamp' };
-const asset = (id: string, title: string) => ({
+const asset = (id: string, title: string, status = 'READY') => ({
   id,
   kind: 'IMAGE',
+  status,
   url: `http://localhost/media/${id}.jpg`,
   variants: [],
   originalName: `${id}.jpg`,
@@ -42,6 +44,7 @@ const asset = (id: string, title: string) => ({
 const ASSETS: Record<string, ReturnType<typeof asset>> = {
   med_front: asset('med_front', 'Shop front'),
   med_floor: asset('med_floor', 'Showroom floor'),
+  med_wip: asset('med_wip', 'Workshop tour', 'PROCESSING'),
 };
 
 function serve() {
@@ -65,7 +68,7 @@ function serve() {
     ),
     http.get(
       `${API}/admin/media`,
-      guarded(() => ok(Object.values(ASSETS), 200, meta(2))),
+      guarded(() => ok(Object.values(ASSETS), 200, meta(3))),
     ),
     http.get(
       `${API}/admin/media/:id`,
@@ -118,8 +121,12 @@ describe('FAQ dialog pickers', () => {
     const products = await within(dialog).findByRole('list', { name: 'Products' });
     expect(await within(products).findByText('Kabir Sofa')).toBeInTheDocument();
     expect(within(dialog).queryByText('prd_sofa')).toBeNull();
-    const recliners = await within(dialog).findByRole('checkbox', { name: 'Sofas › Recliners' });
+    // UX-52: a switched-off category says so; an FAQ may still target it (the API takes it).
+    const recliners = await within(dialog).findByRole('checkbox', {
+      name: 'Sofas › Recliners (switched off)',
+    });
     expect(recliners).toBeChecked();
+    expect(recliners).toBeEnabled();
 
     await user.type(within(dialog).getByLabelText('Add to products'), 'lamp');
     await user.click(await within(dialog).findByRole('button', { name: /^Diya Lamp/ }));
@@ -178,6 +185,11 @@ describe('Store dialog photos', () => {
     const picker = await screen.findByRole('dialog', { name: 'Add to photos' });
     const library = await within(picker).findByRole('list', { name: 'Images' });
     expect(within(library).getAllByRole('button')[0]).toBeDisabled();
+    // UX-52: a file that is not ready is shown with its state, and cannot be chosen.
+    expect(
+      within(library).getByRole('button', { name: /^Processing · Workshop tour/ }),
+    ).toBeDisabled();
+    expect(within(picker).getByText(/^Only ready images can be chosen/)).toBeInTheDocument();
     await user.click(within(library).getByRole('button', { name: /Showroom floor/ }));
     await user.click(within(picker).getByRole('button', { name: 'Use 1 image' }));
 
@@ -189,6 +201,64 @@ describe('Store dialog photos', () => {
     expect(callsTo(`${V1}/cms/stores/st_1`, 'PATCH')[0]!.body).toMatchObject({
       mediaIds: ['med_floor', 'med_front'],
     });
+  });
+});
+
+const menuItem = (categoryId: string): MenuItemRow => ({
+  id: 'mi_1',
+  menuId: 'menu_header',
+  parentId: null,
+  label: 'Recliners',
+  type: 'CATEGORY',
+  position: 0,
+  isActive: true,
+  isHighlighted: false,
+  badgeText: null,
+  badgeColor: null,
+  url: null,
+  categoryId,
+  collectionId: null,
+  leadFormKey: null,
+  iconMediaId: null,
+  menuColumn: null,
+  openInNewTab: false,
+});
+
+describe('Menu item dialog targets (UX-52)', () => {
+  it('lists a switched-off category with its state but only the stored one can stay chosen', async () => {
+    const { unmount } = render(
+      <MenuItemDialog
+        menuKey="header"
+        row={null}
+        parents={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New menu item' });
+    const category = within(dialog).getByRole('combobox', { name: /^Category/ });
+    expect(
+      await within(category).findByRole('option', { name: 'Sofas › Recliners (switched off)' }),
+    ).toBeDisabled();
+    expect(within(category).getByRole('option', { name: 'Sofas' })).toBeEnabled();
+    unmount();
+
+    render(
+      <MenuItemDialog
+        menuKey="header"
+        row={menuItem('cat_2')}
+        parents={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    const edit = await screen.findByRole('dialog', { name: 'Edit "Recliners"' });
+    const stored = within(edit).getByRole('combobox', { name: /^Category/ });
+    const option = await within(stored).findByRole('option', {
+      name: 'Sofas › Recliners (switched off)',
+    });
+    expect(option).toBeEnabled();
+    expect(stored).toHaveValue('cat_2');
   });
 });
 

@@ -1,4 +1,4 @@
-import type { StatusRegistry } from '@/components/patterns/status-badge';
+import type { StatusDefinition, StatusRegistry } from '@/components/patterns/status-badge';
 
 export const PRODUCT_STATUS: StatusRegistry<string> = {
   DRAFT: { label: 'Draft', tone: 'neutral', description: 'Not visible on the storefront yet.' },
@@ -16,6 +16,11 @@ export const PUBLICATION: StatusRegistry<'DRAFT' | 'SCHEDULED' | 'LIVE' | 'ARCHI
   LIVE: { label: 'Live', tone: 'success', description: 'Visible to customers now.' },
   ARCHIVED: { label: 'Archived', tone: 'warning', description: 'Hidden from customers.' },
 };
+
+/** A product's publication in a picker row (UX-52); a value this build does not know reads as itself. */
+export function publicationOf(value: string): StatusDefinition {
+  return (PUBLICATION as StatusRegistry<string>)[value] ?? { label: value, tone: 'neutral' };
+}
 
 export const STOCK_STATUS: StatusRegistry<string> = {
   IN_STOCK: { label: 'In stock', tone: 'success' },

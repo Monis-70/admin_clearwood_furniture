@@ -70,3 +70,86 @@ describe('ConfigEditor image fields', () => {
     expect(screen.getByLabelText('Config')).toHaveTextContent('{"headline":"Monsoon sale"}');
   });
 });
+
+const collectionsPage = (items: object[]) =>
+  ok(items, 200, {
+    page: 1,
+    limit: 100,
+    total: items.length,
+    totalPages: 1,
+    hasNext: false,
+    hasPrev: false,
+  });
+
+function Pick({ initial }: { initial: Record<string, unknown> }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <ConfigEditor
+      schema={z.object({
+        collectionId: z.string().max(40),
+        productIds: z.array(z.string()).max(8),
+      })}
+      value={value}
+      onChange={setValue}
+    />
+  );
+}
+
+describe('ConfigEditor references (UX-52)', () => {
+  it('lists switched-off collections and draft products without letting the page use them', async () => {
+    const collection = (id: string, name: string, isActive: boolean) => ({
+      id,
+      name,
+      slug: id,
+      type: 'MANUAL',
+      isActive,
+      startsAt: null,
+      endsAt: null,
+    });
+    server.use(
+      http.get(
+        `${API}/admin/catalog/collections`,
+        guarded(() =>
+          collectionsPage([
+            collection('col_on', 'Festive edit', true),
+            collection('col_off', 'Monsoon edit', false),
+            collection('col_old', 'Summer edit', false),
+          ]),
+        ),
+      ),
+      http.get(
+        `${API}/admin/catalog/products`,
+        guarded(() =>
+          collectionsPage([
+            { id: 'prd_draft', name: 'Kavya Bench', sku: 'KB-1', publication: 'DRAFT' },
+          ]),
+        ),
+      ),
+    );
+    signInAs(account({ role: 'SUPER_ADMIN' }));
+    renderWithProviders(
+      <AuthGate>
+        <Pick initial={{ collectionId: 'col_off', productIds: [] }} />
+      </AuthGate>,
+    );
+
+    const select = await screen.findByRole('combobox', { name: 'Collection' });
+    const stored = await within(select).findByRole('option', {
+      name: 'Monsoon edit (switched off)',
+    });
+    expect(stored).toBeEnabled();
+    expect(select).toHaveValue('col_off');
+    expect(
+      within(select).getByRole('option', { name: 'Summer edit (switched off)' }),
+    ).toBeDisabled();
+    expect(within(select).getByRole('option', { name: 'Festive edit' })).toBeEnabled();
+    expect(select).toHaveAccessibleDescription(
+      "This collection is switched off: the page can't be published with it. Choose another, or switch it on first.",
+    );
+
+    await userEvent.type(screen.getByLabelText('Find a product by name or SKU'), 'kav');
+    expect(
+      await screen.findByRole('button', { name: 'Add Kavya Bench' }, { timeout: 3000 }),
+    ).toBeDisabled();
+  });
+});
