@@ -76,9 +76,14 @@ const MoneyCheck = dynamic(() => import('./money-check').then((m) => m.MoneyChec
   ssr: false,
   loading: () => <SectionLoader label="Loading the money check…" />,
 });
+const OrderPayments = dynamic(() => import('./order-payments').then((m) => m.OrderPayments), {
+  ssr: false,
+  loading: () => <SectionLoader label="Loading payments and refunds…" />,
+});
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'payments', label: 'Payments' },
   { id: 'fulfilment', label: 'Shipping' },
   { id: 'documents', label: 'Documents' },
   { id: 'history', label: 'History' },
@@ -210,6 +215,7 @@ function OrderView({ id }: { id: string }) {
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
         {tab === 'overview' ? <Overview order={o} /> : null}
+        {tab === 'payments' ? <OrderPayments order={o} /> : null}
         {tab === 'fulfilment' ? <Fulfilment order={o} onShip={() => setDialog('ship')} /> : null}
         {tab === 'documents' ? <Documents order={o} /> : null}
         {tab === 'history' ? <History order={o} /> : null}
@@ -223,6 +229,7 @@ function OrderView({ id }: { id: string }) {
             setDialog(null);
             refresh();
           }}
+          {...(canCall(ordersRoutes.cancel) ? { onUseCancel: () => setDialog('cancel') } : {})}
         />
       ) : null}
       {dialog === 'cancel' ? (
@@ -422,10 +429,12 @@ function Overview({ order }: { order: AdminOrderDetailDto }) {
               </ul>
             </>
           ) : null}
-          {/* Refunds only matter once money was paid. */}
-          {o.paidPaise > 0 || order.refunds.length > 0 ? (
-            <OnHoldNotice domain="refunds" className="mt-2" />
-          ) : null}
+          <Link
+            href={viewHref(order.id, 'payments')}
+            className="mt-1 self-start font-medium underline underline-offset-4"
+          >
+            Payments and refunds
+          </Link>
         </section>
       </aside>
     </div>

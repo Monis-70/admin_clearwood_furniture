@@ -1951,6 +1951,19 @@ function orderSteps(s: OrderState): readonly OrderStatus[] {
   return ORDER_STEPS[s.order.status];
 }
 
+/** A-030 (`orderStateMachine.ts`): statuses only their own action sets, with its words. */
+const ACTION_ONLY: Partial<Record<OrderStatus, 'CANCEL' | 'REFUND'>> = {
+  CANCELLED: 'CANCEL',
+  EXPIRED: 'CANCEL',
+  PAYMENT_FAILED: 'CANCEL',
+  REFUNDED: 'REFUND',
+  PARTIALLY_REFUNDED: 'REFUND',
+};
+const ACTION_WORDS = {
+  CANCEL: 'Use Cancel order instead: it puts the stock back and starts any refund.',
+  REFUND: 'Refunds are made from the order’s refunds, not by changing its status.',
+} as const;
+
 /**
  * What `POST /admin/shipments/{n}/status` accepts. A tracking number comes from the AWB route and a
  * cancellation from the cancel route, so neither is a step here.
@@ -3788,6 +3801,19 @@ export function registerOrders(api: FakeApi): void {
       return invalid('body', 'isCustomerVisible', 'Expected boolean');
     }
     const allowed = orderSteps(s);
+    const action = ACTION_ONLY[status];
+    if (action) {
+      return refused('STATUS_REQUIRES_ACTION', ACTION_WORDS[action], {
+        from: s.order.status,
+        to: status,
+        action,
+        use:
+          action === 'REFUND'
+            ? `POST /api/v1/admin/orders/${encodeURIComponent(s.order.orderNumber)}/refunds`
+            : `POST /api/v1/admin/orders/${s.order.id}/cancel`,
+        allowed,
+      });
+    }
     if (!allowed.includes(status)) {
       return conflict(
         'INVALID_ORDER_TRANSITION',

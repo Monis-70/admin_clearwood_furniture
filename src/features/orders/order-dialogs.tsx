@@ -1,6 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { Ban } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
@@ -21,12 +23,19 @@ import {
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { ApiError } from '@/lib/api/errors';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, ordersApi, type ShipmentRemainingLine } from './api';
-import { ORDER_STATUS, REFUND_REASON_LABELS, allowedFrom } from './model';
+import {
+  ORDER_STATUS,
+  REFUND_REASON_LABELS,
+  allowedFrom,
+  cancelBlockedText,
+  viewHref,
+} from './model';
 
 function Frame({
   title,
@@ -62,9 +71,9 @@ function Frame({
 }
 
 /**
- * Interim guard (ADM-08): until backend A-030 is on main, the status route can end an order without
- * releasing its stock or moving money. These closing statuses (exactly the ones A-030 makes the
- * server refuse) are not offered; cancelling stays on POST /admin/orders/{id}/cancel.
+ * Statuses only their own action sets (A-030, backend 4ef517f): the server answers 422
+ * STATUS_REQUIRES_ACTION for them, so the dialog does not offer them. Cancelling stays on
+ * POST /admin/orders/{id}/cancel and refunds on the order's refunds.
  */
 const SET_BY_THEIR_OWN_ACTION: ReadonlySet<string> = new Set([
   'CANCELLED',
@@ -74,15 +83,25 @@ const SET_BY_THEIR_OWN_ACTION: ReadonlySet<string> = new Set([
   'PARTIALLY_REFUNDED',
 ]);
 
+/** `details.action` of a 422 STATUS_REQUIRES_ACTION: the action that sets that status. */
+function requiredAction(error: unknown): 'CANCEL' | 'REFUND' | null {
+  if (!(error instanceof ApiError) || error.code !== 'STATUS_REQUIRES_ACTION') return null;
+  const action = (error.details as { action?: unknown } | null)?.action;
+  return action === 'CANCEL' || action === 'REFUND' ? action : null;
+}
+
 /** Move an order to another status; the server's state machine decides what is allowed. */
 export function OrderStatusDialog({
   order,
   onClose,
   onDone,
+  onUseCancel,
 }: {
   order: AdminOrderDetailDto;
   onClose(): void;
   onDone(): void;
+  /** Swaps this dialog for Cancel order (a refusal says to use it); absent without that permission. */
+  onUseCancel?: () => void;
 }) {
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
@@ -126,6 +145,25 @@ export function OrderStatusDialog({
       }
     >
       <FormAlert error={error} />
+      {requiredAction(error) === 'CANCEL' && onUseCancel ? (
+        order.order.cancellable ? (
+          <Button variant="outline" className="justify-self-start" onClick={onUseCancel}>
+            <Ban aria-hidden />
+            Open Cancel order
+          </Button>
+        ) : (
+          <p className="text-sm">{cancelBlockedText(order.order.cancelBlockedReason)}</p>
+        )
+      ) : null}
+      {requiredAction(error) === 'REFUND' ? (
+        <Link
+          href={viewHref(order.id, 'payments')}
+          onClick={onClose}
+          className="justify-self-start text-sm font-medium underline underline-offset-4"
+        >
+          Go to the order&apos;s refunds
+        </Link>
+      ) : null}
       {allowed ? (
         <p className="text-sm">
           From {ORDER_STATUS[order.status]?.label ?? order.status} the order can move to:{' '}

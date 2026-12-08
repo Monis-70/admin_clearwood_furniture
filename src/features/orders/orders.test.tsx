@@ -325,13 +325,28 @@ describe('Orders', () => {
     expect(screen.getByText('Requested')).toBeInTheDocument();
     const gst = screen.getByText(/\(CGST .+, SGST .+\)$/);
     expect(gst).not.toHaveTextContent('IGST');
-    expect(screen.getByText('Refunds are not enabled')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Payments and refunds' })).toHaveAttribute(
+      'href',
+      '/orders/view?id=ord_1&tab=payments',
+    );
     unmount();
+
+    const payments = render(
+      <OrderViewScreen />,
+      'ORDER_MANAGER',
+      '/orders/view',
+      'id=ord_1&tab=payments',
+    );
+    const refunds = await screen.findByRole('list', { name: 'Refunds' });
+    expect(within(refunds).getByText('RF-1')).toBeInTheDocument();
+    expect(screen.getByText('Refunds are not enabled')).toBeInTheDocument();
+    await expectNoA11yViolations(payments.container);
+    payments.unmount();
 
     // Nothing paid and nothing to refund: the refunds notice is noise.
     current = detail;
-    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Order CW-1001' })).toBeVisible();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=payments');
+    expect(await screen.findByText('No refund has been asked for.')).toBeVisible();
     expect(screen.queryByText('Refunds are not enabled')).not.toBeInTheDocument();
   });
 
@@ -401,6 +416,64 @@ describe('Orders', () => {
       status: 'DELIVERED',
       isCustomerVisible: true,
     });
+  });
+
+  it('answers a status only its own action sets with that action (ADM-08)', async () => {
+    let action = 'CANCEL';
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.post(
+        `${API}/admin/orders/ord_1/status`,
+        guarded(
+          () =>
+            errorBody(
+              422,
+              'STATUS_REQUIRES_ACTION',
+              action === 'CANCEL'
+                ? 'Use Cancel order instead: it puts the stock back and starts any refund.'
+                : 'Refunds are made from the order’s refunds, not by changing its status.',
+              { from: 'CONFIRMED', to: 'SHIPPED', action, allowed: ['PROCESSING'] },
+            ),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    const { container, unmount } = render(
+      <OrderViewScreen />,
+      'ORDER_MANAGER',
+      '/orders/view',
+      'id=ord_1',
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Change status' }));
+    let dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('New status'), 'SHIPPED');
+    await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
+    expect(
+      await within(dialog).findByText(
+        'Use Cancel order instead: it puts the stock back and starts any refund.',
+      ),
+    ).toBeInTheDocument();
+    await expectNoA11yViolations(container);
+    await user.click(within(dialog).getByRole('button', { name: 'Open Cancel order' }));
+    expect(await screen.findByRole('dialog', { name: 'Cancel CW-1001?' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Change the status/ })).not.toBeInTheDocument();
+    unmount();
+
+    action = 'REFUND';
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    await user.click(await screen.findByRole('button', { name: 'Change status' }));
+    dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('New status'), 'SHIPPED');
+    await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
+    expect(
+      await within(dialog).findByRole('link', { name: "Go to the order's refunds" }),
+    ).toHaveAttribute('href', '/orders/view?id=ord_1&tab=payments');
+    expect(within(dialog).queryByRole('button', { name: 'Open Cancel order' })).toBeNull();
   });
 
   it('offers fulfilment steps only: closing an order or its money has its own actions', async () => {
