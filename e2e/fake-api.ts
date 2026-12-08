@@ -201,6 +201,26 @@ export class FakeApi {
     this.holdRules.length = 0;
   }
 
+  /** Every registry read the fixture world serves (C3 compares each with the real API). */
+  servedReads(): EndpointDef[] {
+    return this.served.filter((served) => served.def.method === 'GET').map((served) => served.def);
+  }
+
+  /**
+   * The fixture world's answer to one read, asked in-process (C3): no browser, no guard; the
+   * account holds every permission. Null when the fake serves no such read.
+   */
+  read(pathWithQuery: string): FakeReply | null {
+    const url = new URL(pathWithQuery, this.origin || 'http://fake.local');
+    const served = this.bestServed('GET', url.pathname);
+    if (!served) return null;
+    const match = served.pattern.exec(url.pathname);
+    const params = Object.fromEntries(
+      served.names.map((name, index) => [name, decodeURIComponent(match?.[index + 1] ?? '')]),
+    );
+    return served.handler({ url, params, body: null, variant: 'populated', account: superAdmin() });
+  }
+
   private variantFor(path: string): ReadVariant {
     return (
       this.variantRules.find((rule) => !rule.match || rule.match.test(path))?.variant ?? 'populated'

@@ -32,7 +32,8 @@ export default defineConfig({
     {
       name: 'real-desktop',
       use: { ...devices['Desktop Edge'], channel, viewport: { width: 1366, height: 800 } },
-      grepInvert: /@mobile/,
+      // @u6 is its own run: `npm run e2e:u6` (playwright.u6.config.ts).
+      grepInvert: /@mobile|@u6/,
     },
     {
       name: 'real-mobile',
