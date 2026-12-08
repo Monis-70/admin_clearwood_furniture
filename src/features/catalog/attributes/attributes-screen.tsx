@@ -30,7 +30,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { useAttributeGroups } from '../lookups';
 import { attributesApi, taxonomyKeys, type AttributeRow } from '../taxonomy/api';
 
-import { INPUT_LABELS } from './model';
+import { HAS_VALUES, INPUT_LABELS } from './model';
 
 const AttributeEditor = dynamic(() => import('./attribute-editor').then((m) => m.AttributeEditor), {
   ssr: false,
@@ -147,9 +147,16 @@ function Attributes() {
       id: 'values',
       meta: { label: 'Values', align: 'right', mobile: 'detail' },
       header: 'Values',
-      cell: ({ row }) => (
-        <span className="tabular">{formatNumber(row.original.values?.length ?? 0)}</span>
-      ),
+      // UX-53: typed-in answers (text, number, yes / no) have no list of values to count.
+      cell: ({ row }) =>
+        HAS_VALUES.has(row.original.inputType) ? (
+          <span className="tabular">{formatNumber(row.original.values?.length ?? 0)}</span>
+        ) : (
+          <span className="text-muted-foreground" title="Typed in on each product, not a list">
+            <span aria-hidden>—</span>
+            <span className="sr-only">Typed in, not a list</span>
+          </span>
+        ),
     },
     {
       id: 'position',

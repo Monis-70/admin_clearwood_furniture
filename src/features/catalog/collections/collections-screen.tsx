@@ -12,6 +12,7 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { When } from '@/components/patterns/when';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,7 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
-import { formatNumber, formatRelative } from '@/lib/format/datetime';
+import { formatNumber } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -127,7 +128,7 @@ function CollectionsList() {
       id: 'updatedAt',
       meta: { label: 'Updated', sortKey: 'updatedAt', mobile: 'hidden' },
       header: 'Updated',
-      cell: ({ row }) => formatRelative(row.original.updatedAt),
+      cell: ({ row }) => <When value={row.original.updatedAt} time={false} />,
     },
     {
       id: 'actions',

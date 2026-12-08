@@ -14,11 +14,12 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { When } from '@/components/patterns/when';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { auditRoutes } from '@/lib/api/routes/audit';
-import { formatDateTime, formatRelative, istDayEnd, istDayStart } from '@/lib/format/datetime';
+import { istDayEnd, istDayStart } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -101,14 +102,7 @@ function AuditLogList() {
       meta: { label: 'When', sortKey: 'createdAt', pinned: true, mobile: 'detail' },
       header: 'When',
       // The audit log is the record: the time itself first, "how long ago" only as a hint.
-      cell: ({ row }) => (
-        <time dateTime={row.original.createdAt} className="flex flex-col">
-          <span className="whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span>
-          <span className="text-xs text-muted-foreground">
-            {formatRelative(row.original.createdAt)}
-          </span>
-        </time>
-      ),
+      cell: ({ row }) => <When value={row.original.createdAt} />,
     },
     {
       id: 'action',

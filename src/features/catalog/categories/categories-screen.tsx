@@ -13,6 +13,7 @@ import { FilterSelect } from '@/components/patterns/data-table/filter-select';
 import { SearchInput } from '@/components/patterns/data-table/search-input';
 import { useListParams } from '@/components/patterns/data-table/use-list-params';
 import { PageHeader } from '@/components/patterns/page-header';
+import { When } from '@/components/patterns/when';
 import {
   EmptyState,
   ErrorState,
@@ -167,12 +168,14 @@ function TreeView({
   onDialog(dialog: CategoryDialog): void;
 }) {
   const [term, setTerm] = useState('');
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // UX-53: the first level is open on arrival; null until the operator expands or collapses.
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const roots = useMemo(() => (tree.data ? buildTree(tree.data) : []), [tree.data]);
   const visible = useMemo(() => filterTree(roots, term.trim()), [roots, term]);
+  const open = useMemo(() => expanded ?? new Set(roots.map((node) => node.id)), [expanded, roots]);
   const toggle = (id: string) =>
-    setExpanded((current) => {
-      const next = new Set(current);
+    setExpanded(() => {
+      const next = new Set(open);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -228,7 +231,7 @@ function TreeView({
               node={node}
               siblings={visible}
               index={index}
-              expanded={expanded}
+              expanded={open}
               toggle={toggle}
               forceOpen={Boolean(term.trim())}
               onOpen={onOpen}
@@ -333,7 +336,9 @@ function TreeItem({
           {node.isActive ? null : <Badge tone="warning">Inactive</Badge>}
           {node.showInMenu ? null : <Badge tone="neutral">Not in menu</Badge>}
           <span className="hidden text-xs text-muted-foreground sm:inline">
+            {/* UX-53: the API counts the products linked to the category itself, not below it. */}
             {formatCount(node.productCountCache, 'product')}
+            {hasChildren ? ' linked directly' : ''}
           </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -489,7 +494,7 @@ function ListView({
       id: 'updatedAt',
       meta: { label: 'Updated', sortKey: 'updatedAt', mobile: 'hidden' },
       header: 'Updated',
-      cell: ({ row }) => formatRelative(row.original.updatedAt),
+      cell: ({ row }) => <When value={row.original.updatedAt} time={false} />,
     },
     ...(trash && canCall(categoriesRoutes.restore)
       ? [

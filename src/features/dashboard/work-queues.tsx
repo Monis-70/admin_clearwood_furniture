@@ -27,7 +27,7 @@ import { enquiriesRoutes } from '@/lib/api/routes/enquiries';
 import { ordersRoutes } from '@/lib/api/routes/orders';
 import { paymentsRoutes } from '@/lib/api/routes/payments';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
-import { formatNumber, formatRelative } from '@/lib/format/datetime';
+import { formatDateTime, formatNumber, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { WorkQueue } from './work-queue';
@@ -53,12 +53,26 @@ function ProductLink({ id, name, sku }: { id: string; name: string; sku: string 
       <Link
         href={`/catalog/products?q=${encodeURIComponent(sku)}`}
         className="min-w-0 truncate font-medium hover:underline"
+        title={name}
         data-id={id}
       >
         {name}
       </Link>
       <span className="shrink-0 font-mono text-xs text-muted-foreground">{sku}</span>
     </>
+  );
+}
+
+/** How long ago, with the exact IST time on hover (UX-53). */
+function Since({ at }: { at: string }) {
+  return (
+    <time
+      dateTime={at}
+      title={formatDateTime(at)}
+      className="shrink-0 text-xs text-muted-foreground"
+    >
+      {formatRelative(at)}
+    </time>
   );
 }
 
@@ -87,9 +101,7 @@ export function WorkQueues() {
             >
               {row.orderNumber}
             </Link>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {formatRelative(row.placedAt ?? row.createdAt)}
-            </span>
+            <Since at={row.placedAt ?? row.createdAt} />
           </>
         )}
         href="/orders?status=CONFIRMED"
@@ -108,13 +120,11 @@ export function WorkQueues() {
         rowKey={(row) => row.id}
         renderRow={(row) => (
           <>
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 truncate" title={`${row.shipmentNumber} ${row.reason}`}>
               <span className="font-medium">{row.shipmentNumber}</span>{' '}
               <span className="text-muted-foreground">{row.reason}</span>
             </span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {formatRelative(row.raisedAt)}
-            </span>
+            <Since at={row.raisedAt} />
           </>
         )}
         href="/orders/shipments?tab=ndr"
@@ -135,7 +145,10 @@ export function WorkQueues() {
           const href = attentionHref(row);
           return (
             <>
-              <span className="min-w-0 truncate">
+              <span
+                className="min-w-0 truncate"
+                title={`${ATTENTION_KIND[row.kind].label}: ${row.reason}`}
+              >
                 <span className="font-medium">{ATTENTION_KIND[row.kind].label}</span>{' '}
                 <span className="text-muted-foreground">{row.reason}</span>
               </span>
@@ -166,12 +179,11 @@ export function WorkQueues() {
             <Link
               href={`/enquiries?id=${encodeURIComponent(row.id)}`}
               className="min-w-0 truncate font-medium hover:underline"
+              title={row.name}
             >
               {row.name}
             </Link>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {formatRelative(row.createdAt)}
-            </span>
+            <Since at={row.createdAt} />
           </>
         )}
         href="/enquiries?status=NEW"
@@ -192,7 +204,7 @@ export function WorkQueues() {
             <Link
               href={`/catalog/products?q=${encodeURIComponent(row.productName)}`}
               className="min-w-0 truncate font-medium hover:underline"
-              title={row.sku}
+              title={`${row.productName}${row.variantName ? ` · ${row.variantName}` : ''} (${row.sku})`}
             >
               {row.productName}
               {row.variantName ? (
@@ -252,6 +264,7 @@ export function WorkQueues() {
             <Link
               href={`/catalog/products?q=${encodeURIComponent(row.sku)}`}
               className="min-w-0 truncate font-medium hover:underline"
+              title={row.name}
             >
               {row.name}
             </Link>
@@ -274,20 +287,18 @@ export function WorkQueues() {
         queryKey={['dashboard', 'audit', ACTIVITY]}
         load={(signal) => auditApi.list(ACTIVITY, signal)}
         rowKey={(row) => row.id}
-        renderRow={(row) => (
-          <>
-            <span className="min-w-0 truncate">
-              <span className="font-medium">{row.actorName ?? 'System'}</span>{' '}
-              <span className="text-muted-foreground">
-                {(AUDIT_ACTION_LABELS[row.action] ?? row.action).toLowerCase()} ·{' '}
-                {entityLabel(row.entity)}
+        renderRow={(row) => {
+          const what = `${(AUDIT_ACTION_LABELS[row.action] ?? row.action).toLowerCase()} · ${entityLabel(row.entity)}`;
+          return (
+            <>
+              <span className="min-w-0 truncate" title={`${row.actorName ?? 'System'} ${what}`}>
+                <span className="font-medium">{row.actorName ?? 'System'}</span>{' '}
+                <span className="text-muted-foreground">{what}</span>
               </span>
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {formatRelative(row.createdAt)}
-            </span>
-          </>
-        )}
+              <Since at={row.createdAt} />
+            </>
+          );
+        }}
         href="/system/audit-log"
         emptyText="No activity yet."
       />

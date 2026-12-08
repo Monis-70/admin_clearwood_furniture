@@ -12,6 +12,7 @@ import { useListParams } from '@/components/patterns/data-table/use-list-params'
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
+import { When } from '@/components/patterns/when';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,7 +23,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { brandsRoutes } from '@/lib/api/routes/brands';
-import { formatRelative } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -104,7 +104,7 @@ function BrandsList() {
       id: 'updatedAt',
       meta: { label: 'Updated', mobile: 'hidden' },
       header: 'Updated',
-      cell: ({ row }) => formatRelative(row.original.updatedAt),
+      cell: ({ row }) => <When value={row.original.updatedAt} time={false} />,
     },
     {
       id: 'actions',

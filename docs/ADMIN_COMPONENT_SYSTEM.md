@@ -66,6 +66,7 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
 | `BulkActionBar` | appears on selection; lists only actions the admin holds (per-action permission map); shows per-id results from the API (`BulkActionResultDto`) in a results dialog |
 | `StatusBadge` | `status → {label, tone, description}` registry keyed by shared enums; tooltip with the description; legend component reuses the registry |
 | `KeyValueList` | read-only detail blocks; copy buttons for ids/SKUs |
+| `When` | a time in a list: the IST date (with its time unless `time={false}`, the exact time then on hover) first on every row, "how long ago" beneath it only while that is still days (UX-53) |
 | `AuditTimeline` | `GET /audit-logs?entity=&entityId=`; actor, action, severity, relative + absolute IST time, expandable before/after diff |
 | `Tree` | category/help/menu trees; virtualised above 200 nodes; drag-and-drop via dnd-kit with keyboard sensors; drop validation (depth, cycles) before calling the API |
 | `EmptyState` | icon, one sentence on what would appear here, primary next action (only if permitted) |
@@ -132,9 +133,10 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
 - Destructive copy states the consequence and whether it can be undone.
 - Errors: what happened + what to do; backend `message` is shown when it is already human-readable
   (it is written that way), with a friendlier override for known codes.
-- Dates: "25 Sep 2026, 15:07 IST" (months always in three letters, from a fixed list); relative
-  time ("3 days ago") only as a secondary hint beside the date, never on its own. Ranges are IST
-  calendar days (`istDayStart`, `istDayEnd`).
+- Dates: "25 Sep 2026, 15:07 IST" (months always in three letters, from a fixed list; a no-break
+  space keeps "IST" with its time, UX-74); relative time ("3 days ago") only as a secondary hint
+  beside the date, never on its own: list columns use `When`. Ranges are IST calendar days
+  (`istDayStart`, `istDayEnd`).
 - Money: `formatINR(paise)` writes whole rupees without paise and the rest with two decimals
   ("₹9,999", "₹1,23,456", "₹43,967.83"); `decimals: 'always'` where columns must align. Lists use
   `formatRupees`, which follows the same rule. Percentages from basis points.

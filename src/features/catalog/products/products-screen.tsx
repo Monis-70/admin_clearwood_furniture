@@ -17,6 +17,7 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { When } from '@/components/patterns/when';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -27,7 +28,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { productsRoutes } from '@/lib/api/routes/products';
-import { formatNumber, formatRelative } from '@/lib/format/datetime';
+import { formatNumber } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -270,7 +271,7 @@ function ProductsList() {
         className: 'whitespace-nowrap',
       },
       header: 'Updated',
-      cell: ({ row }) => formatRelative(row.original.updatedAt),
+      cell: ({ row }) => <When value={row.original.updatedAt} time={false} />,
     },
     {
       id: 'actions',

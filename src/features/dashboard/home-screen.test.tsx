@@ -60,6 +60,11 @@ describe('HomeScreen', () => {
       await within(lowStock).findByRole('link', { name: /Kavya Coffee Table/ }),
     ).toHaveAttribute('href', '/catalog/products?q=Kavya%20Coffee%20Table');
     expect(within(lowStock).getByText(/Oak/)).toBeInTheDocument();
+    // UX-53: a truncated name is whole on hover.
+    expect(within(lowStock).getByRole('link', { name: /Kavya Coffee Table/ })).toHaveAttribute(
+      'title',
+      'Kavya Coffee Table · Oak (CW-TAB-DRAFT-OAK)',
+    );
     const activity = screen
       .getByRole('heading', { name: 'Recent admin activity' })
       .closest('section')!;

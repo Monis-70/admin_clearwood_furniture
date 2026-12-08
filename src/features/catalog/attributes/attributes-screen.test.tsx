@@ -161,6 +161,15 @@ describe('AttributesScreen', () => {
     await expectNoA11yViolations(container);
   });
 
+  it('counts values only for attributes answered from a list (UX-53)', async () => {
+    serve([attribute('att_note', 'Care note', { inputType: 'TEXT' })]);
+    renderScreen();
+    const table = await screen.findByRole('table', { name: 'Attributes' });
+    const note = within(table).getByText('Care note').closest('tr')!;
+    expect(within(note).getByText('Typed in, not a list')).toBeInTheDocument();
+    expect(within(note).queryByText('0')).not.toBeInTheDocument();
+  });
+
   it('creates an attribute, then adds its first value to the one the API returned', async () => {
     serve([attribute('att_wood', 'Wood type')]);
     renderScreen();

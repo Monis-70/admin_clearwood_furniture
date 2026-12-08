@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
@@ -102,6 +102,21 @@ describe('BrandsScreen', () => {
       }),
     ).toHaveAttribute('href', '/catalog/products?brandId=brd_teak');
     await expectNoA11yViolations(container);
+  });
+
+  it('writes Updated as the IST date, with how long ago only beneath it (UX-53)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-23T09:30:00.000Z'));
+    try {
+      serve([brand('brd_teak', 'Teakline')]);
+      renderScreen();
+      const table = await screen.findByRole('table', { name: 'Brands' });
+      const row = within(table).getByText('Teakline').closest('tr')!;
+      expect(within(row).getByText('20 Sep 2026')).toBeInTheDocument();
+      expect(within(row).getByText('3 days ago')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('creates a brand; an empty slug is left for the API to derive', async () => {
