@@ -131,19 +131,49 @@ describe('SimulatorScreen', () => {
   it('prices a sample cart through the API and lays out its breakdown and trace', async () => {
     serveCatalogSearch();
     server.use(
+      http.get(
+        `${API}/admin/catalog/price-adjustments/conflicts`,
+        guarded(() =>
+          ok([
+            {
+              scope: 'PRODUCT',
+              priority: 100,
+              window: { startsAt: null, endsAt: null },
+              adjustmentIds: ['adj_1', 'adj_9'],
+              names: ['Festive 10%', 'Diwali lamps'],
+            },
+          ]),
+        ),
+      ),
       http.post(
         `${API}/admin/pricing/simulate`,
         guarded(
           () =>
             ok({
               breakdown,
+              // As the engine traces: a line's steps carry its line id, cart steps do not.
               trace: [
+                { step: 'l1:base', ruleId: null, ruleName: 'Base price', matched: true },
                 {
-                  step: 'adjustment',
+                  step: 'l1:adjustment',
                   ruleId: 'adj_1',
                   ruleName: 'Festive 10%',
                   matched: true,
                   amountPaise: -50_000,
+                },
+                {
+                  step: 'l1:adjustment',
+                  ruleId: 'adj_2',
+                  ruleName: 'Bulk lamps',
+                  matched: false,
+                  reason: 'needs qty >= 5',
+                },
+                {
+                  step: 'shipping',
+                  ruleId: null,
+                  ruleName: 'Delivery',
+                  matched: false,
+                  reason: 'no rate fits the cart',
                 },
               ],
             }),
@@ -168,9 +198,21 @@ describe('SimulatorScreen', () => {
       channel: 'WEB',
       includeTrace: true,
     });
+    // UX-68: grouped by line, then by step in the engine's order; cut-offs in words; collisions.
+    const considered = screen.getByRole('group', { name: 'Rules considered' });
+    const line = within(considered).getByRole('region', { name: 'Diya Lamp × 2' });
+    const rules = within(line).getByRole('list', {
+      name: 'Diya Lamp × 2: Price rules, the lowest priority number first',
+    });
+    expect(within(rules).getByText('Applied')).toBeInTheDocument();
+    expect(within(rules).getByText('needs at least 5 in the line')).toBeInTheDocument();
+    expect(await within(rules).findByText('Collides with “Diwali lamps”')).toBeInTheDocument();
     expect(
-      within(screen.getByRole('list', { name: 'Rules considered' })).getByText('Applied'),
+      within(line).getByRole('list', { name: 'Diya Lamp × 2: Base price' }),
     ).toBeInTheDocument();
+    expect(within(considered).getByRole('region', { name: 'Whole cart' })).toHaveTextContent(
+      'Delivery',
+    );
     await expectNoA11yViolations(container);
   });
 

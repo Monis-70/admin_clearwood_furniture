@@ -3252,6 +3252,7 @@ function quoteLines(
         },
       ],
     };
+    const from = trace.length;
     trace.push({
       step: 'BASE',
       ruleId: null,
@@ -3264,6 +3265,10 @@ function quoteLines(
     priceFromTiers(world, line, ctx, trace);
     priceFromRules(world, line, ctx, trace);
     priceForGroup(line, ctx, trace);
+    // As the engine traces (pricing.engine.ts): a line's steps carry its line id.
+    for (let at = from; at < trace.length; at += 1) {
+      trace[at] = { ...trace[at]!, step: `${line.lineId}:${engineStep(trace[at]!.step)}` };
+    }
     lines.push(line);
   }
   return lines;
@@ -3829,9 +3834,27 @@ function simulate(world: PricingWorld, input: SimulateInput): FakeReply {
     engineVersion: 1,
     contextHash: fingerprint(JSON.stringify(input)),
   };
-  const data: PricingSimulation = { breakdown, trace: input.includeTrace ? trace : [] };
+  const data: PricingSimulation = {
+    breakdown,
+    trace: input.includeTrace ? trace.map(asEngineStep) : [],
+  };
   return { data };
 }
+
+/** The engine's step kinds ("PRICE_LIST" here, "priceList" in pricing.engine.ts). */
+const ENGINE_STEPS: Readonly<Record<string, string>> = {
+  BASE: 'base',
+  PRICE_LIST: 'priceList',
+  TIER: 'tier',
+  ADJUSTMENT: 'adjustment',
+  CUSTOMER_GROUP: 'customerGroup',
+  DISCOUNT_RULE: 'discountRule',
+  COUPON: 'coupon',
+  SHIPPING: 'shipping',
+};
+const engineStep = (step: string) => ENGINE_STEPS[step] ?? step;
+const asEngineStep = (step: PricingTraceStep): PricingTraceStep =>
+  step.step.includes(':') ? step : { ...step, step: engineStep(step.step) };
 
 /** `POST /admin/pricing/discount-rules/evaluate`: which automatic discounts a sample cart gets. */
 function evaluateRules(world: PricingWorld, input: SimulateInput): FakeReply {
@@ -3844,7 +3867,7 @@ function evaluateRules(world: PricingWorld, input: SimulateInput): FakeReply {
   const data: DiscountEvaluation = {
     appliedRuleIds: rules.applied,
     discountPaise: rules.discount,
-    trace,
+    trace: trace.map(asEngineStep),
   };
   return { data };
 }

@@ -391,7 +391,11 @@ export function ExplainPrice({ product }: { product: AdminProductDetailDto }) {
                 Every rule the engine considered
               </summary>
               <div className="mt-2">
-                <TraceView trace={simulation.data.trace} />
+                <TraceView
+                  trace={simulation.data.trace}
+                  breakdown={simulation.data.breakdown}
+                  names={{ [product.id]: product.name }}
+                />
               </div>
             </details>
           </>

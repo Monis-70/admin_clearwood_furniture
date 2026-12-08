@@ -7,7 +7,10 @@ import { z } from 'zod';
 
 import type { PriceAdjustmentCreateInput } from '@shared/schemas/catalogAdmin';
 
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
+import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import {
@@ -30,10 +33,10 @@ import {
 } from '../catalog/form-kit';
 import { flattenTree, useAttributeOptions, useCategoryOptions } from '../catalog/lookups';
 import { ProductSearch } from '../catalog/product-search';
-import { productKeys, variantsApi } from '../catalog/products/api';
+import { productKeys, productsApi, variantsApi } from '../catalog/products/api';
 import { RecordDialog } from '../catalog/record-dialog';
 
-import { priceAdjustmentsApi, type PriceAdjustmentRow } from './api';
+import { priceAdjustmentsApi, pricingKeys, type PriceAdjustmentRow } from './api';
 
 import { PRIORITY_WORDS } from './lookups';
 import { ADJUSTMENT_BASES, ADJUSTMENT_SCOPES, ADJUSTMENT_TYPES, describeAdjustment } from './model';
@@ -163,7 +166,7 @@ export function PriceRuleDialog({
           isActive: rule?.isActive ?? true,
           categoryId: textInput(rule?.categoryId),
           productId: textInput(rule?.productId ?? initialProductId),
-          productLabel: rule?.productId || initialProductId ? 'The selected product' : '',
+          productLabel: '',
           variantId: textInput(rule?.variantId),
           attributeId: textInput(rule?.attributeId),
           attributeValueId: textInput(rule?.attributeValueId),
@@ -207,13 +210,14 @@ export function PriceRuleDialog({
           onSaved();
         }}
       >
-        <RuleFields editing={Boolean(rule)} />
+        <RuleFields rule={rule} />
       </EditorForm>
     </RecordDialog>
   );
 }
 
-function RuleFields({ editing }: { editing: boolean }) {
+function RuleFields({ rule }: { rule: PriceAdjustmentRow | null }) {
+  const editing = Boolean(rule);
   const form = useFormContext<Values>();
   const values = useWatch<Values>({ control: form.control }) as Values;
   const type = values.adjustmentType;
@@ -239,10 +243,10 @@ function RuleFields({ editing }: { editing: boolean }) {
           required
           description="For admins, e.g. “Diwali sofa sale”."
         />
-        {editing ? (
+        {rule ? (
           <p className="text-sm">
-            Applies to <strong>{ADJUSTMENT_SCOPES[values.scope] ?? values.scope}</strong> ·{' '}
-            {ADJUSTMENT_TYPES[type] ?? type}.{' '}
+            Applies to <strong>{ADJUSTMENT_SCOPES[values.scope] ?? values.scope}</strong>
+            <RuleTarget rule={rule} /> · {ADJUSTMENT_TYPES[type] ?? type}.{' '}
             <span className="text-muted-foreground">
               Scope, type and target are fixed once created; make a new rule to change them.
             </span>
@@ -283,7 +287,8 @@ function RuleFields({ editing }: { editing: boolean }) {
             label={
               type === 'PERCENT' ? 'Percent' : type === 'MULTIPLIER' ? 'Multiplier' : 'Amount (₹)'
             }
-            prefix={type === 'PERCENT' ? '%' : type === 'MULTIPLIER' ? '×' : '₹'}
+            prefix={type === 'PERCENT' ? undefined : type === 'MULTIPLIER' ? '×' : '₹'}
+            suffix={type === 'PERCENT' ? '%' : undefined}
             inputMode="decimal"
             required
           />
@@ -305,20 +310,28 @@ function RuleFields({ editing }: { editing: boolean }) {
         <FieldGrid>
           <TextField<Values>
             name="startsAt"
-            label="Starts"
+            label="Applies from"
             type="datetime-local"
-            description="Empty: straight away."
+            description="From this moment on. Empty: straight away."
           />
           <TextField<Values>
             name="endsAt"
-            label="Ends"
+            label="Applies until"
             type="datetime-local"
-            description="Empty: no end."
+            description="Up to and including this moment. Empty: no end."
           />
         </FieldGrid>
         <FieldGrid>
-          <NumberField<Values> name="minQty" label="Minimum quantity" />
-          <NumberField<Values> name="maxQty" label="Maximum quantity" />
+          <NumberField<Values>
+            name="minQty"
+            label="At least (units in the line)"
+            description="This many or more. Empty: any quantity."
+          />
+          <NumberField<Values>
+            name="maxQty"
+            label="At most (units in the line)"
+            description="This many or fewer. Empty: no limit."
+          />
         </FieldGrid>
         <FieldGrid>
           <NumberField<Values>
@@ -328,9 +341,64 @@ function RuleFields({ editing }: { editing: boolean }) {
           />
           <CheckField<Values> name="isActive" label="Active" />
         </FieldGrid>
+        {rule ? <Collisions rule={rule} /> : null}
         <TextAreaField<Values> name="note" label="Internal note" rows={2} />
       </FormSection>
     </>
+  );
+}
+
+/** The product's name and SKU, read once; never "the selected product" (UX-68). */
+function useProductName(productId: string | null | undefined): string | null {
+  const product = useQuery({
+    queryKey: productKeys.detail(productId ?? ''),
+    queryFn: ({ signal }) => productsApi.get(productId!, signal),
+    enabled: Boolean(productId),
+    ...cachePolicy.detail,
+  });
+  return product.data ? `${product.data.name} (${product.data.sku})` : null;
+}
+
+/** ": Kaveri Sofa (CW-SOF-1)", the stored rule's target by name. */
+function RuleTarget({ rule }: { rule: PriceAdjustmentRow }) {
+  const categories = useCategoryOptions();
+  const attributes = useAttributeOptions();
+  const productName = useProductName(rule.productId);
+  const name =
+    rule.scope === 'CATEGORY'
+      ? categories.data?.find((c) => c.id === rule.categoryId)?.name
+      : rule.scope === 'ATTRIBUTE_VALUE'
+        ? attributes.data
+            ?.flatMap((a) => a.values.map((v) => ({ id: v.id, label: `${a.name}: ${v.label}` })))
+            .find((v) => v.id === rule.attributeValueId)?.label
+        : rule.scope === 'PRODUCT' || rule.scope === 'VARIANT'
+          ? (productName ?? undefined)
+          : undefined;
+  return name ? <strong>: {name}</strong> : null;
+}
+
+/**
+ * The server's verdict (UX-68): two active rules on one target with one priority whose dates
+ * overlap collide, and the engine then orders them by scope and id, not as anyone chose.
+ */
+function Collisions({ rule }: { rule: PriceAdjustmentRow }) {
+  const { canCall } = usePermissions();
+  const conflicts = useQuery({
+    queryKey: pricingKeys.conflicts(),
+    queryFn: ({ signal }) => priceAdjustmentsApi.conflicts(signal),
+    enabled: canCall(priceAdjustmentsRoutes.conflicts),
+    ...cachePolicy.list,
+  });
+  const others = (conflicts.data ?? [])
+    .filter((pair) => pair.adjustmentIds.includes(rule.id))
+    .flatMap((pair) => pair.names.filter((_, at) => pair.adjustmentIds[at] !== rule.id));
+  if (others.length === 0) return null;
+  return (
+    <Alert tone="warning" title="This rule collides with another">
+      It has the same target and priority as {others.map((name) => `“${name}”`).join(', ')} while
+      their dates overlap. The engine then applies them by scope and record id, an order nobody
+      chose: give one a different priority to decide which applies first.
+    </Alert>
   );
 }
 
@@ -342,6 +410,7 @@ function TargetFields({ scope }: { scope: string }) {
   const categories = useCategoryOptions();
   const attributes = useAttributeOptions();
   const [picking, setPicking] = useState(!productId);
+  const storedName = useProductName(productLabel ? null : productId);
   const variants = useQuery({
     queryKey: productKeys.variants(productId || 'none'),
     queryFn: ({ signal }) => variantsApi.list(productId, signal),
@@ -392,7 +461,7 @@ function TargetFields({ scope }: { scope: string }) {
         {productId && !picking ? (
           <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
             <span>
-              Product: <strong>{productLabel || 'The selected product'}</strong>
+              Product: <strong>{productLabel || storedName || 'Loading…'}</strong>
             </span>
             <Button type="button" size="sm" variant="ghost" onClick={() => setPicking(true)}>
               Change

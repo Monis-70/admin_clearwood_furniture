@@ -380,7 +380,10 @@ finds), so the zone dialog no longer claims they are.
 - **E1 Price rules** — scope (global, category, product, variant, attribute value, customisation),
   type (fixed amount, percent, per unit, multiplier), basis (base or running subtotal), value (₹ or
   %), priority, quantity range, date window, active. Conflicts panel
-  (`GET /catalog/price-adjustments/conflicts`).
+  (`GET /catalog/price-adjustments/conflicts`). UX-68: the dialog names the rule's product (never
+  "the selected product"), puts % after the number, says its cut-offs as the matcher reads them
+  (at least / at most units in the line, from / up to and including a moment) and shows the server's
+  collision for the rule being edited.
 - **E2 Tier prices** — product or variant, optional customer group, minimum quantity, **either** a
   price **or** a discount %.
 - **E3 Price lists** — code, customer group, channel, priority, window; items editor (product/variant,
@@ -397,7 +400,10 @@ finds), so the zone dialog no longer claims they are.
 - **E7 Simulator** — build a cart (products, options, qty), coupon, pincode, channel, shipping
   method, optional customer group/customer and "price as of" date → `POST /pricing/simulate`; the
   result shows the component waterfall (base, adjustments, discounts, coupon, shipping, tax,
-  rounding) and the rule trace.
+  rounding) and the rule trace. UX-68: the trace is grouped by cart line, then by step in the engine's
+  order (base, price list, quantity price, price rules, customisation, customer group, automatic
+  discounts; then coupon and delivery for the whole cart), with cut-off reasons in words and a mark on
+  any rule the server reports as colliding.
 - **E8 Tax & GST** — tax classes (code, name, rate %, HSN, default); pricing settings (prices include
   tax, seller state, default place of supply, shipping taxable + class, round to rupee, free shipping
   threshold, minimum order value, savings badge).

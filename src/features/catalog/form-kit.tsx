@@ -131,6 +131,7 @@ export function TextField<T extends FieldValues>({
   type = 'text',
   placeholder,
   prefix,
+  suffix,
   inputMode,
   disabled,
   ...props
@@ -138,6 +139,8 @@ export function TextField<T extends FieldValues>({
   type?: 'text' | 'email' | 'url' | 'date' | 'datetime-local';
   placeholder?: string;
   prefix?: string;
+  /** After the number, where the unit is said: "10 %". */
+  suffix?: string;
   inputMode?: 'numeric' | 'decimal' | 'text';
   /** Shown but not editable; native only, so the value stays in the form. */
   disabled?: boolean;
@@ -147,14 +150,16 @@ export function TextField<T extends FieldValues>({
   return (
     <FormField<T> {...props}>
       {(control) =>
-        prefix ? (
+        prefix || suffix ? (
           <div className="relative">
-            <span
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground"
-            >
-              {prefix}
-            </span>
+            {prefix ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground"
+              >
+                {prefix}
+              </span>
+            ) : null}
             <Input
               {...control}
               {...register(props.name)}
@@ -162,8 +167,16 @@ export function TextField<T extends FieldValues>({
               type={type}
               inputMode={inputMode}
               placeholder={placeholder}
-              className="pl-7"
+              className={cn(prefix && 'pl-7', suffix && 'pr-8')}
             />
+            {suffix ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground"
+              >
+                {suffix}
+              </span>
+            ) : null}
           </div>
         ) : (
           <Input

@@ -11,13 +11,15 @@ import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { productKeys, productsApi } from '../catalog/products/api';
 
-import { BreakdownView, TraceView } from './breakdown-view';
+import { priceAdjustmentsApi, pricingKeys } from './api';
+import { BreakdownView, TraceView, collisionsOf } from './breakdown-view';
 import { CartBuilder, cartInput, cartProblems, emptyCart, type SampleCart } from './cart-builder';
 import { SHIPPING_METHOD_LABELS } from './lookups';
 import { rulesApi } from './rules-api';
@@ -49,6 +51,13 @@ function Simulator() {
     );
   const [shown, setShown] = useState<string[]>([]);
   const run = useMutation({ mutationFn: () => rulesApi.simulate(cartInput(current)) });
+  const { canCall } = usePermissions();
+  const conflicts = useQuery({
+    queryKey: pricingKeys.conflicts(),
+    queryFn: ({ signal }) => priceAdjustmentsApi.conflicts(signal),
+    enabled: Boolean(run.data) && canCall(priceAdjustmentsRoutes.conflicts),
+    ...cachePolicy.list,
+  });
   const names = Object.fromEntries(current.lines.map((line) => [line.id, line.name]));
 
   return (
@@ -101,7 +110,12 @@ function Simulator() {
             <>
               <BreakdownView breakdown={run.data.breakdown} names={names} />
               <h3 className="text-sm font-semibold">Why: every rule considered</h3>
-              <TraceView trace={run.data.trace} />
+              <TraceView
+                trace={run.data.trace}
+                breakdown={run.data.breakdown}
+                names={names}
+                collisions={collisionsOf(conflicts.data)}
+              />
             </>
           ) : (
             <EmptyState
