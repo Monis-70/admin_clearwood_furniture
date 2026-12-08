@@ -908,6 +908,11 @@ describe('AnnouncementsScreen', () => {
     expect(within(row('Diwali sale')).getByText('Showing now: desktop')).toBeInTheDocument();
     expect(within(row('Download our app')).getByText('Showing now: mobile')).toBeInTheDocument();
     expect(within(row('Old notice')).queryByText(/Showing now/)).toBeNull();
+    // UX-59: each one's place in line, in the API's display order (the newest wins a tie).
+    expect(within(row('Download our app')).getByText('1st in line')).toBeInTheDocument();
+    expect(within(row('Diwali sale')).getByText('2nd in line')).toBeInTheDocument();
+    expect(within(row('Old notice')).getByText('3rd in line')).toBeInTheDocument();
+    expect(within(list).queryByText(/Order 0/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'New announcement' }));
     const dialog = await screen.findByRole('dialog');
@@ -1200,6 +1205,22 @@ describe('BannersScreen', () => {
     const table = await screen.findByRole('table', { name: 'Banners' });
     expect(within(table).getByText('Ended')).toBeInTheDocument();
     expect(within(table).queryByText('On')).not.toBeInTheDocument();
+    // UX-59: no placement chosen, so no order column (positions repeat across placements).
+    expect(within(table).queryByRole('columnheader', { name: 'Order' })).toBeNull();
+  });
+
+  it("shows each banner's place once one placement is chosen (UX-59)", async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/banners`,
+        guarded(() => ok([banner, { ...banner, id: 'bn_2', name: 'Festive hero' }], 200, meta(2))),
+      ),
+    );
+    render(<BannersScreen />, 'CONTENT_MANAGER', '/content/banners', 'placement=HOME_HERO');
+    const table = await screen.findByRole('table', { name: 'Banners' });
+    expect(within(table).getByRole('columnheader', { name: 'Order' })).toBeInTheDocument();
+    const festive = within(table).getByText('Festive hero').closest('tr')!;
+    expect(within(festive).getByText('2nd')).toBeInTheDocument();
   });
 
   it('edits a banner with its version and opens its statistics from the address', async () => {

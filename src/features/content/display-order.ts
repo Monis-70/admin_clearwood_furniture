@@ -5,6 +5,19 @@ export const ORDER_HELP = 'Lower numbers show first. With the same number, the n
 
 type Device = 'DESKTOP' | 'MOBILE';
 
+/** The API's DISPLAY_ORDER: position ascending, then newest first, then id ascending. */
+export const displayOrder = (a: AnnouncementRow, b: AnnouncementRow): number =>
+  a.position - b.position ||
+  Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** 1 → "1st", 2 → "2nd", 12 → "12th": a place in the display order (UX-59). */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
 /**
  * The announcement the storefront shows on each device right now, picked as the API does
  * (banner.service `current`): on, inside its window, for that device, then position ascending,
@@ -21,12 +34,7 @@ export function showingNow(
         (!row.startsAt || Date.parse(row.startsAt) <= now) &&
         (!row.endsAt || Date.parse(row.endsAt) > now),
     )
-    .sort(
-      (a, b) =>
-        a.position - b.position ||
-        Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
+    .sort(displayOrder);
   const pick = (device: Device) =>
     live.find(
       (row) =>

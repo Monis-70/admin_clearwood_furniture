@@ -22,6 +22,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type BannerListQuery, type BannerRow } from './api';
+import { ordinal } from './display-order';
 import { RowActions } from './row-actions';
 import {
   DEVICE_LABELS,
@@ -79,6 +80,17 @@ function BannersList() {
   const showStats = (id: string | null) =>
     router.replace(id ? `${HREF}?id=${encodeURIComponent(id)}` : HREF, { scroll: false });
 
+  // UX-59: with one placement chosen the API lists it in display order, so a row's place is
+  // exact; without one the column is left out, and the raw position ("0", repeated) never shows.
+  const orderColumn: DataTableColumn<BannerRow> = {
+    id: 'position',
+    meta: { label: 'Order', mobile: 'hidden', align: 'right' },
+    header: 'Order',
+    cell: ({ row }) => (
+      <span className="tabular">{ordinal((params.page - 1) * params.limit + row.index + 1)}</span>
+    ),
+  };
+
   const columns: DataTableColumn<BannerRow>[] = [
     {
       id: 'name',
@@ -118,12 +130,7 @@ function BannersList() {
       cell: ({ row }) =>
         DEVICE_LABELS[row.original.deviceVisibility] ?? row.original.deviceVisibility,
     },
-    {
-      id: 'position',
-      meta: { label: 'Order', mobile: 'hidden', align: 'right' },
-      header: 'Order',
-      cell: ({ row }) => <span className="tabular">{row.original.position}</span>,
-    },
+    ...(params.filters.placement ? [orderColumn] : []),
     {
       id: 'actions',
       meta: { label: 'Actions', align: 'right', mobile: 'detail' },

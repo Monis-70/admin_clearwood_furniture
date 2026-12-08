@@ -23,7 +23,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type AnnouncementRow } from './api';
-import { showingNow } from './display-order';
+import { displayOrder, ordinal, showingNow } from './display-order';
 import { RowActions } from './row-actions';
 import { DEVICE_LABELS, WINDOW_STATE, windowLabel, windowState } from './model';
 
@@ -132,46 +132,45 @@ function AnnouncementList({
   const showing = showingNow(rows);
   return (
     <ul className="flex flex-col divide-y rounded-md border bg-card" aria-label="Announcements">
-      {[...rows]
-        .sort((a, b) => a.position - b.position)
-        .map((row) => {
-          const devices = [
-            showing.DESKTOP === row.id ? 'desktop' : null,
-            showing.MOBILE === row.id ? 'mobile' : null,
-          ].filter(Boolean);
-          return (
-            <li key={row.id} className="flex items-start gap-3 px-4 py-3">
-              <span
-                aria-hidden
-                className="mt-1 size-4 shrink-0 rounded border"
-                style={{ background: row.backgroundHex ?? undefined }}
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="font-medium">{row.message}</span>
-                <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <StatusBadge status={windowState(row)} registry={WINDOW_STATE} />
-                  {devices.length > 0 ? (
-                    <Badge tone="info">Showing now: {devices.join(' / ')}</Badge>
-                  ) : null}
-                  <span>{windowLabel(row.startsAt, row.endsAt, formatDateTime)}</span>
-                  <span>{DEVICE_LABELS[row.deviceVisibility] ?? row.deviceVisibility}</span>
-                  {row.linkUrl ? (
-                    <span className="font-mono">
-                      {row.linkLabel ? `${row.linkLabel} → ` : ''}
-                      {row.linkUrl}
-                    </span>
-                  ) : null}
-                  <span>Order {row.position}</span>
-                </span>
-              </div>
-              <RowActions
-                label={row.message}
-                onEdit={onEdit ? () => onEdit(row) : undefined}
-                onDelete={onDelete ? () => onDelete(row) : undefined}
-              />
-            </li>
-          );
-        })}
+      {[...rows].sort(displayOrder).map((row, index) => {
+        const devices = [
+          showing.DESKTOP === row.id ? 'desktop' : null,
+          showing.MOBILE === row.id ? 'mobile' : null,
+        ].filter(Boolean);
+        return (
+          <li key={row.id} className="flex items-start gap-3 px-4 py-3">
+            <span
+              aria-hidden
+              className="mt-1 size-4 shrink-0 rounded border"
+              style={{ background: row.backgroundHex ?? undefined }}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="font-medium">{row.message}</span>
+              <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <StatusBadge status={windowState(row)} registry={WINDOW_STATE} />
+                {devices.length > 0 ? (
+                  <Badge tone="info">Showing now: {devices.join(' / ')}</Badge>
+                ) : null}
+                <span>{windowLabel(row.startsAt, row.endsAt, formatDateTime)}</span>
+                <span>{DEVICE_LABELS[row.deviceVisibility] ?? row.deviceVisibility}</span>
+                {row.linkUrl ? (
+                  <span className="font-mono">
+                    {row.linkLabel ? `${row.linkLabel} → ` : ''}
+                    {row.linkUrl}
+                  </span>
+                ) : null}
+                {/* UX-59: its place in line, not the raw order number ("Order 0"). */}
+                <span>{ordinal(index + 1)} in line</span>
+              </span>
+            </div>
+            <RowActions
+              label={row.message}
+              onEdit={onEdit ? () => onEdit(row) : undefined}
+              onDelete={onDelete ? () => onDelete(row) : undefined}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }

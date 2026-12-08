@@ -15,11 +15,12 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { PageHeader } from '@/components/patterns/page-header';
 import { EmptyState, PermissionNotice } from '@/components/patterns/states';
 import { StatusBadge } from '@/components/patterns/status-badge';
+import { When } from '@/components/patterns/when';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { contentRoutes } from '@/lib/api/routes/content';
-import { formatDate, formatDateTime, formatRelative } from '@/lib/format/datetime';
+import { formatDate, formatDateTime } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -130,7 +131,7 @@ function PagesList() {
       id: 'updatedAt',
       meta: { label: 'Updated', mobile: 'hidden' },
       header: 'Updated',
-      cell: ({ row }) => formatRelative(row.original.updatedAt),
+      cell: ({ row }) => <When value={row.original.updatedAt} time={false} />,
     },
     {
       id: 'actions',

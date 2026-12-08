@@ -475,7 +475,11 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 - **H4 Banners** — placement (home hero, home strip, category top, PDP sidebar, cart promo,
   checkout, announcement bar, popup, footer), desktop/mobile image, texts, CTA (relative or https
   URL only), colours, window, device, targeting categories/collections; reorder; impressions/clicks.
-- **H5 Announcement bars** — message, link, colours, dismissible, window, device, order.
+  UX-59: the list shows each banner's place ("1st", "2nd") only once a placement is chosen (the API
+  then lists that placement in display order); list thumbnails wait for a backend ask (rows carry
+  `mediaId` only).
+- **H5 Announcement bars** — message, link, colours, dismissible, window, device, order. UX-59: each
+  row reads its place in line in the API's display order (position, then newest), not "Order 0".
 - **H6 Navigation** — five menus (Main, Footer primary, Footer secondary, Mobile, Top bar); item types
   Category, Collection, Page, URL, Lead form; the server verifies targets (live category/collection,
   published page, relative/https URL; no `//host`), depth ≤ 3, badges, highlight, new tab; drag to
