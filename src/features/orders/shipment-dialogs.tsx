@@ -276,7 +276,7 @@ export function CancelShipmentDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Keep it
+            Keep the shipment
           </Button>
           <Button
             variant="destructive"

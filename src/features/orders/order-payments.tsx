@@ -337,10 +337,10 @@ function RefundRow({
             size="sm"
             variant="outline"
             onClick={onCreditNote}
-            aria-label={`Credit note of refund ${r.refundNumber}`}
+            aria-label={`Issue credit note for refund ${r.refundNumber}`}
           >
             <FileText aria-hidden />
-            Credit note
+            Issue credit note
           </Button>
         </span>
       ) : null}

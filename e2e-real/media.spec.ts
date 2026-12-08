@@ -334,7 +334,7 @@ test('6. a variant image, checked through the storefront gallery resolver', asyn
   await page.getByLabel('Upload images').setInputFiles([png('d-all'), png('d-beige')]);
   await expect(uploads(page).getByText('2 uploaded successfully')).toBeVisible();
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(2);
-  await galleryList(page).getByRole('button', { name: 'Details for image 2' }).click();
+  await galleryList(page).getByRole('button', { name: 'Edit details of image 2' }).click();
   const sheet = page.getByRole('dialog', { name: 'Image 2 details' });
   await sheet.getByLabel('Shown for').selectOption(`variant:${beige.id}`);
   await sheet.getByRole('button', { name: 'Done' }).click();
@@ -482,7 +482,7 @@ test('12. alt text and role survive a reload', async ({ page }) => {
   await signInAsSuperAdmin(page);
   await openMedia(page, ids.a!);
   await page.getByRole('textbox', { name: 'Alt text for image 1' }).fill('E2E teak sofa, front');
-  await galleryList(page).getByRole('button', { name: 'Details for image 2' }).click();
+  await galleryList(page).getByRole('button', { name: 'Edit details of image 2' }).click();
   const sheet = page.getByRole('dialog', { name: 'Image 2 details' });
   await sheet.getByLabel('Role').selectOption('LIFESTYLE');
   await sheet.getByRole('button', { name: 'Done' }).click();
@@ -625,7 +625,7 @@ test('11. the gallery on a phone: upload, reorder, details sheet, preview @mobil
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Move image 2 earlier' }).click();
-  await page.getByRole('button', { name: 'Details for image 1' }).click();
+  await page.getByRole('button', { name: 'Edit details of image 1' }).click();
   const sheet = page.getByRole('dialog', { name: 'Image 1 details' });
   const box = await sheet.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);

@@ -141,7 +141,7 @@ function PriceLists() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => params.setFilter('id', row.original.id)}>
-              Prices
+              View prices
             </DropdownMenuItem>
             {canCall(pricingRoutes.updatePriceList) ? (
               <DropdownMenuItem onSelect={() => setEditing(row.original)}>Edit</DropdownMenuItem>

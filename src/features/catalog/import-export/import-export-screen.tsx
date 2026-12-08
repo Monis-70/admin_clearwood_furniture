@@ -178,7 +178,7 @@ function DownloadPanel({ canExport, canTemplate }: { canExport: boolean; canTemp
             loading={run.isPending && run.variables === 'template'}
             onClick={() => run.mutate('template')}
           >
-            Empty template
+            Download empty template
           </Button>
         ) : null}
       </div>

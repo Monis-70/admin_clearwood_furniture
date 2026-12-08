@@ -259,7 +259,7 @@ describe('DataTable', () => {
   it('hides columns on request and remembers it', async () => {
     renderTable({ preferenceKey: 'products' });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('button', { name: 'Choose columns' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Reference' }));
     await user.keyboard('{Escape}');
     expect(

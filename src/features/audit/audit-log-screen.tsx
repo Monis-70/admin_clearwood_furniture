@@ -237,6 +237,7 @@ function AuditLogList() {
         emptyFiltered={
           <EmptyState
             title="Nothing matches these filters"
+            description="Try other filters, or clear them to see every entry."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

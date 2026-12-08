@@ -1227,7 +1227,7 @@ describe('Orders', () => {
       const user = userEvent.setup();
       render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
       await user.click(
-        await screen.findByRole('button', { name: 'Credit note of refund CW-1001/R01' }),
+        await screen.findByRole('button', { name: 'Issue credit note for refund CW-1001/R01' }),
       );
       const confirm = await screen.findByRole('alertdialog', {
         name: 'Issue the credit note for refund CW-1001/R01?',
@@ -1261,7 +1261,7 @@ describe('Orders', () => {
       const user = userEvent.setup();
       render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
       await user.click(
-        await screen.findByRole('button', { name: 'Credit note of refund CW-1001/R01' }),
+        await screen.findByRole('button', { name: 'Issue credit note for refund CW-1001/R01' }),
       );
       const confirm = await screen.findByRole('alertdialog');
       await user.click(within(confirm).getByRole('button', { name: 'Issue credit note' }));
@@ -1272,7 +1272,7 @@ describe('Orders', () => {
           /for an older cancellation refund, prepare the credit note by hand\./,
         ),
       ).toBeVisible();
-      expect(within(refunds).queryByRole('button', { name: /Credit note/ })).toBeNull();
+      expect(within(refunds).queryByRole('button', { name: /credit note/i })).toBeNull();
       expect(callsTo(`${V1}/refunds/rf_1/credit-note`, 'POST')).toHaveLength(1);
     });
   });
@@ -1618,6 +1618,24 @@ describe('Orders', () => {
     const qty = await within(dialog).findByLabelText('Quantity of Oslo sofa to ship');
     expect(qty).toHaveValue('1');
     expect(within(qty.closest('tr')!).getByText('Refunded before dispatch: 1')).toBeVisible();
+  });
+
+  it('says what the empty shipping list will hold (UX-82)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() => ok({ shipments: [], remaining: [] })),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=fulfilment');
+    expect(await screen.findByText('Nothing shipped yet')).toBeVisible();
+    expect(
+      screen.getByText('Each parcel sent for this order appears here, with its tracking.'),
+    ).toBeVisible();
   });
 });
 

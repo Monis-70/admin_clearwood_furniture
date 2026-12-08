@@ -140,7 +140,7 @@ function Coupons() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => params.setFilter('id', row.original.id)}>
-              Details
+              View details
             </DropdownMenuItem>
             {canCall(pricingRoutes.updateCoupon) ? (
               <DropdownMenuItem onSelect={() => setEditing(row.original)}>Edit</DropdownMenuItem>
@@ -226,6 +226,7 @@ function Coupons() {
         emptyFiltered={
           <EmptyState
             title="No coupon matches"
+            description="Try other words or filters, or clear them to see every coupon."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

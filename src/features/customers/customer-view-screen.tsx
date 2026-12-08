@@ -219,7 +219,7 @@ function CustomerView({ id }: { id: string }) {
               {showCart ? (
                 <Button variant="outline" onClick={() => setDialog('cart')}>
                   <ShoppingCart aria-hidden />
-                  Live cart
+                  View live cart
                 </Button>
               ) : null}
             </CardContent>

@@ -453,6 +453,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
       ) : shipments.data.shipments.length === 0 ? (
         <EmptyState
           title="Nothing shipped yet"
+          description="Each parcel sent for this order appears here, with its tracking."
           action={
             canCall(ordersRoutes.createShipment) && canShipFrom(order) ? (
               <Button onClick={onShip}>

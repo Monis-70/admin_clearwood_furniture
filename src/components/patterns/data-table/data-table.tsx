@@ -437,7 +437,7 @@ export function DataTable<TData extends RowData>({
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
                   <Columns3 aria-hidden />
-                  Columns
+                  Choose columns
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

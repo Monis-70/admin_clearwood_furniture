@@ -143,7 +143,7 @@ function BannersList() {
           extra={
             canCall(e.bannerStats) ? (
               <DropdownMenuItem onSelect={() => showStats(row.original.id)}>
-                Statistics
+                View statistics
               </DropdownMenuItem>
             ) : null
           }
@@ -217,6 +217,7 @@ function BannersList() {
         emptyFiltered={
           <EmptyState
             title="No banner matches these filters"
+            description="Try other filters, or clear them to see every banner."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

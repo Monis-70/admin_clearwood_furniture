@@ -332,6 +332,7 @@ function Carts() {
         emptyFiltered={
           <EmptyState
             title="No cart matches these filters"
+            description="Try other filters, or clear them to see every cart."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

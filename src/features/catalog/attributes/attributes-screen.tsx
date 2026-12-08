@@ -228,7 +228,7 @@ function Attributes() {
           <>
             {canCall(attributesRoutes.groups) ? (
               <Button variant="outline" onClick={() => setGroupsOpen(true)}>
-                Groups
+                Manage groups
               </Button>
             ) : null}
             {canCall(attributesRoutes.create) ? (
@@ -282,6 +282,7 @@ function Attributes() {
         emptyFiltered={
           <EmptyState
             title="No attribute matches"
+            description="Try other words or filters, or clear them to see every attribute."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

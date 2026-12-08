@@ -166,7 +166,7 @@ function MediaLibrary() {
             {canCall(mediaRoutes.folders) ? (
               <Button variant="outline" onClick={() => setFoldersOpen(true)}>
                 <FolderOpen aria-hidden />
-                Folders
+                Manage folders
               </Button>
             ) : null}
           </>

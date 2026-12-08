@@ -184,6 +184,7 @@ function BrandsList() {
         emptyFiltered={
           <EmptyState
             title="No brand matches"
+            description="Try another name, or clear the search to see every brand."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear search

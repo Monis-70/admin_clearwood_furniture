@@ -503,7 +503,7 @@ function CategoryAttributes({
             loading={upsert.isPending}
             onClick={() => upsert.mutate({ attributeId: adding, isFilterable: true })}
           >
-            Link
+            Link attribute
           </Button>
         </div>
       ) : null}

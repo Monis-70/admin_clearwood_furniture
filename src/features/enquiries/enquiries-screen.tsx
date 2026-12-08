@@ -182,6 +182,7 @@ function EnquiriesList({ formKey }: { formKey?: string }) {
         emptyFiltered={
           <EmptyState
             title="No enquiry matches these filters"
+            description="Try other filters, or clear them to see every enquiry."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

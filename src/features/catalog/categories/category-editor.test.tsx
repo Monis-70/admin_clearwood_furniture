@@ -145,7 +145,7 @@ describe('Category › Attributes panel', () => {
       queryClient.getQueryState(taxonomyKeys.resolvedAttributes(id))?.isInvalidated;
 
     await user.selectOptions(await screen.findByLabelText('Link an attribute'), 'att_wood');
-    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await user.click(screen.getByRole('button', { name: 'Link attribute' }));
 
     await waitFor(() =>
       expect(callsTo('/api/v1/admin/catalog/categories/cat_1/attributes', 'POST')).toHaveLength(1),

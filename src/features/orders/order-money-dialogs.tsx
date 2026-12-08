@@ -68,7 +68,7 @@ export function CodCollectedDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Not now
+            Cancel
           </Button>
           <Button
             onClick={() => record.mutate()}
@@ -267,7 +267,7 @@ export function RefundRequestDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Not now
+            Cancel
           </Button>
           <Button
             onClick={() => ask.mutate()}
@@ -435,7 +435,7 @@ export function RefundPayoutDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Not now
+            Cancel
           </Button>
           <Button
             onClick={() => pay.mutate()}

@@ -221,6 +221,7 @@ function Orders() {
           ) : (
             <EmptyState
               title="No order matches these filters"
+              description="Try other filters, or clear them to see every order."
               action={
                 <Button variant="outline" onClick={params.clearAll}>
                   Clear filters

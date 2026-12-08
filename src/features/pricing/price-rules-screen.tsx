@@ -304,6 +304,7 @@ function PriceRules() {
         emptyFiltered={
           <EmptyState
             title="No rule matches"
+            description="Try other filters, or clear them to see every rule."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

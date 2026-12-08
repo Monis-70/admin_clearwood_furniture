@@ -134,7 +134,7 @@ function Delivery() {
                       onClick={() => params.setFilter('zone', zone.id)}
                     >
                       <MapPin aria-hidden />
-                      Pincodes
+                      Manage pincodes
                     </Button>
                     {canEdit ? (
                       <DropdownMenu>

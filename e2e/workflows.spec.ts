@@ -664,7 +664,7 @@ test.describe('cash-on-delivery workflows (Pass 5)', () => {
     const refunds = page.getByRole('list', { name: 'Refunds' });
     await expect(refunds).toContainText('Paid by Bank transfer, reference HDFCN52026120812345');
     await steps.run('Credit note', () =>
-      page.getByRole('button', { name: `Credit note of refund ${refund}` }).click(),
+      page.getByRole('button', { name: `Issue credit note for refund ${refund}` }).click(),
     );
     await steps.run('Issue credit note', () =>
       page

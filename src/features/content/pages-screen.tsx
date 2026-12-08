@@ -219,6 +219,7 @@ function PagesList() {
         emptyFiltered={
           <EmptyState
             title="No page matches these filters"
+            description="Try other filters, or clear them to see every page."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

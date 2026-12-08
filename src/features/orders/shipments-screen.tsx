@@ -171,6 +171,7 @@ function Shipments() {
         emptyFiltered={
           <EmptyState
             title="No shipment matches these filters"
+            description="Try other filters, or clear them to see every shipment."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

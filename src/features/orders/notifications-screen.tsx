@@ -180,6 +180,7 @@ function Notifications() {
         emptyFiltered={
           <EmptyState
             title="No message matches these filters"
+            description="Try other filters, or clear them to see every message."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

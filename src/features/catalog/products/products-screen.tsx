@@ -511,6 +511,7 @@ function ProductsList() {
         emptyFiltered={
           <EmptyState
             title="No product matches these filters"
+            description="Try other filters, or clear them to see every product."
             action={
               <Button variant="outline" onClick={params.clearAll}>
                 Clear filters

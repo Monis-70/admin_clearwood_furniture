@@ -124,7 +124,7 @@ function CustomerGroups() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => params.setFilter('id', row.original.id)}>
-              Members
+              View members
             </DropdownMenuItem>
             {canManage ? (
               <DropdownMenuItem onSelect={() => setEditing(row.original)}>Edit</DropdownMenuItem>

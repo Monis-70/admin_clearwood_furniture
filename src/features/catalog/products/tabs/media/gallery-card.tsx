@@ -212,11 +212,11 @@ export function GalleryCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                aria-label={`Details for image ${n}`}
+                aria-label={`Edit details of image ${n}`}
                 onClick={onDetails}
               >
                 <Pencil aria-hidden />
-                Details
+                Edit details
               </Button>
               <span className="ml-auto flex gap-0.5">
                 <Button

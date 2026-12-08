@@ -129,7 +129,13 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
 
 ## 9. Content style
 
-- Buttons are verbs: "Publish product", "Move to trash", "Import 1,240 rows".
+- Buttons are verbs: "Publish product", "Move to trash", "Import 1,240 rows"; never a bare noun
+  ("View statistics", "Choose columns", "Issue credit note"; UX-82). A dialog that would change
+  something dismisses with "Cancel"; where the action itself cancels or removes a thing, the
+  dismiss names what stays ("Keep the order", "Keep the shipment"); a finished result closes with
+  "Done" and a read-only view with "Close".
+- Empty states always say what would appear there or what to do next; a filtered list reads "Try
+  other filters, or clear them to see every …" beside its Clear filters action (UX-82).
 - Destructive copy states the consequence and whether it can be undone.
 - Errors: what happened + what to do; backend `message` is shown when it is already human-readable
   (it is written that way), with a friendlier override for known codes.

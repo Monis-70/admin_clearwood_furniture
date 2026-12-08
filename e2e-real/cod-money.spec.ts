@@ -323,7 +323,7 @@ test('ADM-13, ADM-09, ADM-50: a COD order delivered in the admin, its cash recor
   expect(paid.order.refundedPaise).toBeGreaterThan(0);
 
   // ADM-50: the refund's credit note.
-  await page.getByRole('button', { name: `Credit note of refund ${refundNumber}` }).click();
+  await page.getByRole('button', { name: `Issue credit note for refund ${refundNumber}` }).click();
   await page
     .getByRole('alertdialog', { name: `Issue the credit note for refund ${refundNumber}?` })
     .getByRole('button', { name: 'Issue credit note' })

@@ -221,6 +221,11 @@ function TreeView({
         <EmptyState
           icon={FolderTree}
           title={term ? 'No category matches' : 'No categories yet'}
+          description={
+            term
+              ? 'Try another name, or clear the search.'
+              : 'Categories appear here once the first one is added.'
+          }
           compact
         />
       ) : (

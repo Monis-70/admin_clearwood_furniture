@@ -313,7 +313,7 @@ describe('Customers', () => {
     expect(lastSignIn).not.toHaveTextContent('Never');
     expect(lastSignIn).toHaveTextContent('Not kept once an account is closed.');
     expect(screen.queryByText('Never changed')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Live cart' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View live cart' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Orders' })).toBeVisible();
     await expectNoA11yViolations(container);
   });
