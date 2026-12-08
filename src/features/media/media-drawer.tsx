@@ -21,7 +21,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { mediaRoutes } from '@/lib/api/routes/media';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatCount, formatDateTime } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -232,9 +232,11 @@ function Detail({
       </EditorForm>
 
       <section aria-labelledby="usage-heading" className="flex flex-col gap-2 text-sm">
+        {/* UX-79: no "Used in 0 places" beside "Nothing uses this file". */}
         <h3 id="usage-heading" className="font-medium">
-          Used in {asset.usage?.length ?? asset.usageCount} place
-          {(asset.usage?.length ?? asset.usageCount) === 1 ? '' : 's'}
+          {(asset.usage?.length ?? asset.usageCount)
+            ? `Used in ${formatCount(asset.usage?.length ?? asset.usageCount, 'place')}`
+            : 'Where it is used'}
         </h3>
         {asset.usage?.length ? (
           <ul className="flex flex-col gap-1">

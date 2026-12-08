@@ -88,4 +88,24 @@ describe('MediaDrawer', () => {
     expect(within(image).getByLabelText(/Alt text/)).toBeInTheDocument();
     expect(within(image).getByRole('button', { name: 'Regenerate sizes' })).toBeInTheDocument();
   });
+
+  it('says where a file is used once, never "Used in 0 places" beside "Nothing uses this file" (UX-79)', async () => {
+    const { unmount } = renderDrawer(asset({ id: 'med_unused', originalName: 'unused.jpg' }));
+    const unused = await screen.findByRole('dialog', { name: 'unused.jpg' });
+    expect(within(unused).getByRole('heading', { name: 'Where it is used' })).toBeInTheDocument();
+    expect(within(unused).getByText('Nothing uses this file.')).toBeInTheDocument();
+    expect(within(unused).queryByText(/Used in 0/)).toBeNull();
+    unmount();
+
+    renderDrawer(
+      asset({
+        id: 'med_used',
+        originalName: 'used.jpg',
+        usageCount: 1,
+        usage: [{ id: 'u1', usageType: 'PRODUCT', entityId: 'prd_1', field: 'GALLERY' }],
+      } as Partial<MediaDetailDto>),
+    );
+    const used = await screen.findByRole('dialog', { name: 'used.jpg' });
+    expect(within(used).getByRole('heading', { name: 'Used in 1 place' })).toBeInTheDocument();
+  });
 });
