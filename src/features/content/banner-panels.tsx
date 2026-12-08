@@ -13,13 +13,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatNumber } from '@/lib/format/datetime';
+import { formatPercent } from '@/lib/format/percent';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { contentApi, contentKeys, type BannerListQuery } from './api';
 import { ReorderList } from './kit';
 import { PLACEMENT_LABELS, reorderBody } from './model';
 
-const pct = (bp: number) => `${(bp / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
 export function OrderDialog({
   placement,
   onClose,
@@ -110,7 +110,7 @@ export function StatsDialog({ id, onClose }: { id: string; onClose(): void }) {
               {[
                 ['Views', formatNumber(stats.data.impressionCount)],
                 ['Clicks', formatNumber(stats.data.clickCount)],
-                ['Click-through', pct(stats.data.clickThroughBp)],
+                ['Click-through', formatPercent(stats.data.clickThroughBp)],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-md border p-3">
                   <dt className="text-xs text-muted-foreground">{label}</dt>

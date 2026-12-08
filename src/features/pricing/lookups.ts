@@ -56,10 +56,5 @@ export const SHIPPING_METHOD_LABELS: Record<string, string> = {
   SELF_PICKUP: 'Pickup from a store',
 };
 
-export const percent = (bp: number | null | undefined) =>
-  bp === null || bp === undefined
-    ? '—'
-    : `${(bp / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
-
 export const bpInput = (bp: number | null | undefined): string =>
   bp === null || bp === undefined ? '' : String(bp / 100);

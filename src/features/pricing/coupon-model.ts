@@ -1,6 +1,6 @@
+import { formatPercent } from '@/lib/format/percent';
 import { formatRupees } from '../catalog/model';
 
-import { percent } from './lookups';
 import type { CouponRow } from './promotions-api';
 
 export const TYPE_LABELS: Record<string, string> = {
@@ -15,7 +15,7 @@ export function describeCoupon(
 ) {
   const value =
     c.type === 'PERCENT'
-      ? `${percent(c.valueBp)} off`
+      ? `${formatPercent(c.valueBp)} off`
       : c.type === 'FIXED'
         ? `${formatRupees(c.valuePaise)} off`
         : c.type === 'FREE_SHIPPING'

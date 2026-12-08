@@ -92,7 +92,8 @@ describe('CartsScreen', () => {
     const user = userEvent.setup();
     const { container } = render('SUPER_ADMIN');
 
-    expect(await screen.findByText('14.3%')).toBeInTheDocument();
+    // UX-81: one percent rule, exact to the basis point (1,428 bp).
+    expect(await screen.findByText('14.28%')).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'Carts' });
     expect(within(table).getByText('Kiran Shah')).toBeInTheDocument();
     expect(within(table).getByText('Abandoned')).toBeInTheDocument();

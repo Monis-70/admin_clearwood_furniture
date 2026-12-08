@@ -8,13 +8,13 @@ import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cachePolicy } from '@/lib/query/policies';
+import { formatPercent } from '@/lib/format/percent';
 
 import { formatRupees } from '../catalog/model';
 import { productKeys, productsApi } from '../catalog/products/api';
 import { productHref } from '../catalog/products/href';
 import { ProductTiers } from '../catalog/products/tabs/pricing/tiers-and-explain';
 
-import { percent } from './lookups';
 import { ProductPicker, type PickedProduct } from './product-picker';
 import { rulesApi, rulesKeys } from './rules-api';
 
@@ -84,7 +84,7 @@ export function TierPricesPanel() {
                 <span className="font-medium">
                   {tier.pricePaise !== null
                     ? `${formatRupees(tier.pricePaise)} each`
-                    : `${percent(tier.discountBp)} off`}
+                    : `${formatPercent(tier.discountBp)} off`}
                 </span>
                 {tier.isActive ? null : <Badge tone="neutral">Off</Badge>}
                 {tier.productId ? (

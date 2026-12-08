@@ -39,6 +39,7 @@ import {
   formatNumber,
   formatRelative,
 } from '@/lib/format/datetime';
+import { formatPercent } from '@/lib/format/percent';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -51,8 +52,6 @@ const SynonymDialog = dynamic(() => import('./synonym-dialog').then((m) => m.Syn
 const SearchTest = dynamic(() => import('./search-test').then((m) => m.SearchTest), {
   ssr: false,
 });
-
-const pct = (bp: number) => `${(bp / 100).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
 
 function Guard({ area, children }: { area: string; children: React.ReactNode }) {
   const { canCall } = usePermissions();
@@ -147,7 +146,7 @@ function Insights() {
               ['Searches', formatNumber(report.data.totals.searches)],
               ['Clicks on results', formatNumber(report.data.totals.clicks)],
               ['Searches with no result', formatNumber(report.data.totals.zeroResults)],
-              ['Click-through', pct(report.data.totals.clickThroughBp)],
+              ['Click-through', formatPercent(report.data.totals.clickThroughBp)],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border bg-card p-4">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -187,7 +186,9 @@ function Insights() {
                           <td className="tabular py-1.5 text-right">
                             {q.avgResults.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                           </td>
-                          <td className="tabular py-1.5 text-right">{pct(q.clickThroughBp)}</td>
+                          <td className="tabular py-1.5 text-right">
+                            {formatPercent(q.clickThroughBp)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

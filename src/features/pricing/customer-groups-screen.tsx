@@ -30,8 +30,9 @@ import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { formatPercent } from '@/lib/format/percent';
 
-import { PRIORITY_WORDS, percent } from './lookups';
+import { PRIORITY_WORDS } from './lookups';
 import { customerGroupsApi, promotionsKeys, type CustomerGroupRow } from './promotions-api';
 
 const GroupDialog = dynamic(() => import('./customer-group-dialogs').then((m) => m.GroupDialog), {
@@ -89,7 +90,7 @@ function CustomerGroups() {
       id: 'discount',
       meta: { label: 'Group discount', align: 'right', mobile: 'detail' },
       header: 'Group discount',
-      cell: ({ row }) => <span className="tabular">{percent(row.original.discountBp)}</span>,
+      cell: ({ row }) => <span className="tabular">{formatPercent(row.original.discountBp)}</span>,
     },
     {
       id: 'priority',

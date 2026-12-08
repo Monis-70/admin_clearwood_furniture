@@ -16,6 +16,3 @@ export const CART_ISSUE_SEVERITY: StatusRegistry<CartIssueSeverity> = {
   WARNING: { label: 'Warning', tone: 'warning' },
   BLOCKING: { label: 'Stops checkout', tone: 'danger' },
 };
-
-export const bpPercent = (bp: number) =>
-  `${(bp / 100).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;

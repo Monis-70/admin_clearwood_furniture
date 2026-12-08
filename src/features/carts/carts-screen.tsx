@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, Skeleton } from '@/components/ui/surface';
 import { cartsRoutes } from '@/lib/api/routes/carts';
 import { formatNumber, formatRelative } from '@/lib/format/datetime';
+import { formatPercent } from '@/lib/format/percent';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { formatRupees } from '../catalog/model';
 
 import { cartKeys, cartsApi, type CartListQuery } from './api';
-import { CART_STATUS_LABELS, bpPercent } from './model';
+import { CART_STATUS_LABELS } from './model';
 
 const CartDetailSheet = dynamic(
   () => import('./cart-detail-sheet').then((m) => m.CartDetailSheet),
@@ -133,7 +134,7 @@ function Stats() {
   const figures = [
     formatNumber(s.totals.active),
     formatRupees(s.activeValuePaise),
-    bpPercent(s.abandonmentRateBp),
+    formatPercent(s.abandonmentRateBp),
     // An average, so whole rupees (UX-65): its paise are noise beside the other figures.
     formatINR(Math.round(s.averageValuePaise), { decimals: 'never' }),
   ];

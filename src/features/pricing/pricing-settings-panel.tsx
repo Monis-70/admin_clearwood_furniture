@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { formatPercent } from '@/lib/format/percent';
 
 import {
   CheckField,
@@ -25,7 +26,6 @@ import {
 import { useTaxClassOptions } from '../catalog/lookups';
 import { formatRupees } from '../catalog/model';
 
-import { percent } from './lookups';
 import { rulesApi, rulesKeys } from './rules-api';
 import { isStateCode, stateOptions } from './states';
 
@@ -145,10 +145,10 @@ export function PricingSettingsPanel() {
           <SelectField<Values>
             name="shippingTaxClassCode"
             label="GST class for delivery"
-            placeholder={`Keep the current rate (${percent(settings.data.shippingTaxRateBp)})`}
+            placeholder={`Keep the current rate (${formatPercent(settings.data.shippingTaxRateBp)})`}
             options={(taxClasses.data ?? [])
               .filter((t) => t.isActive)
-              .map((t) => ({ value: t.code, label: `${t.name} (${percent(t.rateBp)})` }))}
+              .map((t) => ({ value: t.code, label: `${t.name} (${formatPercent(t.rateBp)})` }))}
           />
         </FieldGrid>
         <FieldGrid>

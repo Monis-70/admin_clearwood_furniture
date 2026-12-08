@@ -3,6 +3,7 @@
 import type { PriceBreakdown, PricingTraceStep } from '@shared/types/pricing';
 
 import { Badge } from '@/components/ui/badge';
+import { formatPercent } from '@/lib/format/percent';
 
 import { formatRupees } from '../catalog/model';
 
@@ -51,7 +52,7 @@ export function BreakdownView({
               ))}
               <tr className="border-t font-medium">
                 <td className="px-3 py-1.5">
-                  GST {line.taxRateBp / 100}% on {formatRupees(line.taxablePaise)}
+                  GST {formatPercent(line.taxRateBp)} on {formatRupees(line.taxablePaise)}
                 </td>
                 <td className="tabular px-3 py-1.5 text-right">{formatRupees(line.taxPaise)}</td>
               </tr>

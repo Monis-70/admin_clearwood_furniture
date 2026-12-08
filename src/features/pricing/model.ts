@@ -1,5 +1,6 @@
 import type { StatusRegistry } from '@/components/patterns/status-badge';
 import { formatDate } from '@/lib/format/datetime';
+import { formatPercent } from '@/lib/format/percent';
 
 import { formatRupees } from '../catalog/model';
 
@@ -88,7 +89,7 @@ export function describeAdjustment(rule: RuleLike, target?: string): string {
       case 'PERCENT':
         return rule.valueBp === null
           ? 'a percentage'
-          : signed(rule.valueBp, (abs) => `${abs / 100}%`);
+          : signed(rule.valueBp, (abs) => formatPercent(abs));
       case 'MULTIPLIER':
         return rule.valueBp === null ? 'a multiplier' : `× ${rule.valueBp / 10_000}`;
       case 'PER_UNIT':

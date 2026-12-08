@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { taxClassesRoutes } from '@/lib/api/routes/taxClasses';
+import { formatPercent } from '@/lib/format/percent';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
@@ -33,10 +34,6 @@ const PricingSettingsPanel = dynamic(
   () => import('./pricing-settings-panel').then((m) => m.PricingSettingsPanel),
   { ssr: false },
 );
-
-/** Basis points shown as a percentage: 1800 → "18%". Display only; tax is computed by the API. */
-const formatRate = (bp: number) =>
-  `${(bp / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
 
 export function TaxScreen() {
   const { canCall } = usePermissions();
@@ -88,7 +85,7 @@ function TaxList() {
       meta: { label: 'GST rate', align: 'right', mobile: 'detail' },
       header: 'GST rate',
       cell: ({ row }) => (
-        <span className="tabular font-medium">{formatRate(row.original.rateBp)}</span>
+        <span className="tabular font-medium">{formatPercent(row.original.rateBp)}</span>
       ),
     },
     {

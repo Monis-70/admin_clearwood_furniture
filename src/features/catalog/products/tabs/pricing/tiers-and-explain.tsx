@@ -44,7 +44,8 @@ import { formatRupees } from '../../../model';
 import { RecordDialog } from '../../../record-dialog';
 import { BreakdownView, TraceView } from '@/features/pricing/breakdown-view';
 import { optionalPercentBp } from '@/features/pricing/fields';
-import { bpInput, percent, useCustomerGroupOptions } from '@/features/pricing/lookups';
+import { bpInput, useCustomerGroupOptions } from '@/features/pricing/lookups';
+import { formatPercent } from '@/lib/format/percent';
 import { rulesApi, rulesKeys, type TierPriceRow } from '@/features/pricing/rules-api';
 
 /* ------------------------------------------------------------------ tiers */
@@ -148,7 +149,7 @@ export function ProductTiers({ product }: { product: AdminProductDetailDto }) {
               <span>
                 {tier.pricePaise !== null
                   ? `${formatRupees(tier.pricePaise)} each`
-                  : `${percent(tier.discountBp)} off`}
+                  : `${formatPercent(tier.discountBp)} off`}
               </span>
               <span className="text-muted-foreground">
                 {tier.customerGroupId
@@ -433,7 +434,7 @@ export function ExplainPrice({ product }: { product: AdminProductDetailDto }) {
                       .map((t) =>
                         t.pricePaise !== null
                           ? `${t.minQty}+ at ${formatRupees(t.pricePaise)}`
-                          : `${t.minQty}+ at ${percent(t.discountBp)} off`,
+                          : `${t.minQty}+ at ${formatPercent(t.discountBp)} off`,
                       )
                       .join(', ')}
               </dd>
