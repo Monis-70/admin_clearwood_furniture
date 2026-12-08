@@ -475,6 +475,7 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | A14 UX-83 | done | `6b0445c` (customer tabs keep the generic title: no customer names in browser history) |
 | A15 UX-85 (L8) | in progress | component layer written and kept aside (`git stash`): its proof is a Playwright density spec and the phone baselines, both under HEAVY |
 | Fake Playwright for A1–A14 and D | pending | HEAVY held by other agents' vitest runs, then (from 00:18) by the backend's full coverage suite |
+| B1b ADM-01 re-pin (backend moved) | done | `289c16f`: backend `07d3c2e` (Phase 4.5 Part A, pushed at 02:25), 453 routes (admin 328), 3 new (`/admin/jobs`, P10); A-129 outbox adopted on Needs attention (ADM-10); `contracts:check -- --against-backend` green under STACK |
 | C3 U6 (sweep against :7181, fake-versus-real) | tooling done | `18b4166` (`npm run e2e:u6`, 56 tests listed); the run needs STACK and HEAVY |
 | D UX-81 | done | `88aaae6` |
 | D UX-44 | done | `e7fdd91` |
