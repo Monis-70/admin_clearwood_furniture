@@ -1275,6 +1275,11 @@ interface OrderState {
   documents: OrderDocumentDto[];
   /** The credit note issued for each refund (by refund id). */
   creditNotes: Map<string, string>;
+  /**
+   * A-078: units a refund took off the shipping before any parcel held them. They count while the
+   * refund is live; a failed, rejected or cancelled refund gives them back to the shipping.
+   */
+  withdrawals: { refundId: string; orderItemId: string; qty: number }[];
   whatsapp: boolean;
   stockNeverTaken: boolean;
   payoutFails: boolean;
@@ -1331,14 +1336,6 @@ function token(seed: string, length: number, alphabet = BASE62): string {
   }
   return out;
 }
-
-const RUPEES = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-const inr = (paise: number): string => RUPEES.format(paise / 100);
 
 function product(id: string): ProductRef {
   const found = productById(id);
@@ -1650,6 +1647,7 @@ function buildOrder(w: World, seed: OrderSeed, orderNumber: string): OrderState 
     timeline: [],
     documents: [],
     creditNotes: new Map(),
+    withdrawals: [],
     whatsapp: Number(c.id.slice('cus_'.length)) % 3 !== 0,
     stockNeverTaken: Boolean(seed.stockNeverTaken),
     payoutFails: Boolean(seed.payoutFails),
@@ -2178,6 +2176,9 @@ const SHIPPABLE: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
   'READY_TO_SHIP',
   'SHIPPED',
   'OUT_FOR_DELIVERY',
+  // A-078: the quantities decide what may still go.
+  'DELIVERED',
+  'PARTIALLY_REFUNDED',
 ]);
 const INVOICEABLE: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
   'CONFIRMED',
@@ -2264,11 +2265,25 @@ const units = (parcels: readonly ShipmentDto[], itemId: string): number =>
   );
 
 /** Units of each line not in a live parcel yet (the server's over-shipping rule). */
+/** A-078: units of an order line live refunds took off the shipping (`remaining[].withdrawn`). */
+function withdrawnOf(s: OrderState, orderItemId: string): number {
+  const live = new Set(
+    s.refunds
+      .filter((r) => r.status !== 'FAILED' && r.status !== 'REJECTED' && r.status !== 'CANCELLED')
+      .map((r) => r.id),
+  );
+  return sum(
+    s.withdrawals
+      .filter((x) => x.orderItemId === orderItemId && live.has(x.refundId))
+      .map((x) => x.qty),
+  );
+}
+
 function remainingOf(w: World, s: OrderState): { orderItemId: string; qty: number }[] {
   const live = parcelsOf(w, s).filter((p) => p.status !== 'CANCELLED');
   return s.order.items.map((item) => ({
     orderItemId: item.id,
-    qty: Math.max(0, item.qty - item.cancelledQty - units(live, item.id)),
+    qty: Math.max(0, item.qty - item.cancelledQty - withdrawnOf(s, item.id) - units(live, item.id)),
   }));
 }
 
@@ -2302,7 +2317,11 @@ function cancelBlocked(s: OrderState, parcels: readonly ShipmentDto[]): CancelBl
     case 'OUT_FOR_DELIVERY':
       return 'DISPATCHED';
     default:
-      return parcels.some((p) => p.status !== 'CANCELLED') ? 'DISPATCHED' : null;
+      if (parcels.some((p) => p.status !== 'CANCELLED')) return 'DISPATCHED';
+      // A-078 (cancelRule.ts): money already went back, so the order is settled refund by refund.
+      return s.order.paymentStatus === 'PARTIALLY_REFUNDED' || s.order.paymentStatus === 'REFUNDED'
+        ? 'REFUNDED'
+        : null;
   }
 }
 
@@ -2317,7 +2336,7 @@ function settle(w: World, s: OrderState): void {
     s.refunds.filter((r) => r.status === 'PROCESSED').map((r) => r.amountPaise),
   );
   o.duePaise = CLOSED.has(o.status) ? 0 : Math.max(0, o.grandTotalPaise - o.paidPaise);
-  const open = sum(o.items.map((i) => i.qty - i.cancelledQty));
+  const open = sum(o.items.map((i) => i.qty - i.cancelledQty - withdrawnOf(s, i.id)));
   const shipped = sum(o.items.map((i) => i.fulfilledQty));
   o.fulfillmentStatus =
     open === 0
@@ -2469,15 +2488,8 @@ function processRefund(
     s.creditNotes.set(refund.id, note.id);
   }
   notify(w, s, 'REFUND_PROCESSED', when);
-  record(
-    w,
-    s,
-    refund.isFullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
-    when,
-    SYSTEM,
-    `Refund ${refund.refundNumber} of ${inr(refund.amountPaise)} paid back.`,
-    true,
-  );
+  // A-078: a refund moves paymentStatus only; the order's status follows its parcels.
+  settle(w, s);
 }
 
 /* ------------------------------------------------------------- documents */
@@ -4023,7 +4035,8 @@ export function registerOrders(api: FakeApi): void {
           variantName: item.variantName,
           ordered: item.qty,
           cancelled: item.cancelledQty,
-          shipped: Math.max(0, item.qty - item.cancelledQty - remaining),
+          withdrawn: withdrawnOf(s, item.id),
+          shipped: Math.max(0, item.qty - item.cancelledQty - withdrawnOf(s, item.id) - remaining),
           remaining,
         };
       }),

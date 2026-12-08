@@ -65,6 +65,8 @@ export interface ShipmentRemainingLine {
   variantName: string | null;
   ordered: number;
   cancelled: number;
+  /** A-078: units a live refund took off the shipping before a parcel held them. */
+  withdrawn: number;
   shipped: number;
   remaining: number;
 }

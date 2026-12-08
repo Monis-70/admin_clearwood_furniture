@@ -54,7 +54,8 @@ export const ORDER_STATUS: StatusRegistry<string> = {
  * control the API refuses every time (UX-03). The server still decides and refuses anything else;
  * these go once the order detail carries the actions it allows (an ask in docs/UX_AUDIT_ADMIN.md).
  * - `shipment.service.ts` SHIPPABLE_ORDER_STATUSES: a forward shipment only from these statuses
- *   (anything else is 422 ORDER_NOT_SHIPPABLE).
+ *   (anything else is 422 ORDER_NOT_SHIPPABLE). Since A-078 a delivered or (legacy) partly refunded
+ *   order may still owe a unit, and the quantities decide (nothing left is SHIPMENT_EMPTY).
  * - `orderStateMachine.ts`: CANCELLED, REFUNDED and EXPIRED move nowhere.
  */
 export const SHIPPABLE_ORDER_STATUSES: ReadonlySet<string> = new Set([
@@ -63,12 +64,22 @@ export const SHIPPABLE_ORDER_STATUSES: ReadonlySet<string> = new Set([
   'READY_TO_SHIP',
   'SHIPPED',
   'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'PARTIALLY_REFUNDED',
 ]);
 export const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set([
   'CANCELLED',
   'REFUNDED',
   'EXPIRED',
 ]);
+
+/**
+ * "Ship items" applies: a shippable status, and the server's fulfilment status says some unit is
+ * not shipped yet (a failed refund can give a delivered order a unit to ship again, A-078).
+ */
+export const canShipFrom = (order: { status: string; fulfillmentStatus: string }): boolean =>
+  SHIPPABLE_ORDER_STATUSES.has(order.status) &&
+  (order.fulfillmentStatus === 'UNFULFILLED' || order.fulfillmentStatus === 'PARTIALLY_FULFILLED');
 
 /**
  * Interim mirror of the backend's `COD_COLLECTABLE_STATUSES` (codCollection.service.ts, A-038):

@@ -187,6 +187,7 @@ const left = (counts: { shipped: number; remaining: number }) => ({
   variantName: null,
   ordered: 2,
   cancelled: 0,
+  withdrawn: 0,
   ...counts,
 });
 
@@ -287,6 +288,37 @@ describe('Orders', () => {
     expect(screen.queryByText('Only this customer’s orders are listed.')).not.toBeInTheDocument();
   });
 
+  it('finds refunded orders by their payment status, not by their status (A-078)', async () => {
+    const searches: string[] = [];
+    server.use(
+      http.get(
+        `${API}/admin/orders`,
+        guarded((_, request) => {
+          searches.push(new URL(request.url).search);
+          return ok([row], 200, meta(1));
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrdersScreen />, 'ORDER_MANAGER', '/orders');
+    const status = await screen.findByRole('combobox', { name: 'Status' });
+    const statuses = within(status)
+      .getAllByRole('option')
+      .map((o) => o.getAttribute('value'));
+    expect(statuses).toContain('DELIVERED');
+    expect(statuses).not.toContain('REFUNDED');
+    expect(statuses).not.toContain('PARTIALLY_REFUNDED');
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Payment' }),
+      'PARTIALLY_REFUNDED',
+    );
+    await waitFor(() =>
+      expect(new URLSearchParams(searches.at(-1)).get('paymentStatus')).toBe('PARTIALLY_REFUNDED'),
+    );
+    expect(new URLSearchParams(searches.at(-1)).has('status')).toBe(false);
+  });
+
   it('says an unknown order no longer exists, as the page heading, with a way back', async () => {
     server.use(
       http.get(
@@ -374,10 +406,26 @@ describe('Orders', () => {
     expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
     unmount();
 
-    current = { ...detail, status: 'DELIVERED', order: { ...detail.order, status: 'DELIVERED' } };
-    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    current = {
+      ...detail,
+      status: 'DELIVERED',
+      fulfillmentStatus: 'FULFILLED',
+      order: { ...detail.order, status: 'DELIVERED' },
+    };
+    const deliveredView = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
     expect(await screen.findByRole('button', { name: 'Change status' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
+    deliveredView.unmount();
+
+    // A-078: a refund that failed gives its unit back to the shipping, and the order ships it.
+    current = {
+      ...detail,
+      status: 'DELIVERED',
+      fulfillmentStatus: 'PARTIALLY_FULFILLED',
+      order: { ...detail.order, status: 'DELIVERED' },
+    };
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    expect(await screen.findByRole('button', { name: 'Ship items' })).toBeInTheDocument();
   });
 
   it('shows what the server allows when a status change is refused', async () => {
@@ -1055,6 +1103,32 @@ describe('Orders', () => {
       within(again).queryByRole('button', { name: 'Create shipment' }),
     ).not.toBeInTheDocument();
     expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')).toHaveLength(0);
+  });
+
+  it('says which units a refund took off the shipping before dispatch (A-078)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() =>
+          ok({
+            shipments: [],
+            remaining: [{ ...left({ shipped: 0, remaining: 1 }), withdrawn: 1 }],
+          }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+
+    await user.click(await screen.findByRole('button', { name: 'Ship items' }));
+    const dialog = await screen.findByRole('dialog');
+    const qty = await within(dialog).findByLabelText('Quantity of Oslo sofa to ship');
+    expect(qty).toHaveValue('1');
+    expect(within(qty.closest('tr')!).getByText('Refunded before dispatch: 1')).toBeVisible();
   });
 });
 

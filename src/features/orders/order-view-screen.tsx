@@ -48,8 +48,8 @@ import {
   REFUND_STATUS,
   RESERVATION_STATUS,
   SHIPMENT_STATUS,
-  SHIPPABLE_ORDER_STATUSES,
   cancelBlockedText,
+  canShipFrom,
   codCollectionText,
   codToCollect,
   gstText,
@@ -164,7 +164,7 @@ function OrderView({ id }: { id: string }) {
                   Change status
                 </Button>
               ) : null}
-              {canCall(ordersRoutes.createShipment) && SHIPPABLE_ORDER_STATUSES.has(o.status) ? (
+              {canCall(ordersRoutes.createShipment) && canShipFrom(o) ? (
                 <Button variant="outline" onClick={() => setDialog('ship')}>
                   <PackagePlus aria-hidden />
                   Ship items
@@ -464,7 +464,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
         <EmptyState
           title="Nothing shipped yet"
           action={
-            canCall(ordersRoutes.createShipment) && SHIPPABLE_ORDER_STATUSES.has(order.status) ? (
+            canCall(ordersRoutes.createShipment) && canShipFrom(order) ? (
               <Button onClick={onShip}>
                 <PackagePlus aria-hidden />
                 Ship items

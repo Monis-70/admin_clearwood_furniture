@@ -387,7 +387,8 @@ export function CreateShipmentDialog({
         <ErrorState error={left.error} onRetry={() => void left.refetch()} compact />
       ) : nothingLeft ? (
         <Alert tone="info" title="Nothing left to ship">
-          Every item on this order is already in a parcel or was cancelled.
+          Every item on this order is already in a parcel, was cancelled or was refunded before
+          dispatch.
         </Alert>
       ) : (
         <>
@@ -409,6 +410,11 @@ export function CreateShipmentDialog({
                     <span className="block text-xs text-muted-foreground">
                       {[l.variantName, l.sku].filter(Boolean).join(' · ')}
                     </span>
+                    {l.withdrawn > 0 ? (
+                      <span className="block text-xs text-muted-foreground">
+                        Refunded before dispatch: {l.withdrawn}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="tabular py-1.5 text-right">{l.remaining}</td>
                   <td className="py-1.5 text-right">

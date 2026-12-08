@@ -184,10 +184,13 @@ function Orders() {
             <FilterSelect
               label="Status"
               value={params.filters.status}
-              options={Object.entries(ORDER_STATUS).map(([value, d]) => ({
-                value,
-                label: d.label,
-              }))}
+              // A-078: refunds move the payment status, not the order's; the Payment filter finds them.
+              options={Object.entries(ORDER_STATUS)
+                .filter(([value]) => value !== 'REFUNDED' && value !== 'PARTIALLY_REFUNDED')
+                .map(([value, d]) => ({
+                  value,
+                  label: d.label,
+                }))}
               onChange={(v) => params.setFilter('status', v)}
             />
             <FilterSelect
