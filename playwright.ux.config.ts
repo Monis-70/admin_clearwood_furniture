@@ -6,7 +6,8 @@ const channel = process.env.PW_CHANNEL ?? 'msedge';
 /**
  * The UX capture (Pass 4, not a gate): every screen in every state at four widths, on the fake API,
  * into .artifacts/ux-admin/ with an audit JSON per screen. `npm run ux:capture` runs it and then
- * builds the gallery (.artifacts/ux-admin/index.html). UX_SCREENS=/orders,/customers narrows it.
+ * builds the gallery (.artifacts/ux-admin/index.html); `npm run ux:summary` then prints what the
+ * probes found, by kind. UX_SCREENS=/orders,/customers narrows it.
  */
 export default defineConfig({
   testDir: 'e2e-ux',

@@ -42,7 +42,8 @@ lead), **ADMIN+BACKEND** (the admin did what it can; the rest is an ask).
 | ADMIN+BACKEND | 5 | 7 | 12 |
 | BACKEND | 0 | 7 | 7 |
 
-Every P1 is fixed. The capture, run again on the final build (gallery above), against the first run:
+Every P1 is fixed. The capture, run again on the final build (gallery above), against the first run
+(`npm run ux:summary` prints these counts from the capture):
 
 | Probe (264 states, 4 widths) | First capture | After the fixes |
 |---|---|---|
@@ -207,6 +208,7 @@ The sweep (§6) keeps these results from regressing.
 ```sh
 npm run build                                  # the static export the tests serve
 npm run ux:capture                             # capture + gallery (UX_SCREENS=/orders,/customers narrows it; UX_WORKERS=3)
+npm run ux:summary                             # what the probes found, by kind (the counts in §2; MAX=40 for more examples)
 npx playwright test e2e/sweep.spec.ts          # every screen and the record sheets
 npx playwright test e2e/visual.spec.ts         # baselines
 npx playwright test e2e/workflows.spec.ts      # step counts and the keyboard-only order flow
