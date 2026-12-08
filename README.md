@@ -62,6 +62,10 @@ From another worktree, set `CLEARWOOD_STACK_SECRETS` to the absolute path of the
 they read `local-stack\secrets.env` in the folder they run in). Never copy the file.
 `npm run e2e:ratelimit` (after `npm run build`) starts its own test-only API on :7185 with a low upload
 limit (`stack.ps1 backend-ratelimit`) and checks that uploads wait for a real `429 Retry-After`.
+`npm run e2e:u6` (after `npm run build`, with the backend running) runs the U6 proof: the fake-API
+screen sweep against the real API with fixture ids swapped for real ones, then the shape of every
+read the fake serves compared with the real answer, written to `.artifacts/fake-vs-real.json`.
+`npm run e2e:real` leaves these `@u6` tests out.
 
 Since backend Phase 3 the API runs no timers (backend A-028): the scheduled jobs (payment
 reconciliation, refund verification, checkout-session expiry, the listing reconciler) run in a
