@@ -153,7 +153,11 @@ function OrderView({ id }: { id: string }) {
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={o.status} registry={ORDER_STATUS} />
             <StatusBadge status={o.paymentStatus} registry={PAYMENT_STATUS} />
-            <span>{FULFILMENT_STATUS[o.fulfillmentStatus] ?? o.fulfillmentStatus}</span>
+            {/* UX-44: each fact says what it is, apart from the next one. */}
+            <span>Shipping: {FULFILMENT_STATUS[o.fulfillmentStatus] ?? o.fulfillmentStatus}</span>
+            <span aria-hidden className="text-muted-foreground">
+              ·
+            </span>
             <span>Placed {formatDateTime(o.placedAt ?? o.createdAt)}</span>
           </span>
         }

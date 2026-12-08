@@ -428,6 +428,21 @@ describe('Orders', () => {
     expect(await screen.findByRole('button', { name: 'Ship items' })).toBeInTheDocument();
   });
 
+  it('labels the shipping state apart from the date it was placed (UX-44)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+    );
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
+    const shipping = await screen.findByText(/^Shipping: /);
+    expect(shipping).toHaveTextContent(
+      /^Shipping: (Not shipped|Partly shipped|Shipped|Cancelled)$/,
+    );
+    expect(shipping.nextElementSibling).toHaveTextContent('·');
+    expect(shipping.nextElementSibling!.nextElementSibling).toHaveTextContent(/^Placed /);
+  });
   it('names the order in the browser tab (UX-83)', async () => {
     server.use(
       http.get(
