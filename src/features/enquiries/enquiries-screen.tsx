@@ -93,7 +93,7 @@ function EnquiriesList({ formKey }: { formKey?: string }) {
       id: 'form',
       meta: { label: 'Form', mobile: 'detail' },
       header: 'Form',
-      cell: ({ row }) => <span className="capitalize">{formLabel(row.original.formKey)}</span>,
+      cell: ({ row }) => formLabel(row.original.formKey),
     },
     {
       id: 'city',

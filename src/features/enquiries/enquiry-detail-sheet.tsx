@@ -14,7 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatDateTime, formatNumber } from '@/lib/format/datetime';
 import { useRecentItems } from '@/lib/local-history';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -23,7 +23,7 @@ import { formatRupees } from '../catalog/model';
 import { enquiriesApi, enquiryKeys } from './api';
 import { assigneeName, useAssignees } from './assignees';
 import { EnquiryActions } from './enquiry-actions';
-import { ENQUIRY_STATUS, formLabel } from './model';
+import { ENQUIRY_STATUS, answerText, formLabel, inWords, sourceLabel } from './model';
 
 function EnquiryDetail({ id }: { id: string }) {
   const assignees = useAssignees();
@@ -100,10 +100,10 @@ function EnquiryDetail({ id }: { id: string }) {
             { label: 'City', value: [e.city, e.pincode].filter(Boolean).join(' · ') || '—' },
             { label: 'Company', value: e.companyName ?? '—' },
             { label: 'About', value: e.productName ?? e.categoryName ?? '—' },
-            { label: 'Quantity', value: e.quantity ?? '—' },
+            { label: 'Quantity', value: formatNumber(e.quantity) },
             { label: 'Budget', value: e.budgetPaise === null ? '—' : formatRupees(e.budgetPaise) },
             { label: 'Assigned', value: assigneeName(e.assignedToId, assignees.data) },
-            { label: 'Source', value: e.source },
+            { label: 'Source', value: sourceLabel(e.source) },
           ]}
         />
         <div className="flex flex-col gap-1.5">
@@ -116,9 +116,9 @@ function EnquiryDetail({ id }: { id: string }) {
           <div className="flex flex-col gap-1.5">
             <h3 className="text-sm font-semibold">Form answers</h3>
             <KeyValueList
-              items={Object.entries(e.details).map(([label, value]) => ({
-                label,
-                value: String(value),
+              items={Object.entries(e.details).map(([key, value]) => ({
+                label: inWords(key),
+                value: answerText(value),
               }))}
             />
           </div>

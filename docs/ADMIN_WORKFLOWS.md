@@ -484,7 +484,10 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
 1. Queue: `GET /enquiries` with status tabs (New, Contacted, Quoted, Closed, Spam), form, category,
    assignee, search.
 2. Drawer: contact details, form answers (`details`), budget (₹), quantity, source category/product,
-   internal note, history.
+   internal note, history. UX-64: everything in words: the form's name ("Bulk order"), the source
+   ("Website form"), each answer's key as a label ("GST invoice required") and its value (Yes/No, a
+   code as words, typed text and numbers as sent). Closed is neutral, not green: the API does not
+   record whether a lead was won or lost.
 3. Actions (`PATCH /enquiries/{id}` with version): move status; assign (needs
    `lead.enquiry.assign`; the picker lists eligible admins from `GET /enquiries/assignees`, which
    needs the same permission and no `system.user.read`); internal note.

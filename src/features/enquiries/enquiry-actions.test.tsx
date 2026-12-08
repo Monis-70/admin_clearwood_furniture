@@ -51,15 +51,15 @@ const detail = {
   updatedAt: '2026-09-25T04:00:00.000Z',
 };
 
-function render(role: 'CONTENT_MANAGER' | 'ORDER_MANAGER') {
+function render(role: 'CONTENT_MANAGER' | 'ORDER_MANAGER', over: Record<string, unknown> = {}) {
   server.use(
     http.get(
       `${API}/admin/enquiries`,
-      guarded(() => ok([summary], 200, meta(1))),
+      guarded(() => ok([{ ...summary, ...over }], 200, meta(1))),
     ),
     http.get(
       `${API}/admin/enquiries/enq_1`,
-      guarded(() => ok(detail)),
+      guarded(() => ok({ ...detail, ...over })),
     ),
     http.get(
       `${API}/admin/enquiries/assignees`,
@@ -119,5 +119,43 @@ describe('Enquiry follow-up', () => {
     ).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
     expect(callsTo(`${V1}/enquiries/assignees`, 'GET')).toHaveLength(0);
+  });
+});
+
+describe('Enquiry drawer in words (UX-64)', () => {
+  it('names the form, the source and every answer in words; a closed lead is not green', async () => {
+    render('CONTENT_MANAGER', {
+      status: 'CLOSED',
+      details: {
+        projectType: 'Café',
+        gstInvoiceRequired: true,
+        outdoorSeating: false,
+        carpetAreaSqft: 1450,
+        possessionYear: 2027,
+        timeline: 'WITHIN_3_MONTHS',
+      },
+    });
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText(/^Bulk order · received /)).toBeInTheDocument();
+    const answer = (label: string) => within(sheet).getByText(label).nextElementSibling;
+
+    expect(answer('Source')).toHaveTextContent(/^Website form$/);
+    expect(answer('Quantity')).toHaveTextContent(/^40$/);
+    expect(answer('Project type')).toHaveTextContent(/^Café$/);
+    expect(answer('GST invoice required')).toHaveTextContent(/^Yes$/);
+    expect(answer('Outdoor seating')).toHaveTextContent(/^No$/);
+    expect(answer('Carpet area sq ft')).toHaveTextContent(/^1450$/);
+    expect(answer('Possession year')).toHaveTextContent(/^2027$/);
+    expect(answer('Timeline')).toHaveTextContent(/^Within 3 months$/);
+    for (const raw of ['WEB', 'gstInvoiceRequired', 'true', 'WITHIN_3_MONTHS', 'bulk order'])
+      expect(within(sheet).queryByText(raw)).toBeNull();
+
+    const closed = within(within(sheet).getByRole('heading', { name: /Meera Iyer/ })).getByText(
+      'Closed',
+    );
+    expect(closed.closest('[data-slot="badge"]')!.className).not.toMatch(/success/);
+    // The list behind the open sheet names the form too.
+    const table = screen.getByRole('table', { name: 'Enquiries', hidden: true });
+    expect(within(table).getByText('Bulk order')).toBeInTheDocument();
   });
 });
