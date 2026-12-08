@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { pricingRoutes } from '@/lib/api/routes/pricing';
+import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { CHANNEL_LABELS, useCustomerGroupOptions } from './lookups';
 import { ProductPicker, type PickedProduct } from './product-picker';
@@ -76,6 +78,7 @@ export function CartBuilder({
   shippingMethods?: Readonly<Record<string, string>>;
 }) {
   const groups = useCustomerGroupOptions();
+  const { canCall } = usePermissions();
   const set = (patch: Partial<SampleCart>) => onChange({ ...cart, ...patch });
 
   return (
@@ -160,6 +163,7 @@ export function CartBuilder({
             id="sample-group"
             value={cart.customerGroupId}
             disabled={!groups.data}
+            aria-describedby={groups.data ? undefined : 'sample-group-note'}
             onChange={(event) => set({ customerGroupId: event.target.value })}
           >
             <option value="">Default (a guest)</option>
@@ -169,6 +173,33 @@ export function CartBuilder({
               </option>
             ))}
           </NativeSelect>
+          {/* UX-70: a disabled choice always says why. */}
+          {groups.error ? (
+            <div
+              id="sample-group-note"
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-xs text-destructive"
+            >
+              The customer groups could not be loaded, so the cart is priced as a guest.
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={groups.isFetching}
+                onClick={() => void groups.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : !canCall(pricingRoutes.customerGroups) ? (
+            <p id="sample-group-note" className="text-xs text-muted-foreground">
+              Your role cannot read customer groups, so the cart is priced as a guest.
+            </p>
+          ) : groups.data ? null : (
+            <p id="sample-group-note" className="text-xs text-muted-foreground">
+              Loading the customer groups…
+            </p>
+          )}
         </div>
         {withCoupon ? (
           <div className="flex flex-col gap-1.5">

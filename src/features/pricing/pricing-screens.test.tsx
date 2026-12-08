@@ -216,10 +216,57 @@ describe('SimulatorScreen', () => {
     await expectNoA11yViolations(container);
   });
 
+  it('says when the customer groups could not load, and loads them again on request (UX-70)', async () => {
+    serveCatalogSearch();
+    let failing = true;
+    server.use(
+      http.get(
+        `${API}/admin/pricing/customer-groups`,
+        guarded(() =>
+          failing
+            ? errorBody(503, 'SERVICE_UNAVAILABLE', 'Service unavailable')
+            : page([
+                {
+                  id: 'grp_trade',
+                  code: 'TRADE',
+                  name: 'Trade partners',
+                  description: null,
+                  isDefault: false,
+                  priority: 200,
+                  discountBp: 500,
+                  isActive: true,
+                  version: 1,
+                  updatedAt: '2026-09-20T09:30:00.000Z',
+                },
+              ]),
+        ),
+      ),
+    );
+    render(<SimulatorScreen />, 'SUPER_ADMIN', '/pricing/simulator');
+    const group = await screen.findByLabelText('Customer group');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The customer groups could not be loaded, so the cart is priced as a guest.',
+    );
+    expect(group).toBeDisabled();
+    expect(group).toHaveAccessibleDescription(/could not be loaded/);
+
+    failing = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await within(group).findByRole('option', { name: 'Trade partners' }),
+    ).toBeInTheDocument();
+    expect(group).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   it('checks the sample cart before asking the API', async () => {
     serveCatalogSearch();
     render(<SimulatorScreen />, 'CATALOG_MANAGER', '/pricing/simulator');
     const user = userEvent.setup();
+    // A role that cannot read customer groups is told why the choice is off (UX-70).
+    expect(await screen.findByLabelText('Customer group')).toHaveAccessibleDescription(
+      'Your role cannot read customer groups, so the cart is priced as a guest.',
+    );
     await user.click(await screen.findByRole('button', { name: 'Price this cart' }));
     expect(await screen.findByText('Add at least one product.')).toBeInTheDocument();
     expect(callsTo('/api/v1/admin/pricing/simulate', 'POST')).toHaveLength(0);
