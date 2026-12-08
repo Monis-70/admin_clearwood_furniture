@@ -8,6 +8,7 @@ import {
   MERGE_STRATEGIES,
   WISHLIST_PRIORITIES,
 } from '../enums';
+import { istRangeStartSchema } from '../time';
 
 import { booleanQuerySchema, idSchema, listQuerySchema, slugSchema } from './common';
 import { phoneSchema } from './auth';
@@ -162,7 +163,7 @@ export const addressCreateSchema = z.object({
   line2: z.string().trim().max(200).nullish(),
   landmark: z.string().trim().max(120).nullish(),
   city: z.string().trim().min(2).max(80),
-  state: z.string().trim().min(2).max(80),
+  state: z.string().trim().min(2).max(64),
   stateCode: stateCodeSchema,
   pincode: pincodeSchema,
   country: z.string().trim().length(2).default('IN'),
@@ -200,7 +201,8 @@ export const adminCartListQuerySchema = listQuerySchema.extend({
   hasCustomer: booleanQuerySchema.optional(),
   abandoned: booleanQuerySchema.optional(),
   valueMin: z.coerce.number().int().min(0).optional(),
-  updatedSince: z.coerce.date().optional(),
+  /** Active since 00:00 IST on a `YYYY-MM-DD` day, or since an instant. */
+  updatedSince: istRangeStartSchema.optional(),
   q: z.string().trim().min(1).max(80).optional(),
 });
 export type AdminCartListQuery = z.infer<typeof adminCartListQuerySchema>;

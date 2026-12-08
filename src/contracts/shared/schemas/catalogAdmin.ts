@@ -14,6 +14,13 @@ import {
   RULE_MATCH_MODES,
   SLUG_ENTITY_TYPES,
 } from '../enums';
+import {
+  istInstantSchema,
+  istRangeEndSchema,
+  istRangeStartSchema,
+  istWindowEndInclusiveSchema,
+  istWindowEndSchema,
+} from '../time';
 
 import {
   attributeDataTypeSchema,
@@ -31,6 +38,7 @@ import {
 import {
   basisPointsSchema,
   booleanQuerySchema,
+  fitsTextColumn,
   idSchema,
   listQuerySchema,
   paiseSchema,
@@ -287,9 +295,10 @@ export const productListQuerySchema = listQuerySchema.extend({
   completenessMax: z.coerce.number().int().min(0).max(100).optional(),
   completenessMin: z.coerce.number().int().min(0).max(100).optional(),
   hasMedia: booleanQuerySchema.optional(),
-  updatedSince: z.coerce.date().optional(),
-  createdFrom: z.coerce.date().optional(),
-  createdTo: z.coerce.date().optional(),
+  /** From 00:00 IST on a `YYYY-MM-DD` day, or an instant; `createdTo` keeps its whole IST day. */
+  updatedSince: istRangeStartSchema.optional(),
+  createdFrom: istRangeStartSchema.optional(),
+  createdTo: istRangeEndSchema.optional(),
   includeDeleted: booleanQuerySchema.default(false),
 });
 
@@ -299,7 +308,8 @@ export const productCreateSchema = z.object({
   name: nameField,
   subtitle: z.string().max(200).nullish(),
   shortDescription: z.string().max(600).nullish(),
-  description: z.string().max(40_000).nullish(),
+  // A TEXT column: 40,000 characters of English, fewer of Hindi (65,535 bytes).
+  description: z.string().max(40_000).superRefine(fitsTextColumn).nullish(),
   productType: productTypeSchema.default('SIMPLE'),
   visibility: visibilitySchema.default('PUBLIC'),
   brandId: idSchema.nullish(),
@@ -311,7 +321,7 @@ export const productCreateSchema = z.object({
   leadTimeDays: z.number().int().min(0).max(365).nullish(),
   allowCustomization: z.boolean().default(false),
   manufacturedInHouse: z.boolean().default(true),
-  manufacturingNote: z.string().max(2_000).nullish(),
+  manufacturingNote: z.string().max(255).nullish(),
   warrantyMonths: z.number().int().min(0).max(600).nullish(),
   careInstructions: z.string().max(4_000).nullish(),
   assemblyRequired: z.boolean().default(false),
@@ -321,7 +331,8 @@ export const productCreateSchema = z.object({
   heightMm: z.number().int().min(0).nullish(),
   seatHeightMm: z.number().int().min(0).nullish(),
   isFeatured: z.boolean().default(false),
-  featuredUntil: z.coerce.date().nullish(),
+  /** Featured while `featuredUntil > now`: a date-only day keeps all of that IST day. */
+  featuredUntil: istWindowEndSchema.nullish(),
   isNewArrival: z.boolean().default(false),
   isSpecialCollection: z.boolean().default(false),
   isBestSeller: z.boolean().default(false),
@@ -346,16 +357,19 @@ export const productCategoriesSchema = z.object({
   categoryIds: z.array(idSchema).max(30).default([]),
 });
 
-/** `publishAt` in the future schedules the product; absent or past publishes it now. */
+/**
+ * `publishAt` in the future schedules the product; absent or past publishes it now. A date-time
+ * without a zone is IST; a date-only day is 00:00 IST.
+ */
 export const productPublishSchema = z.object({
-  publishAt: z.coerce.date().optional(),
+  publishAt: istInstantSchema.optional(),
 });
 
 /** The merchandising state a bulk action may set; at least one field. */
 export const merchandisingSchema = z
   .object({
     isFeatured: z.boolean().optional(),
-    featuredUntil: z.coerce.date().nullish(),
+    featuredUntil: istWindowEndSchema.nullish(),
     isNewArrival: z.boolean().optional(),
     isBestSeller: z.boolean().optional(),
     isSpecialCollection: z.boolean().optional(),
@@ -578,8 +592,9 @@ const collectionFields = z.object({
   mobileBannerMediaId: idSchema.nullish(),
   isActive: z.boolean().default(true),
   position: z.number().int().min(0).max(10_000).default(0),
-  startsAt: z.coerce.date().nullish(),
-  endsAt: z.coerce.date().nullish(),
+  /** Live while `startsAt <= now < endsAt`: a date-only `endsAt` keeps all of that IST day. */
+  startsAt: istInstantSchema.nullish(),
+  endsAt: istWindowEndSchema.nullish(),
   seoTitle: z.string().max(180).nullish(),
   seoDescription: z.string().max(400).nullish(),
 });
@@ -632,8 +647,9 @@ export const priceAdjustmentCreateSchema = z
     attributeValueId: idSchema.nullish(),
     minQty: z.number().int().min(1).nullish(),
     maxQty: z.number().int().min(1).nullish(),
-    startsAt: z.coerce.date().nullish(),
-    endsAt: z.coerce.date().nullish(),
+    /** Applies while `startsAt <= now <= endsAt`: a date-only `endsAt` ends 23:59:59.999 IST. */
+    startsAt: istInstantSchema.nullish(),
+    endsAt: istWindowEndInclusiveSchema.nullish(),
     note: noteField,
   })
   .superRefine((value, ctx) => {
@@ -661,8 +677,8 @@ export const priceAdjustmentUpdateSchema = z.object({
   valueBp: z.number().int().nullish(),
   minQty: z.number().int().min(1).nullish(),
   maxQty: z.number().int().min(1).nullish(),
-  startsAt: z.coerce.date().nullish(),
-  endsAt: z.coerce.date().nullish(),
+  startsAt: istInstantSchema.nullish(),
+  endsAt: istWindowEndInclusiveSchema.nullish(),
   note: noteField,
   version: versionSchema,
 });

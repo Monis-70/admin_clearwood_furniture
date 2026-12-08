@@ -17,6 +17,7 @@ import {
   SHIPMENT_STATUSES,
   SHIPPING_PROVIDER_DRIVERS,
 } from '../enums';
+import { istInstantSchema, istRangeEndSchema, istRangeStartSchema } from '../time';
 
 import { indianPhoneSchema, pincodeSchema, stateCodeSchema } from './cart';
 import { booleanQuerySchema, idSchema, listQuerySchema, paiseSchema } from './common';
@@ -94,7 +95,8 @@ export type AssignAwbInput = z.infer<typeof assignAwbSchema>;
 
 export const schedulePickupSchema = z
   .object({
-    pickupDate: z.coerce.date().optional(),
+    /** The pickup day: a date-only day is 00:00 IST that day, a time without a zone is IST. */
+    pickupDate: istInstantSchema.optional(),
     note: z.string().trim().max(500).optional(),
   })
   .strict();
@@ -115,7 +117,8 @@ export const shipmentStatusSchema = z
     status: z.enum(SHIPMENT_STATUSES),
     description: z.string().trim().max(500).optional(),
     location: z.string().trim().max(120).optional(),
-    occurredAt: z.coerce.date().optional(),
+    /** When it happened: a date-time without a zone is IST, a date-only day 00:00 IST. */
+    occurredAt: istInstantSchema.optional(),
     isCustomerVisible: z.boolean().default(true),
   })
   .strict();
@@ -128,8 +131,9 @@ export const adminShipmentListQuerySchema = listQuerySchema.extend({
   courier: z.string().trim().max(80).optional(),
   orderNumber: z.string().trim().max(40).optional(),
   awb: z.string().trim().max(60).optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
+  /** Created from 00:00 IST on a `YYYY-MM-DD` day, or an instant; `to` keeps its whole IST day. */
+  from: istRangeStartSchema.optional(),
+  to: istRangeEndSchema.optional(),
   q: z.string().trim().min(1).max(80).optional(),
 });
 export type AdminShipmentListQuery = z.infer<typeof adminShipmentListQuerySchema>;
@@ -156,7 +160,10 @@ export const ndrActionSchema = z
   .object({
     action: z.enum(NDR_ACTIONS),
     note: z.string().trim().max(500).optional(),
-    /** Only meaningful for REATTEMPT. */
+    /**
+     * Only meaningful for REATTEMPT, and only the Shiprocket driver reads it (as its UTC day).
+     * TODO (A-091): an IST day, together with the driver's `deferred_date`, in Phase 10.
+     */
     reattemptDate: z.coerce.date().optional(),
   })
   .strict();
@@ -383,14 +390,14 @@ export const pickupLocationSchema = z
       .regex(/^[A-Z][A-Z0-9_]*$/, 'A-Z, digits and underscores only'),
     name: z.string().trim().min(2).max(80),
     providerCode: z.string().trim().toUpperCase().max(40).nullish(),
-    providerLocationId: z.string().trim().max(80).nullish(),
+    providerLocationId: z.string().trim().max(64).nullish(),
     contactName: z.string().trim().min(2).max(80),
     phone: indianPhoneSchema,
-    email: z.string().trim().toLowerCase().email().max(255).nullish(),
+    email: z.string().trim().toLowerCase().email().max(191).nullish(),
     line1: z.string().trim().min(3).max(200),
     line2: z.string().trim().max(200).nullish(),
     city: z.string().trim().min(2).max(80),
-    state: z.string().trim().min(2).max(80),
+    state: z.string().trim().min(2).max(64),
     stateCode: stateCodeSchema,
     pincode: pincodeSchema,
     isActive: z.boolean().default(true),
@@ -460,12 +467,16 @@ export const REPORT_KINDS = [
  * The range is REQUIRED and capped. An unbounded aggregate over every order ever placed is a
  * denial of service the operator inflicts on themselves, usually by accident, usually at
  * month end.
+ *
+ * A-082 - `from` and `to` are IST calendar days (`YYYY-MM-DD`): the report covers 00:00 IST on
+ * `from` up to the end of `to`, a half-open range. An ISO 8601 instant is taken as given, and `to`
+ * is then the first moment left out. The cap counts the days the range covers.
  */
 export const reportQuerySchema = z
   .object({
     kind: z.enum(REPORT_KINDS),
-    from: z.coerce.date(),
-    to: z.coerce.date(),
+    from: istRangeStartSchema,
+    to: istRangeEndSchema,
     format: z.enum(['csv', 'json']).default('csv'),
   })
   .strict()
@@ -493,8 +504,8 @@ export type ShipmentReconcileInput = z.infer<typeof shipmentReconcileSchema>;
 
 export const shippingReportQuerySchema = z
   .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
+    from: istRangeStartSchema.optional(),
+    to: istRangeEndSchema.optional(),
     format: z.enum(['json', 'csv']).default('json'),
   })
   .strict();

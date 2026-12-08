@@ -194,6 +194,7 @@ test('ADM-10: the attention queue shows the server groups and total', async ({ p
   expect(Object.keys(queue).sort()).toEqual([
     'cod',
     'orders',
+    'outbox',
     'refunds',
     'reversals',
     'stock',

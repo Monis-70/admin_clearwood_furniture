@@ -3678,6 +3678,7 @@ function attentionOf(w: World): PaymentAttentionDto {
     webhooks: [],
     orders: [],
     cod,
+    outbox: [],
   };
   return { ...queue, total: Object.values(queue).reduce((n, entries) => n + entries.length, 0) };
 }
@@ -4901,6 +4902,7 @@ export function registerOrders(api: FakeApi): void {
             webhooks: [],
             orders: [],
             cod: [],
+            outbox: [],
             total: 0,
           }
         : attentionOf(w),

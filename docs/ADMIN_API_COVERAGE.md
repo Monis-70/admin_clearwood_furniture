@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `4ef517f`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `07d3c2e`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-325 admin routes are mounted under `/api/v1/admin`; every one is classified. 297 have a screen, 28 are deliberately screen-less (§4).
+328 admin routes are mounted under `/api/v1/admin`; every one is classified. 300 have a screen, 28 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -25,7 +25,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 29 |
-| **Total** | | **325** |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 3 |
+| **Total** | | **328** |
 
 ## 2. Legend
 
@@ -313,6 +314,14 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/search/jobs/{id}` | Reindex job progress | `catalog.product.update` | — | /search/index → Progress | SA AD CM | — | G | **P6** ✓ |  |
 | POST | `/search/popularity/recompute` | Recompute popularity scores | `catalog.product.update` | yes | /search/index → Recompute popularity | SA AD CM | — | A | **P6** ✓ |  |
 | GET | `/catalog/products/{id}/search-document` | What search indexed for a product | `catalog.product.read` | — | /catalog/products/edit?id=&tab=seo → What search sees | SA AD CM OM CO | — | G | **P6** ✓ |  |
+
+### System · Background jobs (3)
+
+| Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GET | `/jobs` | Recent background jobs | — (own account) | — | (not built) → — | any admin | — | L | **P10** | final pass: job progress (ADM-52) |
+| POST | `/jobs` | Start a background job (import commit, reindex, retention purge) | — (own account) | yes | (not built) → — | any admin | — | A | **P10** | final pass: reindex and import as jobs (ADM-35, ADM-52); rate limit: admin-jobs; Idempotency-Key |
+| GET | `/jobs/{id}` | One job's progress | — (own account) | — | (not built) → — | any admin | — | G | **P10** | final pass: polled every 2 s with a stop condition |
 
 ### Content · Pages (19)
 

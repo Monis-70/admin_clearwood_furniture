@@ -287,6 +287,11 @@ export const PAYMENT_ATTENTION_KINDS = [
   'FOLLOW_UP_FAILING',
   /** A delivered cash-on-delivery order whose cash was never recorded as collected (A-038). */
   'COD_UNCOLLECTED',
+  /**
+   * A background update (an outbox event: a search document, a cache drop, a recount, a counter)
+   * that failed on every attempt it had (A-129).
+   */
+  'OUTBOX_DEAD',
 ] as const;
 export type PaymentAttentionKind = (typeof PAYMENT_ATTENTION_KINDS)[number];
 export const PaymentAttentionKind = enumFrom(PAYMENT_ATTENTION_KINDS);
@@ -551,6 +556,7 @@ export const NOTIFICATION_EVENTS = [
   'RETURN_IN_TRANSIT',
   'RETURN_RECEIVED',
   'REFUND_PROCESSED',
+  'ORDER_CONFIRMED_COD', // TEMPLATED (A-183): a cash-on-delivery order, confirmed with nothing paid
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 export const NotificationEvent = enumFrom(NOTIFICATION_EVENTS);
@@ -566,6 +572,7 @@ export const TEMPLATED_NOTIFICATION_EVENTS = [
   'ORDER_DELIVERED',
   'ORDER_CANCELLED',
   'INVOICE_ISSUED',
+  'ORDER_CONFIRMED_COD',
 ] as const satisfies readonly NotificationEvent[];
 export type TemplatedNotificationEvent = (typeof TEMPLATED_NOTIFICATION_EVENTS)[number];
 
@@ -634,6 +641,17 @@ export const AUDIT_ACTOR_TYPES = ['ADMIN_USER', 'CUSTOMER', 'SYSTEM'] as const;
 export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[number];
 export const AuditActorType = enumFrom(AUDIT_ACTOR_TYPES);
 export const isAuditActorType = guard(AUDIT_ACTOR_TYPES);
+
+/* -------------------------------------------------------- outbox (A-129) */
+
+/**
+ * A-129 - an `OutboxEvent` row: PENDING until a claim delivers it (DONE), or until it has failed on
+ * every attempt it had (DEAD, listed on the attention queue as OUTBOX_DEAD).
+ */
+export const OUTBOX_STATUSES = ['PENDING', 'DONE', 'DEAD'] as const;
+export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+export const OutboxStatus = enumFrom(OUTBOX_STATUSES);
+export const isOutboxStatus = guard(OUTBOX_STATUSES);
 
 /* ------------------------------------------------------------ sort/order */
 
@@ -1701,3 +1719,23 @@ export const CONTENT_DEVICES = [...DEVICE_KINDS, 'ALL'] as const;
 export type ContentDevice = (typeof CONTENT_DEVICES)[number];
 export const ContentDevice = enumFrom(CONTENT_DEVICES);
 export const isContentDevice = guard(CONTENT_DEVICES);
+
+/* ----------------------------------------------- admin jobs (A-132, lead decision D12) */
+
+/** An admin job's life: QUEUED, then RUNNING, then SUCCEEDED or FAILED. */
+export const JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED'] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+export const JobStatus = enumFrom(JOB_STATUSES);
+export const isJobStatus = guard(JOB_STATUSES);
+
+/** The long admin work the job runner does instead of a request (`POST /api/v1/admin/jobs`). */
+export const JOB_KINDS = [
+  'search.reindex',
+  'catalog.import.commit',
+  'collections.evaluate-all',
+  /** A-114: the retention purge, now (what the hourly `retention-purge` job does). */
+  'retention.purge',
+] as const;
+export type JobKind = (typeof JOB_KINDS)[number];
+export const JobKind = enumFrom(JOB_KINDS);
+export const isJobKind = guard(JOB_KINDS);

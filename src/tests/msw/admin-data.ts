@@ -604,6 +604,7 @@ export const adminDataHandlers = [
         webhooks: [],
         orders: [],
         cod: [],
+        outbox: [],
         total: 0,
       }),
     ),

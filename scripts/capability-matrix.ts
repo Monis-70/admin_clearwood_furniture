@@ -55,6 +55,8 @@ const HANDLER_GUARDS: Readonly<Record<string, string>> = {
     'in the controller, per entity (`assertImportAllowed`: `IMPORT_PERMISSIONS`, e.g. `catalog.product.import`)',
   'POST /catalog/import/jobs/{id}/commit':
     'in the controller, before the job is read (`assertAnyImportAllowed`), then per entity',
+  'POST /jobs':
+    'in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge)',
 };
 
 const wired = new Set(

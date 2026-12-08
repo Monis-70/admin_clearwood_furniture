@@ -12,6 +12,7 @@ import {
   PERMISSION_CODES,
   PRINCIPAL_TYPES,
 } from '../enums';
+import { istRangeEndSchema, istRangeStartSchema } from '../time';
 
 import { booleanQuerySchema, idSchema, listQuerySchema } from './common';
 
@@ -38,7 +39,8 @@ export const permissionSchema = z.enum(PERMISSION_CODES);
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 200;
 
-export const emailSchema = z.string().trim().toLowerCase().email().max(200);
+/** At most 191 characters, as every email column (`Customer.email`, `AdminUser.email`, ...). */
+export const emailSchema = z.string().trim().toLowerCase().email().max(191);
 
 /** Indian mobile numbers, stored in E.164 without the `+` (e.g. 919999999999). */
 export const phoneSchema = z
@@ -255,8 +257,9 @@ export const auditLogQuerySchema = listQuerySchema.extend({
   entityId: idSchema.optional(),
   severity: auditSeveritySchema.optional(),
   realm: authRealmSchema.optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
+  /** Written from 00:00 IST on a `YYYY-MM-DD` day, or an instant; `to` keeps its whole IST day. */
+  from: istRangeStartSchema.optional(),
+  to: istRangeEndSchema.optional(),
 });
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
 

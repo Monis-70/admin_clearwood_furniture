@@ -1929,7 +1929,21 @@ describe('Needs attention', () => {
           'Delivered 5 days ago, and the ₹19,999 collected on delivery is not recorded. Get the cash from the crew or courier, then record it with "COD collected".',
       },
     ],
-    total: 5,
+    outbox: [
+      {
+        ...base('OUTBOX_DEAD', 'ord_5', 'CW-1005'),
+        id: 'obx_1',
+        topic: 'order.confirmed',
+        aggregateType: 'Order',
+        aggregateId: 'ord_5',
+        attempts: 8,
+        error: 'Redis unavailable',
+        failedAt: '2026-09-25T04:30:00.000Z',
+        reason:
+          'A background update failed after 8 tries: order.confirmed for Order ord_5. Nothing retries it, so the search index, the storefront or a count may stay out of date. Pass the error on to the technical team; for a catalogue or content record, saving the record again sends a fresh update.',
+      },
+    ],
+    total: 6,
   };
   const report = {
     scanned: 3,
@@ -1960,7 +1974,7 @@ describe('Needs attention', () => {
     serveQueue();
     const { container } = render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
 
-    expect(await screen.findByText('5 entries waiting for a person.')).toBeInTheDocument();
+    expect(await screen.findByText('6 entries waiting for a person.')).toBeInTheDocument();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
     ).toEqual([
@@ -1969,6 +1983,7 @@ describe('Needs attention', () => {
       'Stock (1)',
       'Orders (1)',
       'Cash on delivery (1)',
+      'Background updates (1)',
     ]);
     const only = (group: string) =>
       within(screen.getByRole('list', { name: group })).getByRole('listitem');
@@ -1998,6 +2013,21 @@ describe('Needs attention', () => {
     expect(only('Orders')).toHaveTextContent('Steps after confirmation failing');
     expect(only('Orders')).toHaveTextContent('confirmed · paid · 5 attempts');
 
+    // A-129 (b275f69): the reason word for word, with the topic, record, attempts, time and error;
+    // the order linked on its overview; nothing claims a retry or a sweep settles it.
+    const outbox = only('Background updates');
+    expect(outbox).toHaveTextContent('Background update failed');
+    expect(outbox).toHaveTextContent(
+      /order\.confirmed · Order ord_5 · 8 attempts · failed 25 Sep 2026, 10:00\sIST · Redis unavailable/,
+    );
+    expect(outbox).toHaveTextContent(queue.outbox[0]!.reason);
+    expect(within(outbox).getByRole('link', { name: 'Order CW-1005' })).toHaveAttribute(
+      'href',
+      '/orders/view?id=ord_5',
+    );
+    expect(outbox).not.toHaveTextContent(/Settled by the next check|retried/);
+    expect(within(outbox).queryByRole('button')).not.toBeInTheDocument();
+
     const cod = only('Cash on delivery');
     expect(cod).toHaveTextContent('Cash not recorded');
     expect(cod).toHaveTextContent(/₹\s?19,999 due · delivered 20 Sep 2026, 12:00 IST · 5 days ago/);
@@ -2021,7 +2051,7 @@ describe('Needs attention', () => {
     );
     const user = userEvent.setup();
     render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
-    await screen.findByText('5 entries waiting for a person.');
+    await screen.findByText('6 entries waiting for a person.');
 
     await user.click(screen.getByRole('button', { name: 'Run reconciliation' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Run reconciliation now?' });

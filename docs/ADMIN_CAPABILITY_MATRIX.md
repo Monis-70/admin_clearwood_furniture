@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `4ef517f`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `07d3c2e`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -12,11 +12,11 @@ Implemented through phase **P9**.
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 297 | 6 | 303 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 3 | 0 | 3 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
-| **Total** | | **325** | **125** | **450** |
+| **Total** | | **328** | **125** | **453** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
@@ -27,7 +27,7 @@ Implemented through phase **P9**.
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
 | Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
-| Catalog · Collections | 12 | 12 | 0 | 0 | 0 | 6 |
+| Catalog · Collections | 12 | 12 | 0 | 0 | 0 | 5 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
 | Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 4 |
@@ -43,26 +43,35 @@ Implemented through phase **P9**.
 | System · Admin users & roles | 13 | 13 | 0 | 0 | 0 | 7 |
 | Search | 10 | 10 | 0 | 0 | 0 | 5 |
 | Carts & wishlists | 6 | 6 | 0 | 0 | 0 | 1 |
-| Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 4 |
+| Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 3 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
 | Orders (limited verification) | 29 | 24 | 0 | 5 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
+| System · Background jobs | 3 | 0 | 3 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
 | Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (0 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (3 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
+
+### System · Background jobs (3)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/jobs` | Recent background jobs | (not built) → — | own session | — |
+| P10 | GET | `/jobs/{id}` | One job's progress | (not built) → — | own session | — |
+| P10 | POST | `/jobs` | Start a background job (import commit, reindex, retention purge) | (not built) → — | in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge) | — |
 
 ## 4. Permission matrix
 
 Seeded roles: SA SUPER_ADMIN · AD ADMIN · CM CATALOG_MANAGER · OM ORDER_MANAGER · CO CONTENT_MANAGER. A role holds a route when it holds
 every required permission (and one of the "any of" set). 1 admin routes decide per request
-(`GET /reports`); 2 check the permission in the controller (imports, §5);
-6 need only a signed-in admin (own session and account); 4 are public (sign-in, session renewal
+(`GET /reports`); 3 check the permission in the controller (imports, §5);
+8 need only a signed-in admin (own session and account); 4 are public (sign-in, session renewal
 and the password-reset pair, which is on hold).
 
 | Permission | SA | AD | CM | OM | CO | Admin routes | Built | Final UI phase | On hold / internal |
@@ -153,18 +162,18 @@ and the password-reset pair, which is on hold).
 
 Permissions that guard no admin route (4): `order.order.export`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`.
 
-## 5. Admin mutations: security and data integrity (214)
+## 5. Admin mutations: security and data integrity (215)
 
 | Property | Mutations | Of |
 | --- | ---: | ---: |
-| CSRF token required (double submit) | 210 | 214 |
-| Permission guard on the route, computed per request, or checked in the handler | 206 | 214 |
-| Request validated by a schema (body, params or query) | 205 | 214 |
-| POST/PUT/PATCH with a validated body | 143 | 174 |
-| Idempotency-Key honoured | 21 | 214 |
-| Rate limited | 17 | 214 |
-| Versioned update (409 on a stale version) | 26 | 214 |
-| Destructive: reversible / irreversible | 21 / 44 | 214 |
+| CSRF token required (double submit) | 211 | 215 |
+| Permission guard on the route, computed per request, or checked in the handler | 207 | 215 |
+| Request validated by a schema (body, params or query) | 206 | 215 |
+| POST/PUT/PATCH with a validated body | 144 | 175 |
+| Idempotency-Key honoured | 22 | 215 |
+| Rate limited | 18 | 215 |
+| Versioned update (409 on a stale version) | 26 | 215 |
+| Destructive: reversible / irreversible | 21 / 44 | 215 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -184,10 +193,11 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 - `POST /auth/refresh` (public), rate limit `admin-refresh` — Rotate the session using the httpOnly refresh cookie
 - `POST /auth/reset-password` (public), rate limit `admin-reset` — Redeem a reset/invite token
 
-**Permission checked in the handler, not in route middleware (2)**:
+**Permission checked in the handler, not in route middleware (3)**:
 
 - `POST /catalog/import/{entity}`: in the controller, per entity (`assertImportAllowed`: `IMPORT_PERMISSIONS`, e.g. `catalog.product.import`)
 - `POST /catalog/import/jobs/{id}/commit`: in the controller, before the job is read (`assertAnyImportAllowed`), then per entity
+- `POST /jobs`: in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge)
 
 **POST/PUT/PATCH without a body schema (31)** — multipart uploads, or actions whose only input is the path:
 
@@ -372,6 +382,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/collections/evaluate-all` | A | - | `catalog.collection.update` | yes | — | — | — | UI required: built |
 | POST | `/collections/rules/preview` | P | - | `catalog.collection.update` | yes | body: collectionRulePreviewSchema | — | — | UI required: built |
 | POST | `/customers/{id}/status` | U | R | `order.customer.block` | yes | params: idParamSchema; body: customerStatusChangeSchema | — | — | UI required: built |
+| POST | `/jobs` | A | - | in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge) | yes | body: adminJobCreateSchema | yes | admin-jobs | UI required: final UI phase |
 | POST | `/media-folders` | C | - | `media.asset.update` | yes | body: mediaFolderCreateSchema | — | — | UI required: built |
 | POST | `/media/{id}/replace` | UP | - | `media.asset.update` | yes | params: idParamSchema | — | media-replace | UI required: built |
 | POST | `/media/{id}/reprocess` | A | - | `media.asset.update` | yes | params: idParamSchema | — | — | UI required: built |
@@ -447,7 +458,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `4ef517f`. The admin shows none of them and imitates none of them.
+Not offered by the API at `07d3c2e`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -460,7 +471,7 @@ Not offered by the API at `4ef517f`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 139 of 450 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 137 of 325 admin routes, of which
-136 are already used by the admin. The admin's contract is the pinned route inventory and the
+The backend's OpenAPI document does not describe 137 of 453 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 135 of 328 admin routes, of which
+134 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

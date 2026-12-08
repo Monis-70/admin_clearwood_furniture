@@ -10,7 +10,7 @@ import { formatRupees } from '../catalog/model';
 import { attentionApi } from './api';
 import { ORDER_STATUS, PAYMENT_STATUS, REFUND_STATUS, RESERVATION_STATUS, viewHref } from './model';
 
-/** The 14 kinds of entry (PAYMENT_ATTENTION_KINDS), typed so a new kind needs words (ADM-10). */
+/** The 15 kinds of entry (PAYMENT_ATTENTION_KINDS), typed so a new kind needs words (ADM-10). */
 export const ATTENTION_KIND: Readonly<
   Record<PaymentAttentionKind, { label: string; tone: BadgeTone }>
 > = {
@@ -28,6 +28,7 @@ export const ATTENTION_KIND: Readonly<
   WEBHOOK_FAILED: { label: 'Payment event failed', tone: 'danger' },
   FOLLOW_UP_FAILING: { label: 'Steps after confirmation failing', tone: 'danger' },
   COD_UNCOLLECTED: { label: 'Cash not recorded', tone: 'warning' },
+  OUTBOX_DEAD: { label: 'Background update failed', tone: 'danger' },
 };
 
 /** The API's groups, in its order, each with a heading. */
@@ -39,6 +40,7 @@ export const ATTENTION_GROUPS = [
   ['webhooks', 'Payment events'],
   ['orders', 'Orders'],
   ['cod', 'Cash on delivery'],
+  ['outbox', 'Background updates'],
 ] as const;
 export type AttentionGroup = (typeof ATTENTION_GROUPS)[number][0];
 
@@ -169,14 +171,32 @@ export function attentionEntries(queue: PaymentAttentionDto): AttentionEntry[] {
         ]),
       ),
     ),
+    // A-129 (b275f69): updates that failed on every attempt, shown as the handoff asks: the topic,
+    // the record, the attempts, when the last one failed and its error as recorded.
+    ...queue.outbox.map((o) =>
+      entry(
+        'outbox',
+        o.id,
+        o,
+        join([
+          o.topic,
+          `${o.aggregateType} ${o.aggregateId}`,
+          formatCount(o.attempts, 'attempt'),
+          `failed ${formatDateTime(o.failedAt)}`,
+          o.error,
+        ]),
+      ),
+    ),
   ];
 }
 
 /**
  * Who settles an entry (L6). Retrying reversals, payouts and events from the admin waits for online
- * payment (L3); a failed cash-on-delivery refund is paid again from the order's Payments tab.
+ * payment (L3); a failed cash-on-delivery refund is paid again from the order's Payments tab. A
+ * failed background update is retried by nothing: its reason says who acts, so no line is added.
  */
-export function nextStep(entry: Pick<AttentionEntry, 'kind' | 'canRetry'>): string {
+export function nextStep(entry: Pick<AttentionEntry, 'kind' | 'canRetry'>): string | null {
+  if (entry.kind === 'OUTBOX_DEAD') return null;
   if (!entry.canRetry) return 'Settled by the next check or by a person.';
   if (entry.kind === 'REFUND_FAILED') {
     return "Open the order's Payments tab: a cash-on-delivery refund is paid again there; an online refund waits until online payment starts.";
@@ -187,7 +207,10 @@ export function nextStep(entry: Pick<AttentionEntry, 'kind' | 'canRetry'>): stri
 /** The order an entry is about (BC-41), on the tab where it is dealt with. */
 export function attentionHref(entry: Pick<AttentionEntry, 'group' | 'orderId'>): string | null {
   if (!entry.orderId) return null;
-  return entry.group === 'stock' || entry.group === 'orders' || entry.group === 'webhooks'
+  return entry.group === 'stock' ||
+    entry.group === 'orders' ||
+    entry.group === 'webhooks' ||
+    entry.group === 'outbox'
     ? viewHref(entry.orderId)
     : viewHref(entry.orderId, 'payments');
 }

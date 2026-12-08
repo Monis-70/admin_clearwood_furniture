@@ -12,7 +12,8 @@ import {
   PAGE_STATUSES,
   PAGE_TYPES,
 } from '../enums';
-import { booleanQuerySchema, listQuerySchema } from './common';
+import { istInstantSchema, istWindowEndSchema } from '../time';
+import { booleanQuerySchema, fitsTextColumn, listQuerySchema } from './common';
 import { leadFormKeySchema } from './catalogAdmin';
 
 /* ------------------------------------------------------------------ pages */
@@ -28,7 +29,8 @@ const slug = z
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a #rrggbb colour');
 
 /**
- * Relative, or absolute https. Never `javascript:`, `data:` or any other scheme.
+ * Relative, or absolute https. Never `javascript:`, `data:` or any other scheme. At most 255
+ * characters, as every column keeping one (`Page.canonicalUrl`, `StoreLocation.mapsUrl`).
  *
  * `//evil.example.com` is the one that catches people out: it starts with a slash, so a naive
  * "starts with /" check passes it, and the browser then resolves it to `https://evil.example.com`.
@@ -38,7 +40,7 @@ export const contentUrlSchema = z
   .string()
   .trim()
   .min(1)
-  .max(500)
+  .max(255)
   .refine(
     (value) =>
       (value.startsWith('/') && !value.startsWith('//')) || /^https:\/\/[^\s/]+/i.test(value),
@@ -49,12 +51,15 @@ const TEL_LINK = /^tel:\+?[0-9][0-9-]{5,19}$/;
 // No `?`, so a link cannot smuggle extra recipients or headers (`?bcc=`, `?subject=`).
 const MAILTO_LINK = /^mailto:[^\s@?<>"'/\\]+@[^\s@?<>"'/\\]+\.[a-z]{2,}$/i;
 
-/** Something a shopper clicks: a content URL, or a phone or email link the device opens itself. */
+/**
+ * Something a shopper clicks: a content URL, or a phone or email link the device opens itself.
+ * At most 255 characters, as every column keeping one (`Banner.ctaUrl`, `NavigationItem.url`).
+ */
 export const linkUrlSchema = z
   .string()
   .trim()
   .min(1)
-  .max(500)
+  .max(255)
   .refine(
     (value) =>
       contentUrlSchema.safeParse(value).success || TEL_LINK.test(value) || MAILTO_LINK.test(value),
@@ -92,10 +97,14 @@ export const pageListQuerySchema = listQuerySchema.extend({
 });
 export type PageListQuery = z.infer<typeof pageListQuerySchema>;
 
+/**
+ * Live from `scheduledAt` while `expiresAt > now`. A date-time without a zone is IST; a date-only
+ * `scheduledAt` is 00:00 IST, a date-only `expiresAt` keeps all of that IST day.
+ */
 export const pageScheduleSchema = z
   .object({
-    scheduledAt: z.coerce.date(),
-    expiresAt: z.coerce.date().nullish(),
+    scheduledAt: istInstantSchema,
+    expiresAt: istWindowEndSchema.nullish(),
   })
   .strict()
   .refine((input) => !input.expiresAt || input.expiresAt > input.scheduledAt, {
@@ -118,8 +127,9 @@ export const blockCreateSchema = z
     isActive: z.boolean().default(true),
     deviceVisibility: z.enum(DEVICE_VISIBILITIES).default('ALL'),
     config: z.record(z.unknown()).default({}),
-    startsAt: z.coerce.date().nullish(),
-    endsAt: z.coerce.date().nullish(),
+    /** Shown while `startsAt <= now < endsAt`, as every CMS window below. */
+    startsAt: istInstantSchema.nullish(),
+    endsAt: istWindowEndSchema.nullish(),
     anchorId: z
       .string()
       .trim()
@@ -161,7 +171,7 @@ export const bannerCreateSchema = z
     mobileMediaId: z.string().trim().max(40).nullish(),
     altText: z.string().trim().max(200).nullish(),
     headline: z.string().trim().max(200).nullish(),
-    subheadline: z.string().trim().max(600).nullish(),
+    subheadline: z.string().trim().max(500).nullish(),
     ctaLabel: z.string().trim().max(60).nullish(),
     ctaUrl: linkUrlSchema.nullish(),
     ctaStyle: z.enum(['PRIMARY', 'SECONDARY', 'LINK']).nullish(),
@@ -170,8 +180,8 @@ export const bannerCreateSchema = z
     position: z.number().int().min(0).max(999).default(0),
     isActive: z.boolean().default(true),
     deviceVisibility: z.enum(DEVICE_VISIBILITIES).default('ALL'),
-    startsAt: z.coerce.date().nullish(),
-    endsAt: z.coerce.date().nullish(),
+    startsAt: istInstantSchema.nullish(),
+    endsAt: istWindowEndSchema.nullish(),
     targetCategoryIds: z.array(z.string().max(40)).max(50).nullish(),
     targetCollectionIds: z.array(z.string().max(40)).max(50).nullish(),
   })
@@ -222,8 +232,8 @@ export const announcementCreateSchema = z
     backgroundHex: hex.nullish(),
     textHex: hex.nullish(),
     isDismissible: z.boolean().default(true),
-    startsAt: z.coerce.date().nullish(),
-    endsAt: z.coerce.date().nullish(),
+    startsAt: istInstantSchema.nullish(),
+    endsAt: istWindowEndSchema.nullish(),
     isActive: z.boolean().default(true),
     position: z.number().int().min(0).max(999).default(0),
     deviceVisibility: z.enum(DEVICE_VISIBILITIES).default('ALL'),
@@ -318,7 +328,8 @@ export const helpArticleCreateSchema = z
     slug,
     title: z.string().trim().min(1).max(200),
     excerpt: z.string().trim().max(500).nullish(),
-    bodyMarkdown: z.string().min(1).max(60_000),
+    // A TEXT column: 60,000 characters of English, fewer of Hindi (65,535 bytes).
+    bodyMarkdown: z.string().min(1).max(60_000).superRefine(fitsTextColumn),
     status: z.enum(CONTENT_STATUSES).default('DRAFT'),
     position: z.number().int().min(0).max(999).default(0),
     relatedArticleIds: z.array(z.string().max(40)).max(20).nullish(),
@@ -340,7 +351,7 @@ export const testimonialCreateSchema = z
   .object({
     authorName: z.string().trim().min(1).max(120),
     authorLocation: z.string().trim().max(120).nullish(),
-    authorRole: z.string().trim().max(120).nullish(),
+    authorRole: z.string().trim().max(64).nullish(),
     avatarMediaId: z.string().trim().max(40).nullish(),
     quote: z.string().trim().min(1).max(2_000),
     /** Basis points, like every other rate: 50000 = 5 stars. */
@@ -350,7 +361,7 @@ export const testimonialCreateSchema = z
     isFeatured: z.boolean().default(false),
     position: z.number().int().min(0).max(999).default(0),
     isActive: z.boolean().default(true),
-    capturedAt: z.coerce.date().nullish(),
+    capturedAt: istInstantSchema.nullish(),
   })
   .strict();
 export type TestimonialCreateInput = z.infer<typeof testimonialCreateSchema>;
@@ -381,7 +392,7 @@ export const storeCreateSchema = z
     addressLine1: z.string().trim().min(1).max(200),
     addressLine2: z.string().trim().max(200).nullish(),
     city: z.string().trim().min(1).max(80),
-    state: z.string().trim().min(1).max(80),
+    state: z.string().trim().min(1).max(64),
     stateCode: z.string().trim().length(2),
     pincode: z
       .string()
@@ -437,7 +448,7 @@ export const navigationItemCreateSchema = z
     isActive: z.boolean().default(true),
     isHighlighted: z.boolean().default(false),
     badgeText: z.string().trim().max(40).nullish(),
-    badgeColor: z.string().trim().max(20).nullish(),
+    badgeColor: z.string().trim().max(16).nullish(),
     url: linkUrlSchema.nullish(),
     categoryId: z.string().max(40).nullish(),
     collectionId: z.string().max(40).nullish(),

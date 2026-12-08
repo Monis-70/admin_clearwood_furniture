@@ -101,7 +101,7 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
         <EmptyState
           icon={CircleCheck}
           title="Nothing needs attention"
-          description="Refunds and payouts waiting for a decision, stock a confirmed order never took off, payment events that failed and cash on delivery nobody recorded appear here."
+          description="Refunds and payouts waiting for a decision, stock a confirmed order never took off, payment events that failed, cash on delivery nobody recorded and background updates that failed on every attempt appear here."
         />
       ) : (
         <div className="flex flex-col gap-6">
@@ -148,6 +148,7 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
 function EntryRow({ entry }: { entry: AttentionEntry }) {
   const kind = ATTENTION_KIND[entry.kind];
   const href = attentionHref(entry);
+  const next = nextStep(entry);
   return (
     <li className="flex flex-col gap-1 px-4 py-3 text-sm">
       <span className="flex flex-wrap items-center gap-2">
@@ -160,7 +161,7 @@ function EntryRow({ entry }: { entry: AttentionEntry }) {
         <span className="text-muted-foreground">{entry.detail}</span>
       </span>
       <span>{entry.reason}</span>
-      <span className="text-xs text-muted-foreground">{nextStep(entry)}</span>
+      {next ? <span className="text-xs text-muted-foreground">{next}</span> : null}
     </li>
   );
 }

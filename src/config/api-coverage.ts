@@ -2035,6 +2035,40 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P6',
     ],
   ]),
+  // Backend Phases 4–5 (6005bec, 4ac4117, 53fbe47, b33179d): one job runner for long work. Pinned in
+  // pass 5's second re-pin; no screen uses it yet: the final pass shows job progress (ADM-35, ADM-52).
+  ...section('System · Background jobs', [
+    [
+      'GET /jobs',
+      'Recent background jobs',
+      '(not built)',
+      '—',
+      'L',
+      '-',
+      'P10',
+      'final pass: job progress (ADM-52)',
+    ],
+    [
+      'POST /jobs',
+      'Start a background job (import commit, reindex, retention purge)',
+      '(not built)',
+      '—',
+      'A',
+      '-',
+      'P10',
+      'final pass: reindex and import as jobs (ADM-35, ADM-52)',
+    ],
+    [
+      'GET /jobs/{id}',
+      "One job's progress",
+      '(not built)',
+      '—',
+      'G',
+      '-',
+      'P10',
+      'final pass: polled every 2 s with a stop condition',
+    ],
+  ]),
   ...section('Content · Pages', [
     ['GET /cms/pages', 'List pages', '/content/pages', 'Pages table', 'L', '-', 'P7'],
     ['POST /cms/pages', 'Create a page', '/content/pages', 'New page', 'C', '-', 'P7'],

@@ -163,6 +163,7 @@ describe('HomeScreen', () => {
             webhooks: [],
             orders: [],
             cod: [uncollected],
+            outbox: [],
             total: 7,
           },
           meta: null,
