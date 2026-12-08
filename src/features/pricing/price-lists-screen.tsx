@@ -32,7 +32,7 @@ import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
-import { CHANNEL_LABELS, useCustomerGroupOptions } from './lookups';
+import { CHANNEL_LABELS, PRIORITY_WORDS, useCustomerGroupOptions } from './lookups';
 import { SCHEDULE_STATE, scheduleState } from './model';
 import { rulesApi, rulesKeys, type PriceListRow } from './rules-api';
 
@@ -167,7 +167,7 @@ function PriceLists() {
     <>
       <PageHeader
         title="Price lists & tiers"
-        description="Special prices for a customer group or channel, and quantity breaks. The pricing engine chooses which price applies at checkout."
+        description={`Special prices for a customer group or channel, and quantity breaks. The pricing engine chooses which price applies at checkout. Priority: ${PRIORITY_WORDS.priceList.toLowerCase()}`}
         actions={
           canCall(pricingRoutes.createPriceList) ? (
             <Button onClick={() => setEditing('new')}>

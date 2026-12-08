@@ -35,7 +35,7 @@ import {
 import { RecordDialog } from '../catalog/record-dialog';
 
 import { optionalPercentBp } from './fields';
-import { bpInput } from './lookups';
+import { PRIORITY_WORDS, bpInput } from './lookups';
 import { customerGroupsApi, promotionsKeys, type CustomerGroupRow } from './promotions-api';
 
 const schema = z.object({
@@ -103,7 +103,7 @@ export function GroupDialog({
             name="priority"
             label="Priority"
             required
-            description="A customer in several groups gets the highest."
+            description={PRIORITY_WORDS.customerGroup}
           />
         </FieldGrid>
         <FieldGrid>

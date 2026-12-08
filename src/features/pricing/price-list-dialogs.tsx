@@ -35,7 +35,7 @@ import {
 import { productHref } from '../catalog/products/href';
 import { RecordDialog } from '../catalog/record-dialog';
 
-import { CHANNEL_LABELS } from './lookups';
+import { CHANNEL_LABELS, PRIORITY_WORDS } from './lookups';
 import { ProductPicker } from './product-picker';
 import { rulesApi, rulesKeys, type PriceListItemRow, type PriceListRow } from './rules-api';
 
@@ -117,7 +117,7 @@ export function PriceListDialog({
           name="priority"
           label="Priority"
           required
-          description="When two lists price the same product, the higher priority wins."
+          description={PRIORITY_WORDS.priceList}
         />
         <CheckField<ListValues> name="isActive" label="Active" />
       </EditorForm>

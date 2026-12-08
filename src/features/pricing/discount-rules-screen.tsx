@@ -27,6 +27,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { describeAction } from './discount-model';
+import { PRIORITY_WORDS } from './lookups';
 import { SCHEDULE_STATE, scheduleState } from './model';
 import { parseActions, rulesApi, rulesKeys, type DiscountRuleRow } from './rules-api';
 
@@ -162,7 +163,7 @@ function DiscountRules() {
     <>
       <PageHeader
         title="Automatic discounts"
-        description="Discounts checkout applies without a code when a cart meets the conditions. Rules run in priority order (lowest first)."
+        description={`Discounts checkout applies without a code when a cart meets the conditions. Priority: ${PRIORITY_WORDS.discountRule.toLowerCase()}`}
         actions={
           <>
             {canCall(pricingRoutes.evaluateDiscountRules) ? (

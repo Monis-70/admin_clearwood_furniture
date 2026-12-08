@@ -41,7 +41,7 @@ import {
   type RateRow,
   type ZoneRow,
 } from './delivery-api';
-import { CONDITIONS, SHIPPING_METHOD_LABELS } from './lookups';
+import { CONDITIONS, PRIORITY_WORDS, SHIPPING_METHOD_LABELS } from './lookups';
 import { STATE_OPTIONS, isStateCode } from './states';
 
 const zoneSchema = z.object({
@@ -90,7 +90,7 @@ export function ZoneDialog({
           name="priority"
           label="Priority"
           required
-          description="When pincode ranges overlap, the lower number wins."
+          description={PRIORITY_WORDS.shippingZone}
         />
         <CheckField<ZoneValues> name="isActive" label="Active" />
       </EditorForm>
@@ -239,7 +239,12 @@ export function RateDialog({
         <FieldGrid columns={3}>
           <NumberField<RateValues> name="etaMinDays" label="Fastest (days)" />
           <NumberField<RateValues> name="etaMaxDays" label="Slowest (days)" />
-          <NumberField<RateValues> name="priority" label="Priority" required />
+          <NumberField<RateValues>
+            name="priority"
+            label="Priority"
+            required
+            description={PRIORITY_WORDS.shippingRate}
+          />
         </FieldGrid>
         <CheckField<RateValues> name="isActive" label="Active" />
       </EditorForm>

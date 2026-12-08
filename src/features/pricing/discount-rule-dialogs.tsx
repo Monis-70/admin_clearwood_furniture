@@ -49,7 +49,7 @@ import {
   type ActionDraft,
   type ConditionDraft,
 } from './discount-model';
-import { CHANNEL_LABELS, useCustomerGroupOptions } from './lookups';
+import { CHANNEL_LABELS, PRIORITY_WORDS, useCustomerGroupOptions } from './lookups';
 import { ProductPicker } from './product-picker';
 import { parseActions, rulesApi, type DiscountRuleRow } from './rules-api';
 
@@ -173,7 +173,7 @@ export function DiscountRuleDialog({
             name="priority"
             label="Priority"
             required
-            description="Lower runs first."
+            description={PRIORITY_WORDS.discountRule}
           />
           <NumberField<RuleValues>
             name="usageLimit"

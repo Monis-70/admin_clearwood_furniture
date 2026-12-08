@@ -33,6 +33,22 @@ export const CONDITIONS: Record<string, { label: string; unit: string }> = {
   ITEM_COUNT: { label: 'Number of items', unit: 'items' },
 };
 
+/**
+ * What a priority number does, per kind, as the backend uses it (UX-69), said the same way
+ * everywhere: either every match applies in order, or one wins, and which end of the numbers
+ * comes first. Price rules and automatic discounts are sorted ascending and all apply; a price list,
+ * a customer group and the fallback zone are chosen highest first; a delivery rate lowest first.
+ */
+export const PRIORITY_WORDS = {
+  priceRule: 'Every matching rule applies, the lowest number first.',
+  discountRule:
+    'Every matching rule applies, the lowest number first; a rule can stop the ones after it.',
+  priceList: 'One list prices a product: when several could, the highest number wins.',
+  customerGroup: 'A customer in several groups is priced by one: the highest number wins.',
+  shippingZone: 'A pincode no zone lists goes to one active zone: the highest number wins.',
+  shippingRate: 'One rate prices the delivery: when several fit the cart, the lowest number wins.',
+} as const;
+
 export const SHIPPING_METHOD_LABELS: Record<string, string> = {
   STANDARD: 'Standard delivery',
   EXPRESS: 'Express delivery',

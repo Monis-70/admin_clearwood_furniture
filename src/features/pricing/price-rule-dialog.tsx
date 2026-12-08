@@ -35,6 +35,7 @@ import { RecordDialog } from '../catalog/record-dialog';
 
 import { priceAdjustmentsApi, type PriceAdjustmentRow } from './api';
 
+import { PRIORITY_WORDS } from './lookups';
 import { ADJUSTMENT_BASES, ADJUSTMENT_SCOPES, ADJUSTMENT_TYPES, describeAdjustment } from './model';
 
 /** Scopes an admin can create here. CUSTOMIZATION rules are supplied by the configurator. */
@@ -323,7 +324,7 @@ function RuleFields({ editing }: { editing: boolean }) {
           <NumberField<Values>
             name="priority"
             label="Priority"
-            description="Lower numbers apply first."
+            description={PRIORITY_WORDS.priceRule}
           />
           <CheckField<Values> name="isActive" label="Active" />
         </FieldGrid>

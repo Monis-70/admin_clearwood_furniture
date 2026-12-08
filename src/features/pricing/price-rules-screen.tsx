@@ -34,6 +34,7 @@ import { flattenTree, useAttributeOptions, useCategoryOptions } from '../catalog
 import { productHref } from '../catalog/products/href';
 import { priceAdjustmentsApi, pricingKeys, type PriceAdjustmentRow } from './api';
 
+import { PRIORITY_WORDS } from './lookups';
 import { ADJUSTMENT_SCOPES, ADJUSTMENT_STATE, adjustmentState, describeAdjustment } from './model';
 
 const PriceRuleDialog = dynamic(
@@ -206,7 +207,7 @@ function PriceRules() {
     <>
       <PageHeader
         title="Price rules"
-        description="Discounts and surcharges the pricing engine applies on top of base prices, in priority order (lowest number first)."
+        description={`Discounts and surcharges the pricing engine applies on top of base prices. Priority: ${PRIORITY_WORDS.priceRule.toLowerCase()}`}
         actions={
           canCall(priceAdjustmentsRoutes.create) ? (
             <Button onClick={() => setEditing('new')}>

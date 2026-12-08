@@ -371,6 +371,12 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
 Copy on every pricing screen: *"Previews are calculated by the server. The storefront always
 recalculates prices; nothing here changes an order already placed."*
 
+Priority (UX-69), read from the backend and said the same way on every screen and dialog: price
+rules and automatic discounts — every matching rule applies, the lowest number first (a discount
+rule can stop the ones after it); price lists, customer groups and the fallback delivery zone — one
+is chosen, the highest number wins; delivery rates — one is chosen, the lowest number wins.
+Overlapping pincode ranges are not ordered by priority at all (the backend takes the first range it
+finds), so the zone dialog no longer claims they are.
 - **E1 Price rules** — scope (global, category, product, variant, attribute value, customisation),
   type (fixed amount, percent, per unit, multiplier), basis (base or running subtotal), value (₹ or
   %), priority, quantity range, date window, active. Conflicts panel

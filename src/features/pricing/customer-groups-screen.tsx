@@ -31,7 +31,7 @@ import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
-import { percent } from './lookups';
+import { PRIORITY_WORDS, percent } from './lookups';
 import { customerGroupsApi, promotionsKeys, type CustomerGroupRow } from './promotions-api';
 
 const GroupDialog = dynamic(() => import('./customer-group-dialogs').then((m) => m.GroupDialog), {
@@ -149,7 +149,7 @@ function CustomerGroups() {
     <>
       <PageHeader
         title="Customer groups"
-        description="Groups that receive their own prices: a group discount, price lists and tiers. Shoppers without a group are priced as the default group."
+        description={`Groups that receive their own prices: a group discount, price lists and tiers. Shoppers without a group are priced as the default group. Priority: ${PRIORITY_WORDS.customerGroup.toLowerCase()}`}
         actions={
           canCall(pricingRoutes.createCustomerGroup) ? (
             <Button onClick={() => setEditing('new')}>
