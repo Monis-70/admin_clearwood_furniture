@@ -43,15 +43,27 @@ export function hashTree(dir) {
   );
 }
 
-export function resolveBackendDir(argv) {
+/**
+ * The backend repository: `--backend`, else CLEARWOOD_BACKEND_DIR, else the sibling checkout. Either
+ * the repository or its `backend` folder is accepted, because local-stack/stack.ps1 reads
+ * CLEARWOOD_BACKEND_DIR as the `backend` folder and one shell may set it for both.
+ */
+export function resolveBackendDir(argv, env = process.env) {
   const flag = argv.indexOf('--backend');
   const candidate =
     (flag >= 0 ? argv[flag + 1] : undefined) ??
-    process.env.CLEARWOOD_BACKEND_DIR ??
+    env.CLEARWOOD_BACKEND_DIR ??
     path.join(ADMIN_ROOT, '..', 'clearwood-backend-repo');
-  const dir = path.resolve(ADMIN_ROOT, candidate);
+  const given = path.resolve(ADMIN_ROOT, candidate);
   const required = ['shared/src/index.ts', 'backend/src/app.ts', 'backend/tsconfig.json'];
-  const missing = required.filter((rel) => !fs.existsSync(path.join(dir, rel)));
+  const missingIn = (root) => required.filter((rel) => !fs.existsSync(path.join(root, rel)));
+  const repository = path.dirname(given);
+  const isBackendFolder =
+    path.basename(given).toLowerCase() === 'backend' &&
+    missingIn(given).length > 0 &&
+    missingIn(repository).length === 0;
+  const dir = isBackendFolder ? repository : given;
+  const missing = missingIn(dir);
   return { dir, ok: missing.length === 0, missing };
 }
 
