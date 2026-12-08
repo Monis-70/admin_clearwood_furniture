@@ -62,6 +62,7 @@ the seeded roles); entries appear once their phase is delivered.
 | | Shipments | `/orders/shipments` | `order.order.read` | P9 |
 | | Needs attention (read-only) | `/orders/attention` | `order.refund.read` | P9 (ADM-10) |
 | | Reports | `/orders/reports` | any of `order.order.export`, `catalog.inventory.read` (per report kind) | P9 |
+| | Payment settings | `/orders/payment-settings` | `payment.settings.read` | P9 (ADM-12, pass 5) |
 | **System** | Status & integrations | `/system/status` | any admin | **P0 (built)** |
 | | Admin users | `/system/users` | `system.user.read` | P1 |
 | | Roles & permissions | `/system/roles` | `system.role.read` | P1 |
@@ -184,8 +185,12 @@ sweep. A customer's live cart also opens from their page.
 Order list/detail with guarded status changes and cancellation, **manual** shipments (docket number,
 status by hand), failed-delivery decisions, GST invoice issue/download, notification log (read-only),
 reports, and **Needs attention**: the server's queue of stock holds and refunds waiting for a person
-(read-only; each entry's kind, reason and order). A permanent banner states that online payments,
-refunds, returns and courier booking are on hold.
+(each entry's kind, reason and order). The order page's Payments tab records the cash collected on
+delivery, refunds of cash-on-delivery orders (approve, then record the payout with its UTR) and their
+credit notes (pass 5). **Payment settings** (`/orders/payment-settings`, pass 5) sit here rather than
+under System: they are order-taking rules (what checkout offers, cash-on-delivery limits and fee, the
+customer's cancellation window), used by the people who run orders, as Delivery charges sit under
+Pricing. Notices say what still waits: online payment and its refunds, returns, courier booking.
 
 ### Settings
 Admin users (create with initial password, roles, suspend/disable/delete), roles (read-only list +
@@ -248,8 +253,8 @@ compile error until it has a label.
 | Area | Reason |
 | --- | --- |
 | Customers directory | no admin customer list/search/detail API |
-| Payments, payouts, webhooks | Razorpay on hold (15 routes hidden) |
-| Refunds, returns | on hold (13 routes hidden) |
+| Payout accounts, split rules, webhooks, reversal retries | online payment starts later (lead decision L3, pass 5): 13 routes hidden |
+| Returns | on hold until pass 6 (7 routes hidden); refunds of cash on delivery are on the order page (ADM-09) |
 | Courier booking/tracking | Shiprocket on hold (3 routes + courier AWB path hidden) |
 | Notification templates, invites, password reset by email | SMTP on hold |
 | Custom role editor | backend gaps F3/F4 |

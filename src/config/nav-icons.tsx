@@ -42,6 +42,7 @@ import {
   UserCog,
   UserRound,
   Users,
+  Wallet,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
@@ -95,6 +96,7 @@ export const NAV_ICONS = {
   UserCog,
   UserRound,
   Users,
+  Wallet,
   Warehouse,
 } satisfies Record<string, LucideIcon>;
 

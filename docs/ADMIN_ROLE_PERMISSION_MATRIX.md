@@ -93,8 +93,8 @@ OM ORDER_MANAGER · CO CONTENT_MANAGER.
 | `order.customer.update` |  | ✓ | ✓ |  | ✓ |  | 6 | /carts (cleanup), /pricing/customer-groups |
 | `order.customer.block` |  | ✓ | ✓ |  | ✓ |  | 1 | /customers/view: Block… / Unblock… (AG-1, ADM-38) |
 | `order.customer.export` | ⚠ | ✓ | ✓ |  | ✓ |  | 0 | no route |
-| `payment.settings.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | on-hold payment routes only (reports use per-kind permissions since b5861fd) |
-| `payment.settings.update` | ⚠ | ✓ |  |  |  |  | 3 | on hold (payments) |
+| `payment.settings.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | P9 /orders/payment-settings (ADM-12); the split routes it also guards stay on hold |
+| `payment.settings.update` | ⚠ | ✓ |  |  |  |  | 3 | P9 /orders/payment-settings: Save settings (ADM-12); the split routes it also guards stay on hold |
 | `payment.split.read` | ⚠ | ✓ | ✓ |  |  |  | 3 | on hold (payments) |
 | `payment.split.update` | ⚠ | ✓ |  |  |  |  | 5 | on hold (payments), including the reversal retry new at 4ef517f |
 | `payment.cod.collect` | ⚠ | ✓ | ✓ |  |  |  | 1 | P9 /orders/view Payments tab: "Record cash collected" (ADM-13, A-038). The seeded ORDER_MANAGER does not hold it |
@@ -178,7 +178,8 @@ F = full · R = read-only · P = partial (see note) · — = not shown.
 | Enquiries | F | F | — | R | F | assignee picker via `GET /enquiries/assignees` (no `system.user.read` needed) |
 | Customers | F | F | — | F | — | Block… / Unblock… need `order.customer.block`; "Orders" needs `order.order.read` |
 | Carts & wishlists | F | F | — | F | — | |
-| Orders console (P9) | F | F | — | P | — | OM: sales/GST/top-products and inventory reports (report permissions are per kind since b5861fd) |
+| Orders console (P9) | F | F | — | P | — | OM: sales/GST/top-products and inventory reports (report permissions are per kind since b5861fd). Record cash collected needs `payment.cod.collect` (SA, AD); refunds: OM asks for them, SA and AD approve and record payouts |
+| Payment settings (ADM-12) | F | R | — | — | — | `payment.settings.update` is SUPER_ADMIN's only; online-only fields stay read-only while this server cannot take online payment |
 | Admin users | F | P | — | — | — | AD: create/edit/suspend/reset password of manageable admins; cannot delete, cannot change roles of an existing admin (needs `system.role.read`), cannot grant SUPER_ADMIN |
 | Roles & permissions | F | — | — | — | — | custom roles assignable since b5861fd |
 | Audit log | F | F | — | — | — | |

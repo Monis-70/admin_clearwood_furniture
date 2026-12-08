@@ -2679,6 +2679,26 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Taken off hold (ADM-10): stock-hold entries (A-010) matter while online payments are off. Read-only: "Run reconciliation" and refund actions wait for backend Phase 3',
     ],
     [
+      'GET /payments/settings',
+      'Payment settings, with what this server can do (availability)',
+      '/orders/payment-settings',
+      'Payment settings',
+      'G',
+      '-',
+      'P9',
+      'ADM-12 (A-037): every field is in effect; online-only fields are shown read-only while availability says so',
+    ],
+    [
+      'PUT /payments/settings',
+      'Update payment settings',
+      '/orders/payment-settings',
+      'Save settings',
+      'u',
+      '-',
+      'P9',
+      'Only the fields that changed and this server can apply; 422 SETTING_NOT_AVAILABLE in its own words',
+    ],
+    [
       'GET /orders/{id}',
       'Order with payments, allocations and ledger check',
       '/orders/view?id=',
@@ -2906,16 +2926,6 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     ],
   ]),
   ...section('On hold · Payments', [
-    ['GET /payments/settings', 'Payment settings', '(hidden)', '—', 'G', '-', 'hold:payments'],
-    [
-      'PUT /payments/settings',
-      'Update payment settings',
-      '(hidden)',
-      '—',
-      'u',
-      '-',
-      'hold:payments',
-    ],
     ['GET /payments/split-accounts', 'Payout accounts', '(hidden)', '—', 'L', '-', 'hold:payments'],
     [
       'POST /payments/split-accounts',

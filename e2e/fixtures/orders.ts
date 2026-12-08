@@ -44,6 +44,7 @@ import type {
   OrderItemDto,
   OrderTimelineEntryDto,
   PaymentDto,
+  PaymentSettingsDto,
   PaymentTransferDto,
   RefundDto,
   SplitAllocationDto,
@@ -1295,6 +1296,8 @@ interface World {
   counters: Map<string, number>;
   /** Idempotent writes already answered, by path and Idempotency-Key. */
   replies: Map<string, { fingerprint: string; reply: FakeReply }>;
+  /** GET/PUT /admin/payments/settings (A-037). */
+  paymentSettings: PaymentSettingsDto;
   /** Writes so far: each is stamped one second after the previous, from NOW. */
   tick: number;
 }
@@ -3737,6 +3740,7 @@ function buildWorld(): World {
     notifications: [],
     counters: new Map(),
     replies: new Map(),
+    paymentSettings: structuredClone(PAYMENT_SETTINGS),
     tick: 0,
   };
   let series = 0;
@@ -4744,4 +4748,87 @@ export function registerOrders(api: FakeApi): void {
     data:
       variant === 'empty' ? { stock: [], refunds: [], reversals: [], total: 0 } : attentionOf(w),
   }));
+
+  api.serve(endpoints.payments.settings, () => ({ data: w.paymentSettings }));
+
+  api.serve(endpoints.payments.updateSettings, (call) => {
+    const body = bodyOf(call);
+    const extra = strictKeys(body, [
+      ...PAYMENT_SETTING_RANGES.map(([key]) => key),
+      ...SETTING_FLAGS,
+    ]);
+    if (extra) return extra;
+    for (const [key, min, max] of PAYMENT_SETTING_RANGES) {
+      const value = body[key];
+      if (
+        value !== undefined &&
+        !(Number.isInteger(value) && (value as number) >= min && (value as number) <= max)
+      ) {
+        return invalid('body', key, `Expected a whole number from ${min} to ${max}`);
+      }
+    }
+    // paymentSettings.service `update`: what this server cannot do is refused, not stored.
+    if (body.autoConfirmCod === false) {
+      return refused(
+        'SETTING_NOT_AVAILABLE',
+        'Holding cash-on-delivery orders for staff confirmation is not available: COD orders are confirmed when they are placed. Leave this on.',
+        { field: 'autoConfirmCod' },
+      );
+    }
+    if (body.codGuestVerification === 'OTP' && !w.paymentSettings.availability.otpDelivery) {
+      return refused(
+        'SETTING_NOT_AVAILABLE',
+        "Confirming a guest's mobile number needs a working SMS provider: this server sends one-time codes only to its log (OTP_DRIVER=log), so no shopper would receive one. Set up SMS first, then switch this on.",
+        { field: 'codGuestVerification' },
+      );
+    }
+    w.paymentSettings = { ...w.paymentSettings, ...(body as Partial<PaymentSettingsDto>) };
+    return { data: w.paymentSettings };
+  });
 }
+
+/** paymentSettingsSchema's whole-number fields and their ranges. */
+const PAYMENT_SETTING_RANGES: readonly (readonly [string, number, number])[] = [
+  ['codMaxOrderPaise', 0, Number.MAX_SAFE_INTEGER],
+  ['codFeePaise', 0, Number.MAX_SAFE_INTEGER],
+  ['captureWindowMinutes', 12, 7200],
+  ['holdMinutes', 1, 1440],
+  ['cancellationWindowHours', 0, 720],
+  ['codMaxOpenPerPhone', 1, 100],
+  ['codMaxOpenPerEmail', 1, 100],
+  ['codMaxOpenPerDevice', 1, 100],
+  ['codMaxPerIpPerDay', 1, 1000],
+  ['codCollectionAlertDays', 1, 60],
+];
+const SETTING_FLAGS = [
+  'splitEnabled',
+  'codEnabled',
+  'methodsEnabled',
+  'captureMode',
+  'autoConfirmCod',
+  'codGuestVerification',
+];
+
+/**
+ * The payment settings a fresh install seeds (30-payment-settings.ts with .env.example), on a
+ * server like production's: Razorpay off, Route not set up, one-time codes only logged.
+ */
+const PAYMENT_SETTINGS: PaymentSettingsDto = {
+  splitEnabled: true,
+  codEnabled: true,
+  codMaxOrderPaise: 5_000_000,
+  codFeePaise: 0,
+  methodsEnabled: ['RAZORPAY', 'COD'],
+  captureMode: 'AUTOMATIC',
+  captureWindowMinutes: 4320,
+  holdMinutes: 20,
+  cancellationWindowHours: 24,
+  autoConfirmCod: true,
+  codMaxOpenPerPhone: 2,
+  codMaxOpenPerEmail: 2,
+  codMaxOpenPerDevice: 3,
+  codMaxPerIpPerDay: 5,
+  codGuestVerification: 'OFF',
+  codCollectionAlertDays: 3,
+  availability: { onlinePayments: false, split: false, otpDelivery: false },
+};

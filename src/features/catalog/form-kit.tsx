@@ -132,14 +132,18 @@ export function TextField<T extends FieldValues>({
   placeholder,
   prefix,
   inputMode,
+  disabled,
   ...props
 }: BaseFieldProps<T> & {
   type?: 'text' | 'email' | 'url' | 'date' | 'datetime-local';
   placeholder?: string;
   prefix?: string;
   inputMode?: 'numeric' | 'decimal' | 'text';
+  /** Shown but not editable; native only, so the value stays in the form. */
+  disabled?: boolean;
 }) {
   const { register } = useFormContext<T>();
+  const off = disabled ? { disabled: true } : {};
   return (
     <FormField<T> {...props}>
       {(control) =>
@@ -154,6 +158,7 @@ export function TextField<T extends FieldValues>({
             <Input
               {...control}
               {...register(props.name)}
+              {...off}
               type={type}
               inputMode={inputMode}
               placeholder={placeholder}
@@ -164,6 +169,7 @@ export function TextField<T extends FieldValues>({
           <Input
             {...control}
             {...register(props.name)}
+            {...off}
             type={type}
             inputMode={inputMode}
             placeholder={placeholder}
@@ -174,11 +180,15 @@ export function TextField<T extends FieldValues>({
   );
 }
 
-export function MoneyField<T extends FieldValues>(props: BaseFieldProps<T>) {
+export function MoneyField<T extends FieldValues>(
+  props: BaseFieldProps<T> & { disabled?: boolean },
+) {
   return <TextField<T> {...props} prefix="₹" inputMode="decimal" placeholder="0" />;
 }
 
-export function NumberField<T extends FieldValues>(props: BaseFieldProps<T> & { unit?: string }) {
+export function NumberField<T extends FieldValues>(
+  props: BaseFieldProps<T> & { unit?: string; disabled?: boolean },
+) {
   const { unit, ...rest } = props;
   return (
     <TextField<T>
@@ -204,10 +214,12 @@ export function TextAreaField<T extends FieldValues>({
 export function SelectField<T extends FieldValues>({
   options,
   placeholder,
+  disabled,
   ...props
 }: BaseFieldProps<T> & {
   options: readonly { value: string; label: string; disabled?: boolean }[];
   placeholder?: string;
+  disabled?: boolean;
 }) {
   // Controlled: options often arrive after the form (reference data), and an uncontrolled select
   // would keep showing, and then submit, the placeholder instead of the stored value.
@@ -222,6 +234,7 @@ export function SelectField<T extends FieldValues>({
           value={(field.value as string | null | undefined) ?? ''}
           onChange={field.onChange}
           onBlur={field.onBlur}
+          {...(disabled ? { disabled: true } : {})}
         >
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
           {options.map((option) => (
@@ -363,7 +376,9 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
   const form = useForm<Values, unknown, Output>({
     resolver: zodResolver(schema),
     defaultValues,
-    disabled: Boolean(readOnly),
+    // Only when read-only: a boolean `false` makes the form re-enable every field on mount,
+    // overriding a field's own `disabled`.
+    disabled: readOnly ? true : undefined,
   });
   const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<unknown>(null);

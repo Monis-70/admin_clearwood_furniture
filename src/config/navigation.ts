@@ -458,6 +458,15 @@ export const NAVIGATION: readonly NavGroup[] = [
         phase: 9,
         description: 'Messages sent, or not, to customers.',
       },
+      {
+        id: 'payment-settings',
+        label: 'Payment settings',
+        href: '/orders/payment-settings',
+        icon: 'Wallet',
+        requires: { all: ['payment.settings.read'] },
+        phase: 9,
+        description: 'Cash on delivery, its limits and what checkout offers.',
+      },
     ],
   },
   {

@@ -6,13 +6,13 @@
 
 ## 1. Summary
 
-325 admin routes are mounted under `/api/v1/admin`; every one is classified. 294 have a screen, 31 are deliberately screen-less (§4).
+325 admin routes are mounted under `/api/v1/admin`; every one is classified. 296 have a screen, 29 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
 | --- | --- | --- |
 | hold:email | MAIL_DRIVER=log: in production the message is only logged, never delivered | 4 |
-| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 16 |
+| hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 14 |
 | hold:returns | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | 7 |
 | hold:shipping | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | 3 |
 | internal | no completion endpoint registers or processes a presigned upload | 1 |
@@ -24,7 +24,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P6 | Import/export, search, collection maintenance | 12 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
-| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 26 |
+| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 28 |
 | **Total** | | **325** |
 
 ## 2. Legend
@@ -427,12 +427,14 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/customers/{id}/cart` | A customer's active cart | `order.customer.read` | — | /carts?customer=, /customers/view?id= → Customer cart | SA AD OM | — | G | **P8** ✓ |  |
 | GET | `/wishlists/stats` | Most-wishlisted products and price-drop candidates | `order.customer.read` | — | /carts?tab=wishlists → Wishlist insights | SA AD OM | — | G | **P8** ✓ |  |
 
-### Orders (limited verification) (27)
+### Orders (limited verification) (29)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GET | `/orders` | Browse orders | `order.order.read` | — | /orders → Orders table | SA AD OM | — | L | **P9** ✓ |  |
 | GET | `/payments/attention` | Stock holds, refunds and payout reversals waiting for a person | `order.refund.read` | — | /orders/attention, dashboard → Needs attention (read-only) | SA AD OM | — | L | **P9** ✓ | Taken off hold (ADM-10): stock-hold entries (A-010) matter while online payments are off. Read-only: "Run reconciliation" and refund actions wait for backend Phase 3 |
+| GET | `/payments/settings` | Payment settings, with what this server can do (availability) | `payment.settings.read` | — | /orders/payment-settings → Payment settings | SA AD | — | G | **P9** ✓ | ADM-12 (A-037): every field is in effect; online-only fields are shown read-only while availability says so |
+| PUT | `/payments/settings` | Update payment settings | `payment.settings.update` | yes | /orders/payment-settings → Save settings | SA | — | u | **P9** ✓ | Only the fields that changed and this server can apply; 422 SETTING_NOT_AVAILABLE in its own words |
 | GET | `/orders/{id}` | Order with payments, allocations and ledger check | `order.order.read` | — | /orders/view?id= → Order detail | SA AD OM | — | G | **P9** ✓ |  |
 | GET | `/orders/{id}/ledger-check` | Does the order's money balance? | `order.order.read` | — | /orders/view?id= → Ledger check (advanced) | SA AD OM | — | G | **P9** ✓ |  |
 | POST | `/orders/{id}/status` | Guarded status transition | `order.order.update` | yes | /orders/view?id= → Change status | SA AD OM | — | A | **P9** ✓ | Allowed transitions live only in the backend state machine |
@@ -459,12 +461,10 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/logs` | What was sent / skipped / failed | `order.order.read` | — | /orders/notifications → Notification log | SA AD OM | — | L | **P9** ✓ | Read-only; delivery is on hold (MAIL_DRIVER=log) |
 | GET | `/reports` | Operational reports (CSV or JSON totals) | computed per request | — | /orders/reports → Generate report | per kind (see notes) | — | DL | **P9** ✓ | Permission per kind: SALES_SUMMARY, GST_HSN_SUMMARY, TOP_PRODUCTS need order.order.export; INVENTORY_MOVEMENT needs catalog.inventory.read. REFUND_SUMMARY and SPLIT_PAYOUT belong to on-hold domains and are never offered |
 
-### On hold · Payments (13)
+### On hold · Payments (11)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| GET | `/payments/settings` | Payment settings | `payment.settings.read` | — | (hidden) → — | SA AD | — | G | **hold:payments** |  |
-| PUT | `/payments/settings` | Update payment settings | `payment.settings.update` | yes | (hidden) → — | SA | — | u | **hold:payments** |  |
 | GET | `/payments/split-accounts` | Payout accounts | `payment.settings.read` | — | (hidden) → — | SA AD | — | L | **hold:payments** |  |
 | POST | `/payments/split-accounts` | Add a payout account | `payment.settings.update` | yes | (hidden) → — | SA | — | C | **hold:payments** |  |
 | PATCH | `/payments/split-accounts/{id}` | Update a payout account | `payment.settings.update` | yes | (hidden) → — | SA | — | U | **hold:payments** |  |
@@ -506,11 +506,11 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/templates` | Notification templates | `system.setting.read` | — | (hidden) → — | SA AD | — | L | **hold:email** | Templates only matter once a delivery channel is live |
 | PUT | `/notifications/templates` | Create/update a template | `system.setting.update` | yes | (hidden) → — | SA AD | — | u | **hold:email** |  |
 
-## 4. Routes without a screen (31)
+## 4. Routes without a screen (29)
 
 | Status | Routes | Why | Re-enable when |
 | --- | --- | --- | --- |
-| hold:payments | 16 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
+| hold:payments | 14 | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | the Razorpay account is validated and RAZORPAY_ENABLED=true |
 | hold:refunds | 0 | refund execution needs a live payment provider | payments are live and the refund policy is approved |
 | hold:returns | 7 | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | FEATURE_CUSTOMER_RETURNS=true |
 | hold:shipping | 3 | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | Shiprocket is verified against a live account |

@@ -1,5 +1,5 @@
 import type { CodPayoutMethod, RefundReason } from '@shared/enums';
-import type { CodCollectedInput } from '@shared/schemas/order';
+import type { CodCollectedInput, PaymentSettingsInput } from '@shared/schemas/order';
 import type {
   NdrRecordDto,
   NotificationLogDto,
@@ -11,6 +11,7 @@ import type {
   AdminOrderRowDto,
   CodCollectionDto,
   LedgerCheckDto,
+  PaymentSettingsDto,
 } from '@shared/types/order';
 
 import { apiDownload, apiPage, apiRequest, type Page } from '@/lib/api/client';
@@ -179,6 +180,7 @@ export const orderKeys = {
   ndr: (query: SimpleQuery) => [...orderKeys.all, 'ndr', query] as const,
   notifications: (query: SimpleQuery) => [...orderKeys.all, 'notifications', query] as const,
   attention: () => [...orderKeys.all, 'attention'] as const,
+  paymentSettings: () => [...orderKeys.all, 'payment-settings'] as const,
   refundPreview: (orderNumber: string, body: RefundRequestBody) =>
     [...orderKeys.all, 'refund-preview', orderNumber, body] as const,
 };
@@ -186,6 +188,16 @@ export const orderKeys = {
 export const attentionApi = {
   async get(signal?: AbortSignal) {
     return (await apiRequest(paymentsRoutes.attention, { signal })).data as AttentionQueue;
+  },
+};
+
+/** `GET`/`PUT /admin/payments/settings` (A-037): every field is in effect at checkout. */
+export const paymentSettingsApi = {
+  async get(signal?: AbortSignal) {
+    return (await apiRequest(paymentsRoutes.settings, { signal })).data as PaymentSettingsDto;
+  },
+  async update(body: PaymentSettingsInput) {
+    return (await apiRequest(paymentsRoutes.updateSettings, { body })).data as PaymentSettingsDto;
   },
 };
 

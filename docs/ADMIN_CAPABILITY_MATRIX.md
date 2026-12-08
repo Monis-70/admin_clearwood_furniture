@@ -11,9 +11,9 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 294 | 6 | 300 |
+| UI required: built | wired in the endpoint registry and used by a screen | 296 | 6 | 302 |
 | UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
-| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 30 | 0 | 30 |
+| On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 28 | 0 | 28 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
 | **Total** | | **325** | **125** | **450** |
@@ -37,7 +37,7 @@ Implemented through phase **P9**.
 | Content · Pages | 19 | 19 | 0 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
 | Media | 22 | 21 | 0 | 0 | 1 | 14 |
-| On hold · Payments | 13 | 0 | 0 | 13 | 0 | 0 |
+| On hold · Payments | 11 | 0 | 0 | 11 | 0 | 0 |
 | Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
 | Pricing · Delivery charges | 13 | 13 | 0 | 0 | 0 | 13 |
 | System · Admin users & roles | 13 | 13 | 0 | 0 | 0 | 7 |
@@ -47,7 +47,7 @@ Implemented through phase **P9**.
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
-| Orders (limited verification) | 27 | 21 | 0 | 6 | 0 | 0 |
+| Orders (limited verification) | 29 | 23 | 0 | 6 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
@@ -117,8 +117,8 @@ and the password-reset pair, which is on hold).
 | `order.customer.read` | ✓ | ✓ |  | ✓ |  | 9 | 9 | 0 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
 | `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
-| `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 0 | 0 | 2 |
-| `payment.settings.update` | ✓ |  |  |  |  | 3 | 0 | 0 | 3 |
+| `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 1 | 0 | 1 |
+| `payment.settings.update` | ✓ |  |  |  |  | 3 | 1 | 0 | 2 |
 | `payment.split.read` | ✓ | ✓ |  |  |  | 3 | 0 | 0 | 3 |
 | `payment.split.update` | ✓ |  |  |  |  | 5 | 0 | 0 | 5 |
 | `payment.cod.collect` | ✓ | ✓ |  |  |  | 1 | 1 | 0 | 0 |
@@ -439,7 +439,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | PUT | `/catalog/settings` | u | - | `catalog.product.update` | yes | body: catalogSettingsUpdateSchema | — | — | UI required: built |
 | PUT | `/content/settings` | u | - | `system.setting.update` | yes | body: contentSettingsSchema | — | — | UI required: built |
 | PUT | `/notifications/templates` | u | - | `system.setting.update` | yes | body: notificationTemplateSchema | — | — | On hold (integration) |
-| PUT | `/payments/settings` | u | - | `payment.settings.update` | yes | body: paymentSettingsSchema | — | — | On hold (integration) |
+| PUT | `/payments/settings` | u | - | `payment.settings.update` | yes | body: paymentSettingsSchema | — | — | UI required: built |
 | PUT | `/pricing/price-lists/{id}/items` | A | - | `pricing.adjustment.update` | yes | params: idParamSchema; body: priceListItemsSchema | — | — | UI required: built |
 | PUT | `/pricing/settings` | u | - | `pricing.tax.update` | yes | body: pricingSettingsUpdateSchema | — | — | UI required: built |
 
