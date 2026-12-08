@@ -428,3 +428,34 @@ Pass 5 (after backend Phase 3) must still: ADM-08 (A-030's words), the COD half 
 STACK GATE and run U6 (the real-stack walk of the gallery's screens), `e2e:real` and
 `e2e:ratelimit`; re-pin after backend Phase 8 (ADM-01, ADM-03, ADM-05); everything listed under
 Pass 3 above (BLOCKED items as their phases land, the DECISION items, ADM-47 and ADM-06).
+
+### Pass 5: backend Phase 3 adopted (8 Dec 2026)
+
+Supersedes the rows above where they differ. Decisions: ADMIN_ARCHITECTURE §23 "Pass 5". Work tree
+`C:\Users\mansuri.268\cw-admin-pass5`, branch `pass5`, made from local `main` at `0ff4dcd` (one
+commit ahead of origin: `npm run ux:summary`), so the main checkout fast-forwards after each push.
+Lock label `admin-p5-20261208-1732-a5d6`. Backend origin/main is `4ef517f`: Phase 3 has landed, so
+Part B goes first and Part A is not pushed on its own. Nothing is deployed.
+
+Checklist (the work tree's copy is the newest; each row names its commit):
+
+| Step | State | Commit or note |
+| --- | --- | --- |
+| 0.1 state | done | backend main checkout clean, on main, equal to origin/main `4ef517f`; locks taken under the label |
+| 0.2 baseline | done | on the pre-pin code: `npm run verify` 529 tests in 81 files; `npx playwright test --workers=1` 118 passed (5.1 min) |
+| 0.3 Phase 3 | landed | `4ef517f` |
+| A16 tooling | done | `451666d` (AG-4 `stack.ps1 worker`, `backend -Jobs`), `86a8caa` (`CLEARWOOD_STACK_SECRETS`), `fc03494` (`--backend` takes the repo or its `backend` folder) |
+| B1 ADM-01 re-pin | done | `aad96be`: `4ef517f`, 450 routes (admin 325), 4 new; `contracts:check -- --against-backend` green |
+| B2 ADM-04 | done | `d9d55b6` |
+| B3 ADM-08 | pending | |
+| B4 ADM-13 + UX-42 | pending | |
+| B5 ADM-09 COD half + UX-43, A-078 | pending | |
+| B6 ADM-50 | pending | |
+| B7 ADM-12 | pending | |
+| B8 ADM-10 + BC-42 | pending | |
+| B9 ADM-15 | pending | nothing to build (L3) |
+| B10 fake-API proofs | pending | |
+| Push 1 (A16 + B) | pending | |
+| A1–A15 | pending | A16 done |
+| C1 e2e:real, C2 e2e:ratelimit, C3 U6, C4 worker | pending | |
+| D polish | pending | |

@@ -642,3 +642,24 @@ backend's shapes and refusals (shared Zod schemas → 422 `VALIDATION_ERROR`; a 
 | U4 sweep and baselines | `e2e/sweep.spec.ts` (54 screens + 7 record sheets) and `e2e/visual.spec.ts` (12 screens × 2 sizes, Windows images) | they keep the audit's results from regressing; baselines are accepted only after looking at the diff |
 | U5 workflows | `e2e/workflows.spec.ts`: 8 workflows, each step counted and asserted, the order flow also keyboard-only. One reduction made: the New product form takes the tax class (22 → 20, UX-37). The ship flow's reduction needs the backend (shipment create taking a manual AWB, ask) | an added step fails the test; two writes from one fulfilment dialog would split a step that must succeed or fail as one |
 | Budgets | Every page stays at least 20 KB under the 280 KB gate (largest in the final table of the report) | the brief |
+
+### Pass 5: backend Phase 3 adopted (8 Dec 2026)
+
+Cash on delivery's money paths, the attention queue and payment settings (backend `4ef517f`), the
+admin findings Pass 4 left, the local stack's job worker (AG-4) and the real-stack proofs. The work
+ran in a git worktree under the lead's STACK/HEAVY locks; the backend and the storefront were only
+read. Nothing was deployed. The checklist with every commit is CURRENT_STATE §11 "Pass 5".
+
+| Item | Decision | Why |
+| --- | --- | --- |
+| Base | Branch `pass5` from local `main` at `0ff4dcd` (one commit ahead of origin), not from origin/main | the main checkout then fast-forwards after the push instead of diverging |
+| Interim pin | `4ef517f` (Phase 3). Lead decision L2 (pass 5): adopt Phase 3 only; a later phase's route is classified on hold with reason "pass 6", with words for any new code a screen can receive | the backend's Phases 4–5 are not on main; the final pass re-pins after Phase 8 |
+| `cod-collected` while unwired | B1 classifies it `hold:payments`; ADM-13 moves it to P9 when the dialog exists | every commit passes the coverage gate on its own |
+| Lead decision L1 (pass 5) | Product Media and collection Products are a draft until Save (UX-49): add, remove, reorder, primary, roles and alt text change only the draft; "N unsaved changes" with Save and Discard; the leave guard covers it; a removed item stays dimmed with Undo; an uploaded file goes to the library at once and is attached on Save; Save applies the draft in API order and keeps what failed as unsaved, in the API's words | one save per intent, as every other form |
+| Lead decision L3 (pass 5) | Online payment stays `hold:payments` ("Online payment starts later"): split accounts and rules, split preview, retry-transfers, reversal retry, webhooks and the online half of refunds. Returns stay on hold until pass 6 | Razorpay is off (`RAZORPAY_ENABLED=false`) until the owner goes live |
+| Lead decision L4 (pass 5) | Cash-on-delivery money: "Record cash collected" (ADM-13, UX-42), COD refunds paid outside the system with their UTR (ADM-09's COD half), credit notes (ADM-50), A-078 (refunds move `paymentStatus`; DELIVERED and PARTIALLY_REFUNDED are shippable) and ADM-08's refusal words | the routes the backend's handoff §4 lists as live now |
+| Lead decision L5 (pass 5) | Payment settings (ADM-12): a screen typed from `PaymentSettingsDto`; online-only fields read-only under "Online payment (starts later)" while `availability` says so; "Saved. Checkout uses it now." | every setting is in effect since A-037 |
+| Lead decision L6 (pass 5) | The attention queue (ADM-10) typed from `PaymentAttentionDto`, all 14 kinds in staff words, linked by `orderId`, "Run reconciliation" with its report in words, a dashboard tile with the total; money-check rows formatted by their `unit` (BC-42) | the backend closed BC-40 to BC-42 |
+| Lead decision L7 (pass 5) | AG-4: `stack.ps1 worker` and `backend -Jobs` (`451666d`) | reconciliation and the COD alert run in the worker since Phase 3 |
+| Lead decision L8 (pass 5) | UX-85: below 1024 px every control is at least 44 px, in the component layer | one rule instead of per-screen fixes |
+| Money words (ADM-04) | The Phase 3 refusals are worded in `src/features/orders/error-words.ts` and registered by the orders API module (`registerErrorRules`); most keep the API's sentence under a title. `REFUND_LINE_EXCEEDED` keeps the API's sentence (A-078 made it three situations; the handoff asks for it word for word). `REFUND_AWAITING_VERIFICATION` is a 403 about the refund, never a permission message | the shared error chunk loads on all 56 pages and `/pricing/price-lists` is 1.8 KB from the 260 KB line |
