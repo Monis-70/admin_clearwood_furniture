@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 import { contentApi, contentKeys, type HelpArticleRow, type HelpCategoryNode } from './api';
 import { ReorderList } from './kit';
 import { RowActions } from './row-actions';
-import { CONTENT_STATUS_LABELS, flattenHelp, reorderBody } from './model';
+import { CONTENT_STATUS_LABELS, flattenHelp, helpSubtree, reorderBody } from './model';
 
 const HelpCategoryDialog = dynamic(
   () => import('./dialogs/help-dialogs').then((m) => m.HelpCategoryDialog),
@@ -91,10 +91,14 @@ function HelpCentre() {
 
   const flat = flattenHelp(tree.data);
   const nameOf = (id: string) => flat.find((c) => c.id === id)?.name ?? 'Unknown category';
+  // UX-60: a category counts and lists its sub-categories' articles too.
+  const subtreeOf = new Map(flat.map((c) => [c.id, new Set(helpSubtree(c))]));
+  const inside = (categoryId: string, id: string) => subtreeOf.get(categoryId)?.has(id) ?? false;
   const shown = articles.data
-    .filter((a) => !category || a.helpCategoryId === category)
+    .filter((a) => !category || inside(category, a.helpCategoryId))
     .sort((a, b) => a.position - b.position);
-  const count = (id: string) => articles.data.filter((a) => a.helpCategoryId === id).length;
+  const count = (id: string) => articles.data.filter((a) => inside(id, a.helpCategoryId)).length;
+  const direct = (id: string) => articles.data.filter((a) => a.helpCategoryId === id).length;
   const editing =
     articleParam && articleParam !== 'new'
       ? (articles.data.find((a) => a.id === articleParam) ?? null)
@@ -190,7 +194,7 @@ function HelpCentre() {
                   <Badge tone={a.status === 'PUBLISHED' ? 'success' : 'neutral'}>
                     {CONTENT_STATUS_LABELS[a.status] ?? a.status}
                   </Badge>
-                  {category ? null : <span>{nameOf(a.helpCategoryId)}</span>}
+                  {category === a.helpCategoryId ? null : <span>{nameOf(a.helpCategoryId)}</span>}
                   <span className="font-mono">/{a.slug}</span>
                   <span>{formatCount(a.viewCount, 'view')}</span>
                   <span>Updated {formatRelative(a.updatedAt)}</span>
@@ -261,9 +265,11 @@ function HelpCentre() {
           onOpenChange={(o) => (o ? undefined : setRemovingCategory(null))}
           title={`Delete the category "${removingCategory.name}"?`}
           description={
-            count(removingCategory.id) > 0
-              ? `It still has ${count(removingCategory.id)} articles: the server refuses until they are moved or deleted.`
-              : 'The category is empty.'
+            (removingCategory.children?.length ?? 0) > 0
+              ? `It still has ${formatCount(removingCategory.children?.length ?? 0, 'sub-category', 'sub-categories')}: the server refuses until they are moved or deleted.`
+              : direct(removingCategory.id) > 0
+                ? `It still has ${direct(removingCategory.id)} articles: the server refuses until they are moved or deleted.`
+                : 'The category is empty.'
           }
           confirmLabel="Delete category"
           level="destructive"

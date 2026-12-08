@@ -594,6 +594,49 @@ describe('FaqsScreen', () => {
       ],
     });
   });
+
+  it('finds a question in the loaded list, and moves one to the top in one step (UX-60)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/faqs`,
+        guarded(() =>
+          ok([
+            faq('f1', 'Do you deliver?', 0),
+            faq('f2', 'Is there a warranty?', 1),
+            faq('f3', 'Can I pay later?', 2),
+            faq('f4', 'Do you assemble?', 3),
+            faq('f5', 'Can I return it?', 4),
+          ]),
+        ),
+      ),
+      http.get(
+        `${API}/admin/cms/faq-categories`,
+        guarded(() => ok([])),
+      ),
+      http.post(
+        `${API}/admin/cms/faqs/reorder`,
+        guarded(() => ok(null), { csrf: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<FaqsScreen />, 'CONTENT_MANAGER', '/content/faqs');
+
+    const list = await screen.findByRole('list', { name: 'Questions' });
+    await user.type(screen.getByLabelText('Find a question'), 'warranty');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).queryByRole('button', { name: /^Move / })).toBeNull();
+    expect(screen.getByText('Clear the search to change the order.')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Find a question'));
+    await user.click(
+      within(list).getByRole('button', { name: 'Move Can I return it? to the top' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save order' }));
+    await waitFor(() => expect(callsTo(`${V1}/cms/faqs/reorder`, 'POST')).toHaveLength(1));
+    expect(callsTo(`${V1}/cms/faqs/reorder`, 'POST')[0]!.body).toEqual({
+      order: ['f5', 'f1', 'f2', 'f3', 'f4'].map((id, position) => ({ id, position })),
+    });
+  });
 });
 
 describe('HelpCentreScreen', () => {
@@ -684,6 +727,49 @@ describe('HelpCentreScreen', () => {
     );
     render(<HelpCentreScreen />, 'CONTENT_MANAGER', '/content/help-centre');
     expect(await screen.findByText('19,455 views')).toBeInTheDocument();
+  });
+
+  it("counts and lists a category's sub-category articles too (UX-60)", async () => {
+    const returns = {
+      ...category,
+      id: 'hc_2',
+      name: 'Returns',
+      slug: 'returns',
+      parentId: 'hc_1',
+      depth: 1,
+    };
+    server.use(
+      http.get(
+        `${API}/admin/cms/help/categories`,
+        guarded(() => ok([{ ...category, children: [returns] }])),
+      ),
+      http.get(
+        `${API}/admin/cms/help/articles`,
+        guarded(() =>
+          ok([
+            article,
+            { ...article, id: 'ha_2', helpCategoryId: 'hc_2', slug: 'return', title: 'Return it' },
+          ]),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<HelpCentreScreen />, 'CONTENT_MANAGER', '/content/help-centre');
+
+    const nav = await screen.findByRole('navigation', { name: 'Help categories' });
+    const orders = within(nav).getByRole('button', { name: /^Orders/ });
+    expect(orders).toHaveTextContent(/Orders\s*2$/);
+    await user.click(orders);
+    const list = screen.getByRole('list', { name: 'Articles' });
+    expect(within(list).getByText('Track your order')).toBeInTheDocument();
+    const child = within(list).getByText('Return it').closest('li')!;
+    expect(within(child).getByText('Returns')).toBeInTheDocument();
+    // The server refuses to delete a category with sub-categories first: the warning says so.
+    await user.click(within(nav).getByRole('button', { name: 'Actions for Orders' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'It still has 1 sub-category: the server refuses until they are moved or deleted.',
+    );
   });
 });
 

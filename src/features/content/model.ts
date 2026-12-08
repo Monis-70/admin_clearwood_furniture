@@ -16,6 +16,11 @@ export function flattenHelp(
     .flatMap((n) => [{ ...n, level }, ...flattenHelp(n.children ?? [], level + 1)]);
 }
 
+/** A help category and every category below it (UX-60). */
+export function helpSubtree(node: HelpCategoryNode): string[] {
+  return [node.id, ...(node.children ?? []).flatMap(helpSubtree)];
+}
+
 export const PLACEMENT_LABELS: Record<string, string> = {
   HOME_HERO: 'Homepage hero',
   HOME_STRIP: 'Homepage strip',

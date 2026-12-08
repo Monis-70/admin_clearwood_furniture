@@ -488,9 +488,13 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   UX-61: the screen opens on Main navigation (the header) and lists the menus in the storefront's
   order (header, footers, mobile, top bar).
 - **H7 FAQs** — categories + questions (visibility: global, product, category, order, shipping,
-  payment, warranty, care; targeting products/categories); reorder.
+  payment, warranty, care; targeting products/categories); reorder. UX-60: **Find a question**
+  filters the full list the API sends (question or answer text); reordering pauses while a search
+  is on. Every reorder list longer than three also offers **Move to the top / bottom**.
 - **H8 Help centre** — category tree + Markdown articles (draft/published/archived, related
-  articles, SEO); reorder.
+  articles, SEO); reorder. UX-60: a category's count and list include its sub-categories'
+  articles (the delete warning names what the server refuses on: its sub-categories first, then its
+  own articles).
 - **H9 Testimonials, store locations** — CRUD + reorder; stores include address, state code,
   pincode, map link, coordinates, opening hours, images, flagship. UX-61: a rating reads "4.5 out of
   5"; a store's address in the list keeps its locality (address line 2).

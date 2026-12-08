@@ -15,6 +15,8 @@ import {
 } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { contentRoutes } from '@/lib/api/routes/content';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -47,6 +49,7 @@ function Faqs() {
   const { canCall } = usePermissions();
   const queryClient = useQueryClient();
   const [group, setGroup] = useState<string>('');
+  const [term, setTerm] = useState('');
   const [editing, setEditing] = useState<FaqRow | 'new' | null>(null);
   const [removing, setRemoving] = useState<FaqRow | null>(null);
   const [editingGroup, setEditingGroup] = useState<FaqCategoryRow | 'new' | null>(null);
@@ -89,7 +92,15 @@ function Faqs() {
       : group === NONE
         ? !faq.faqCategoryId || !known.has(faq.faqCategoryId)
         : faq.faqCategoryId === group;
-  const shown = faqs.data.filter(inGroup).sort((a, b) => a.position - b.position);
+  // UX-60: the API sends every question at once, so finding one is a filter on what is loaded.
+  const needle = term.trim().toLowerCase();
+  const matches = (faq: FaqRow) =>
+    !needle ||
+    faq.question.toLowerCase().includes(needle) ||
+    faq.answer.toLowerCase().includes(needle);
+  const shown = faqs.data
+    .filter((faq) => inGroup(faq) && matches(faq))
+    .sort((a, b) => a.position - b.position);
   const count = (id: string) => faqs.data.filter((f) => f.faqCategoryId === id).length;
   const groupName = (id: string | null) => sortedGroups.find((g) => g.id === id)?.name;
 
@@ -157,12 +168,28 @@ function Faqs() {
             </Button>
           ) : null}
         </nav>
-        <section aria-label="Questions" className="min-w-0">
+        <section aria-label="Questions" className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="faq-search" className="sr-only">
+              Find a question
+            </Label>
+            <Input
+              id="faq-search"
+              type="search"
+              placeholder="Find a question"
+              value={term}
+              onChange={(event) => setTerm(event.target.value)}
+              className="sm:w-80"
+            />
+            {needle && canCall(e.reorderFaqs) ? (
+              <p className="text-xs text-muted-foreground">Clear the search to change the order.</p>
+            ) : null}
+          </div>
           <ReorderList
             items={shown}
             label="Questions"
             name={(faq) => faq.question}
-            canReorder={canCall(e.reorderFaqs)}
+            canReorder={canCall(e.reorderFaqs) && !needle}
             onSave={async (ids) => {
               await contentApi.reorderFaqs(reorderBody(ids));
               refresh();
@@ -191,12 +218,21 @@ function Faqs() {
               />
             )}
             empty={
-              <EmptyState
-                icon={CircleHelp}
-                title="No questions here yet"
-                description="Add a question and answer; they show on the storefront in this order."
-                compact
-              />
+              needle ? (
+                <EmptyState
+                  icon={CircleHelp}
+                  title="No question matches"
+                  description="Try other words, or clear the search."
+                  compact
+                />
+              ) : (
+                <EmptyState
+                  icon={CircleHelp}
+                  title="No questions here yet"
+                  description="Add a question and answer; they show on the storefront in this order."
+                  compact
+                />
+              )
             }
           />
         </section>

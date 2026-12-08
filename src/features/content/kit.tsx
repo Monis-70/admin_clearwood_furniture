@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
@@ -25,9 +25,9 @@ export function distinctNames(names: readonly string[]): string[] {
 }
 
 /**
- * An ordered list the admin rearranges with Move up / Move down, then saves in one request.
- * Nothing changes on the storefront until "Save order". Every button names its item ("Move Hero
- * slider up").
+ * An ordered list the admin rearranges with Move up / Move down (and, in a list longer than three,
+ * Move to the top / bottom: UX-60), then saves in one request. Nothing changes on the storefront
+ * until "Save order". Every button names its item ("Move Hero slider up").
  */
 export function ReorderList<T extends { id: string }>({
   items,
@@ -59,12 +59,14 @@ export function ReorderList<T extends { id: string }>({
   const shown = order.map((id) => byId.get(id)).filter((i): i is T => Boolean(i));
   const names = distinctNames(shown.map(name));
   const dirty = order.join('|') !== incoming;
-  const move = (index: number, by: number) => {
+  const moveTo = (index: number, to: number) => {
     const next = [...order];
     const [moved] = next.splice(index, 1);
-    next.splice(index + by, 0, moved!);
+    next.splice(to, 0, moved!);
     setDraft({ base: incoming, order: next });
   };
+  const move = (index: number, by: number) => moveTo(index, index + by);
+  const long = shown.length > 3;
 
   if (items.length === 0) return <>{empty}</>;
   return (
@@ -74,7 +76,7 @@ export function ReorderList<T extends { id: string }>({
         {shown.map((item, index) => (
           <li key={item.id} className="flex items-center gap-2 px-3 py-2">
             {canReorder ? (
-              <span className="flex flex-col">
+              <span className={cn('grid', long ? 'grid-cols-2' : 'grid-cols-1')}>
                 <Button
                   type="button"
                   variant="ghost"
@@ -85,6 +87,18 @@ export function ReorderList<T extends { id: string }>({
                 >
                   <ArrowUp aria-hidden />
                 </Button>
+                {long ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={index === 0}
+                    onClick={() => moveTo(index, 0)}
+                    aria-label={`Move ${names[index]} to the top`}
+                  >
+                    <ArrowUpToLine aria-hidden />
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
@@ -95,6 +109,18 @@ export function ReorderList<T extends { id: string }>({
                 >
                   <ArrowDown aria-hidden />
                 </Button>
+                {long ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={index === shown.length - 1}
+                    onClick={() => moveTo(index, order.length - 1)}
+                    aria-label={`Move ${names[index]} to the bottom`}
+                  >
+                    <ArrowDownToLine aria-hidden />
+                  </Button>
+                ) : null}
               </span>
             ) : null}
             <div className="min-w-0 flex-1">{render(item)}</div>
