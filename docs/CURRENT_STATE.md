@@ -459,7 +459,7 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | Push 1 (A16 + B + C1) | done | `cd6fc21..1518d5c`: verify 573 tests; fake Playwright 128 passed; `contracts:check -- --against-backend` green; e2e:real 82 passed then the two fixes (re-run 21 passed); main checkout fast-forwarded and built |
 | C2 e2e:ratelimit | done | 1 passed, after push 1 |
 | C4 worker | done | started from the main checkout, "job run completed" seen, its 4 processes stopped one by one |
-| A1 UX-49 (L1) | done | `3be6ca2` |
+| A1 UX-49 (L1) | done | `3be6ca2` (product workflow 20 → 21: the gallery is saved as one step) |
 | A2 UX-47 | done | `b73a0c3` |
 | A3 UX-48 | done | `0bed303` |
 | A4 UX-52 | done | `f6fb3cc` |
@@ -473,8 +473,18 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | A12 UX-73 | done | `500957f` |
 | A13 UX-78 | done, one part asked | `6a2916f`; the search box on synonyms needs the API to search them (asked, not imitated) |
 | A14 UX-83 | done | `6b0445c` (customer tabs keep the generic title: no customer names in browser history) |
-| A15 UX-85 (L8) | in progress | component layer written; waits for HEAVY (Playwright density proof and the phone baselines) |
-| Fake Playwright for A1–A14 | pending | HEAVY held by other agents' vitest runs since push 1 |
-| C3 U6 (sweep against :7181, fake-versus-real) | pending | needs STACK |
-| D polish | pending | after A15 and C3; otherwise moves to pass 6 |
+| A15 UX-85 (L8) | in progress | component layer written and kept aside (`git stash`): its proof is a Playwright density spec and the phone baselines, both under HEAVY |
+| Fake Playwright for A1–A14 and D | pending | HEAVY held by other agents' vitest runs, then (from 00:18) by the backend's full coverage suite |
+| C3 U6 (sweep against :7181, fake-versus-real) | tooling done | `18b4166` (`npm run e2e:u6`, 56 tests listed); the run needs STACK and HEAVY |
+| D UX-81 | done | `88aaae6` |
+| D UX-44 | done | `e7fdd91` |
+| D UX-79 | done | `61b960d` (drawer words), `92c8a9b` (shared pagination) |
+| D UX-74 | done | `ab72121` |
+| D UX-50 | done | `f618972` |
+| D UX-51 | done | `90a9f98` |
+| D UX-53 | done | `337bfbf` (UX-54, the rolled-up category count, stays a backend ask) |
+| D UX-59 | done, thumbnails asked | `126e9d8` (banner rows carry `mediaId` only) |
+| D UX-60 | done | `7f0fe77` |
+| D UX-57 | done | `7822a5a` (page workflow 20 → 18 steps) |
+| D UX-82 | done | `7c66efa` |
 | final push | pending | |
