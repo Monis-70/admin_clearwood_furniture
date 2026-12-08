@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type { ProductAttributeValuesInput } from '@shared/schemas/catalogAdmin';
 import type { ResolvedCategoryAttributeDto } from '@shared/types/catalog';
@@ -19,8 +19,7 @@ import {
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Input, Textarea } from '@/components/ui/input';
 import { hasCode } from '@/lib/api/errors';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { productsRoutes } from '@/lib/api/routes/products';
@@ -41,6 +40,80 @@ type Draft = Record<string, Slot>;
 const EMPTY: Slot = { valueIds: [], text: '', number: '', bool: '' };
 
 const CHOICE = new Set(['SELECT', 'SWATCH_COLOR', 'SWATCH_IMAGE']);
+const YES_NO = [
+  { id: 'yes', label: 'Yes' },
+  { id: 'no', label: 'No' },
+] as const;
+
+/**
+ * One answer from a few (UX-48): radio choices, never a "Not set" option; Clear takes the answer
+ * back. The group is named by the field's label and carries `aria-invalid` when the API refused it.
+ */
+function ChoiceGroup({
+  id,
+  name,
+  label,
+  options,
+  value,
+  disabled,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  label: ReactNode;
+  options: readonly { id: string; label: string }[];
+  value: string;
+  disabled: boolean;
+  invalid: boolean;
+  onChange(next: string): void;
+}) {
+  return (
+    <>
+      <span id={`${id}-label`} className="text-sm font-medium">
+        {label}
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={`${id}-label`}
+        aria-invalid={invalid || undefined}
+        className="flex flex-wrap items-center gap-2"
+      >
+        {options.map((option) => (
+          <label
+            key={option.id}
+            className={cn(
+              'flex min-h-11 items-center gap-2 rounded-md border px-3 py-1.5 text-sm lg:min-h-9',
+              'has-[:checked]:border-primary has-[:checked]:bg-primary/10',
+              disabled ? 'opacity-60' : 'cursor-pointer',
+            )}
+          >
+            <input
+              type="radio"
+              name={id}
+              className="size-4 accent-primary"
+              checked={value === option.id}
+              disabled={disabled}
+              onChange={() => onChange(option.id)}
+            />
+            {option.label}
+          </label>
+        ))}
+        {value && !disabled ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`Clear ${name}`}
+            onClick={() => onChange('')}
+          >
+            Clear
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
 
 function toDraft(product: AdminProductDetailDto): Draft {
   const draft: Draft = {};
@@ -192,8 +265,12 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
 
   const allowed = new Set(resolved.data.map((row) => row.id));
   const foreign = Object.keys(draft).filter((id) => !allowed.has(id) && hasValue(draft[id]));
+  // UX-48: what the category requires first, then its groups in the category's order.
   const byGroup = new Map<string, ResolvedCategoryAttributeDto[]>();
+  const required = resolved.data.filter((row) => row.isRequiredForCategory);
+  if (required.length > 0) byGroup.set(`Required for ${categoryName}`, required);
   for (const row of resolved.data) {
+    if (row.isRequiredForCategory) continue;
     const group = row.groupName ?? 'Other';
     byGroup.set(group, [...(byGroup.get(group) ?? []), row]);
   }
@@ -313,7 +390,29 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
               ];
               return (
                 <div key={attribute.id} className="flex flex-col gap-1.5">
-                  {attribute.inputType === 'MULTISELECT' ? (
+                  {CHOICE.has(attribute.inputType) ? (
+                    <ChoiceGroup
+                      id={id}
+                      name={attribute.name}
+                      label={label}
+                      options={values}
+                      value={entry.valueIds[0] ?? ''}
+                      disabled={!canEdit}
+                      invalid={isRefused}
+                      onChange={(next) => set(attribute.id, { valueIds: next ? [next] : [] })}
+                    />
+                  ) : attribute.inputType === 'BOOLEAN' ? (
+                    <ChoiceGroup
+                      id={id}
+                      name={attribute.name}
+                      label={label}
+                      options={YES_NO}
+                      value={entry.bool}
+                      disabled={!canEdit}
+                      invalid={isRefused}
+                      onChange={(next) => set(attribute.id, { bool: next as Slot['bool'] })}
+                    />
+                  ) : attribute.inputType === 'MULTISELECT' ? (
                     <fieldset>
                       <legend className="mb-1 text-sm font-medium">{label}</legend>
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -342,40 +441,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                       <label htmlFor={id} className="text-sm font-medium">
                         {label}
                       </label>
-                      {CHOICE.has(attribute.inputType) ? (
-                        <NativeSelect
-                          id={id}
-                          disabled={!canEdit}
-                          value={entry.valueIds[0] ?? ''}
-                          aria-invalid={isRefused || undefined}
-                          onChange={(event) =>
-                            set(attribute.id, {
-                              valueIds: event.target.value ? [event.target.value] : [],
-                            })
-                          }
-                        >
-                          <option value="">Not set</option>
-                          {values.map((value) => (
-                            <option key={value.id} value={value.id}>
-                              {value.label}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      ) : attribute.inputType === 'BOOLEAN' ? (
-                        <NativeSelect
-                          id={id}
-                          disabled={!canEdit}
-                          value={entry.bool}
-                          aria-invalid={isRefused || undefined}
-                          onChange={(event) =>
-                            set(attribute.id, { bool: event.target.value as Slot['bool'] })
-                          }
-                        >
-                          <option value="">Not set</option>
-                          <option value="yes">Yes</option>
-                          <option value="no">No</option>
-                        </NativeSelect>
-                      ) : attribute.inputType === 'NUMBER' ? (
+                      {attribute.inputType === 'NUMBER' ? (
                         <Input
                           id={id}
                           inputMode="numeric"
@@ -383,6 +449,16 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                           value={entry.number}
                           aria-invalid={invalid.includes(attribute.id) || isRefused || undefined}
                           onChange={(event) => set(attribute.id, { number: event.target.value })}
+                        />
+                      ) : attribute.inputType === 'TEXTAREA' ? (
+                        <Textarea
+                          id={id}
+                          rows={3}
+                          maxLength={500}
+                          disabled={!canEdit}
+                          value={entry.text}
+                          aria-invalid={isRefused || undefined}
+                          onChange={(event) => set(attribute.id, { text: event.target.value })}
                         />
                       ) : (
                         <Input

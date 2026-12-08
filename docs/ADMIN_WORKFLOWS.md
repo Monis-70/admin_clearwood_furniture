@@ -214,6 +214,9 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
      blockers include `INVALID_CATEGORY_ATTRIBUTES`, the specifications it names
      (`details.attributeIds`) are listed in a warning and marked "Not in the primary category"; the
      fix is to remove them or to link the attribute to the category (or an ancestor).
+     UX-48: what the category requires comes first ("Required for <category>"), then the
+     category's groups; one answer from a few (select, swatch, yes/no) is a radio choice with Clear,
+     never a "Not set" option; long text (TEXTAREA) is a text area.
    - **Variants** → C5.
    - **Media** → C6.
    - **Pricing** → price rules scoped to this product (`GET /catalog/price-adjustments?productId=`),

@@ -184,19 +184,62 @@ describe('SpecificationsTab', () => {
     serve(RECLINER_SET);
     const { container } = renderTab();
 
-    const wood = await screen.findByLabelText(/^Wood type/);
-    expect(wood).toHaveValue('val_teak');
-    const woodLabel = screen.getByText('Wood type').closest('label')!;
-    expect(within(woodLabel).getByText('From Sofas')).toBeInTheDocument();
-    expect(within(woodLabel).getByText('Required by category')).toBeInTheDocument();
-    const recline = screen.getByText('Recline type').closest('label')!;
-    expect(within(recline).getByText('Variant option')).toBeInTheDocument();
-    expect(within(recline).queryByText(/^From /)).toBeNull();
-    expect(screen.getByRole('group', { name: 'Material' })).toContainElement(wood);
-    expect(screen.getByRole('group', { name: 'Comfort' })).toBeInTheDocument();
+    const wood = await screen.findByRole('radiogroup', { name: /^Wood type/ });
+    expect(within(wood).getByRole('radio', { name: 'teak' })).toBeChecked();
+    expect(wood).toHaveAccessibleName(/From Sofas/);
+    expect(wood).toHaveAccessibleName(/Required by category/);
+    const recline = screen.getByRole('radiogroup', { name: /^Recline type/ });
+    expect(recline).toHaveAccessibleName(/Variant option/);
+    expect(recline).not.toHaveAccessibleName(/From /);
+    // UX-48: what the category requires comes first, in a group of its own.
+    expect(screen.getByRole('group', { name: 'Required for Recliners' })).toContainElement(wood);
+    expect(screen.queryByRole('group', { name: 'Material' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Comfort' })).toContainElement(recline);
     expect(screen.queryByLabelText(/^Mattress size/)).toBeNull();
     expect(callsTo(RESOLVED_PATH, 'GET')).toHaveLength(1);
     await expectNoA11yViolations(container);
+  });
+
+  it('asks for what the category requires first, offers choices without "Not set" and long text in a text area (UX-48)', async () => {
+    serve([
+      ...RECLINER_SET,
+      resolved('att_assembly', 'Assembly needed', [], {
+        groupName: 'Comfort',
+        inputType: 'BOOLEAN',
+        dataType: 'BOOLEAN',
+      }),
+      resolved('att_care', 'Care notes', [], { groupName: 'Care', inputType: 'TEXTAREA' }),
+    ]);
+    const { container } = renderTab();
+    const user = userEvent.setup();
+
+    const wood = await screen.findByRole('radiogroup', { name: /^Wood type/ });
+    const legends = container.querySelectorAll('fieldset > legend');
+    expect([...legends].map((legend) => legend.textContent)).toEqual([
+      'Required for Recliners',
+      'Comfort',
+      'Care',
+    ]);
+    expect(screen.queryByText('Not set')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByLabelText(/^Care notes/).tagName).toBe('TEXTAREA');
+
+    await user.click(within(wood).getByRole('button', { name: 'Clear Wood type' }));
+    expect(within(wood).getByRole('radio', { name: 'teak' })).not.toBeChecked();
+    const assembly = screen.getByRole('radiogroup', { name: /^Assembly needed/ });
+    await user.click(within(assembly).getByRole('radio', { name: 'Yes' }));
+    await user.type(screen.getByLabelText(/^Care notes/), 'Dust weekly.{Enter}Oil twice a year.');
+    await expectNoA11yViolations(container);
+
+    await user.click(screen.getByRole('button', { name: 'Save specifications' }));
+    await waitFor(() => expect(callsTo(SAVE_PATH, 'PUT')).toHaveLength(1));
+    expect(callsTo(SAVE_PATH, 'PUT')[0]!.body).toEqual({
+      values: [
+        { attributeId: 'att_mattress', attributeValueId: 'val_king', position: 0 },
+        { attributeId: 'att_assembly', valueBoolean: true, position: 1 },
+        { attributeId: 'att_care', valueText: 'Dust weekly.\nOil twice a year.', position: 2 },
+      ],
+    });
   });
 
   it('lists values outside the set until the user removes them, then saves without them', async () => {
@@ -225,13 +268,17 @@ describe('SpecificationsTab', () => {
     renderTab();
     const user = userEvent.setup();
 
-    await user.selectOptions(await screen.findByLabelText(/^Wood type/), 'val_sheesham');
+    const wood = await screen.findByRole('radiogroup', { name: /^Wood type/ });
+    await user.click(within(wood).getByRole('radio', { name: 'sheesham' }));
     await user.click(screen.getByRole('button', { name: 'Save specifications' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Not allowed in this category');
     expect(alert).toHaveTextContent('Link "Wood type" to "Recliners" (or a parent category)');
-    expect(screen.getByLabelText(/^Wood type/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('radiogroup', { name: /^Wood type/ })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(screen.getByText('Not allowed for Recliners')).toBeInTheDocument();
     const box = screen.getByText('Not used by Recliners').parentElement!;
     expect(within(box).getByText('Refused')).toBeInTheDocument();
@@ -243,7 +290,7 @@ describe('SpecificationsTab', () => {
   it('fetches the allowed set again when the primary category changes', async () => {
     serve(RECLINER_SET);
     const { rerender } = renderTab();
-    await screen.findByLabelText(/^Wood type/);
+    await screen.findByRole('radiogroup', { name: /^Wood type/ });
 
     rerender(
       <AuthGate>

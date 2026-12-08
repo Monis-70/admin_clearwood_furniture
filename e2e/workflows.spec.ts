@@ -364,11 +364,23 @@ test.describe('top workflows (Pass 4)', () => {
     await steps.run('Specifications', () =>
       sections.getByRole('link', { name: /^Specifications/ }).click(),
     );
+    // UX-48: one answer from a few is a radio choice; the category's required ones come first.
+    await expect(
+      page.getByRole('group', { name: /^Required for / }).getByRole('radiogroup', {
+        name: /^Primary material/,
+      }),
+    ).toBeVisible();
     await steps.run('Primary material', () =>
-      page.getByLabel(/^Primary material/).selectOption({ label: 'Solid teak' }),
+      page
+        .getByRole('radiogroup', { name: /^Primary material/ })
+        .getByRole('radio', { name: 'Solid teak' })
+        .check(),
     );
     await steps.run('Upholstery fabric', () =>
-      page.getByLabel(/^Upholstery fabric/).selectOption({ label: 'Linen blend' }),
+      page
+        .getByRole('radiogroup', { name: /^Upholstery fabric/ })
+        .getByRole('radio', { name: 'Linen blend' })
+        .check(),
     );
     await steps.run('Seating capacity', () => page.getByLabel(/^Seating capacity/).fill('2'));
     await steps.run('Save specifications', () =>
