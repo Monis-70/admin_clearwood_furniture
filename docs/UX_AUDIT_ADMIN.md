@@ -111,43 +111,43 @@ The sweep (§6) keeps these results from regressing.
 | UX-44 | P3 | ADMIN | order header | Shipping word and "Placed …" run together. | Polish. |
 | UX-45 | P2 | ADMIN+BACKEND | order, History | "No recorded activity" while the status history lists changes. | Ask: status changes as audit rows for the order. |
 | UX-46 | P2 | BACKEND | Ship items | A hand-arranged parcel needs a second dialog for courier and tracking number. | Ask: shipment create accepts a manual AWB (15 → 12 steps); two writes from one dialog would split a fulfilment step. |
-| UX-47 | P2 | ADMIN | products at 1366 | Price, stock and actions need sideways scrolling inside the table. | Needs column priorities: pass 5. |
-| UX-48 | P2 | ADMIN | product, Specifications | ~20 fields in 6 groups, required ones scattered; option attributes "Not set"; long text in one-line inputs. | Form redesign: pass 5. |
-| UX-49 | P2 | ADMIN | product Media, collection Products | Mixed save models; removing a member has no confirmation or undo. | Design decision for the lead. |
+| UX-47 | P2 | ADMIN | products at 1366 | Price, stock and actions need sideways scrolling inside the table. | Fixed, pass 5 (`b73a0c3`): column priorities, the rest in each row's details. |
+| UX-48 | P2 | ADMIN | product, Specifications | ~20 fields in 6 groups, required ones scattered; option attributes "Not set"; long text in one-line inputs. | Fixed, pass 5 (`0bed303`): required first, choices as radios, text areas. |
+| UX-49 | P2 | ADMIN | product Media, collection Products | Mixed save models; removing a member has no confirmation or undo. | Fixed, pass 5 (`3be6ca2`, lead decision L1): one draft, Save and Discard, Undo on removal. |
 | UX-50 | P3 | ADMIN | product, Publishing | One missing image flagged four times; "Fix issue" says not where; "the API refuses". | Polish. |
 | UX-51 | P3 | ADMIN | variant dialog | Add variant below the fold at 800 px; "0" placeholder; other categories' attributes offered. | Polish. |
-| UX-52 | P2 | ADMIN | product, collection, media pickers | Drafts, switched-off collections and unready files look selectable, then publishing refuses them. | Pass 5 (the reads carry the status). |
+| UX-52 | P2 | ADMIN | product, collection, media pickers | Drafts, switched-off collections and unready files look selectable, then publishing refuses them. | Fixed, pass 5 (`f6fb3cc`): each record's state; what the API refuses is disabled with the reason. |
 | UX-53 | P3 | ADMIN | catalog screens, dashboard | Tree collapsed by default; mixed date styles; no back link on New collection; "Values 0"; truncated names; and similar. | Polish. |
 | UX-54 | P2 | BACKEND | categories, inventory | A parent reads "0 products"; stock moves show ORDER, not the order number. | Ask: rolled-up counts; moves carry the order number. |
-| UX-55 | P2 | ADMIN | page editor, reorder lists | Tabs without aria-controls or arrow keys; Move up/down named alike in every row. | Pass 5 with the editor split (axe flags neither). |
+| UX-55 | P2 | ADMIN | page editor, reorder lists | Tabs without aria-controls or arrow keys; Move up/down named alike in every row. | Fixed, pass 5 (`10c0731`): TabNav (also order, shipments, carts); Move buttons name their item. |
 | UX-56 | P2 | ADMIN+BACKEND | page editor, Preview/Search preview/History | Block keys, raw JSON and raw notes; "Who changed what" empty. | Pass 5; ask: audit rows for blocks. |
 | UX-57 | P3 | ADMIN | block dialogs | A hero starts empty; three clicks per image; two alt fields per slide. | Polish. |
 | UX-58 | P2 | ADMIN+BACKEND | New page, page settings | A slug clash shows at the top, not on URL slug. | Ask: SLUG_TAKEN carries `details.field`. |
 | UX-59 | P3 | ADMIN | pages, banners, announcements lists | Old publish dates on drafts; wraps; "Order 0"; no thumbnails. | Polish. |
 | UX-60 | P3 | ADMIN | FAQs, help centre | 35 FAQs without search; one-step reorder; counts exclude children. | Polish. |
-| UX-61 | P2 | ADMIN | testimonials, stores, navigation | "☆ 5" without a scale; store address drops the locality; navigation opens on Footer. | Pass 5. |
+| UX-61 | P2 | ADMIN | testimonials, stores, navigation | "☆ 5" without a scale; store address drops the locality; navigation opens on Footer. | Fixed, pass 5 (`e7b53f1`). |
 | UX-62 | P3 | ADMIN+BACKEND | site settings | Two save flows; GSTIN not validated. | GSTIN format belongs in the shared schema (ask). |
 | UX-63 | P3 | BACKEND | pages | Block edits leave the page's Updated date unchanged. | Backend behaviour. |
-| UX-64 | P2 | ADMIN | enquiry drawer | Raw keys and codes; green "Closed" for lost leads. | Pass 5. |
-| UX-65 | P2 | ADMIN | carts | Average in paise; "info"; layout shift on load (CLS 0.47 read-only). | Pass 5. |
+| UX-64 | P2 | ADMIN | enquiry drawer | Raw keys and codes; green "Closed" for lost leads. | Fixed, pass 5 (`51ba9c7`). |
+| UX-65 | P2 | ADMIN | carts | Average in paise; "info"; layout shift on load (CLS 0.47 read-only). | Fixed, pass 5 (`5b9c8f7`): reserved space (CLS proof in `e2e/carts.spec.ts`). |
 | UX-66 | P3 | BACKEND | customers | Search matches only from the start of a name. | Backend search. |
-| UX-67 | P2 | ADMIN | delivery | "₹0" beside "Free"; "from 1 items"; grams; "1–1 days"; unformatted counts. | Pass 5. |
-| UX-68 | P2 | ADMIN | price-rule dialog, simulator | Cut-off direction labels; "%" before the number; no conflict warning; "The selected product"; flat trace. | Pass 5. |
-| UX-69 | P2 | ADMIN | pricing forms | Priority reads opposite ways across rules, lists and groups, unsaid. | Pass 5. |
-| UX-70 | P2 | ADMIN | simulator | Group select disabled without a message when its read fails. | Pass 5. |
+| UX-67 | P2 | ADMIN | delivery | "₹0" beside "Free"; "from 1 items"; grams; "1–1 days"; unformatted counts. | Fixed, pass 5 (`034b2ed`). |
+| UX-68 | P2 | ADMIN | price-rule dialog, simulator | Cut-off direction labels; "%" before the number; no conflict warning; "The selected product"; flat trace. | Fixed, pass 5 (`aca5941`): words, product named, server collisions, grouped trace. |
+| UX-69 | P2 | ADMIN | pricing forms | Priority reads opposite ways across rules, lists and groups, unsaid. | Fixed, pass 5 (`efa2fe7`): one sentence per kind, read from the backend. |
+| UX-70 | P2 | ADMIN | simulator | Group select disabled without a message when its read fails. | Fixed, pass 5 (`ae5fc1a`). |
 | UX-71 | P2 | BACKEND | price lists, rules, discounts | Rows without the product's name; discount rules without filters. | Ask. |
 | UX-72 | P2 | BACKEND | delivery | Pincode ranges can be added, not listed or deleted. | ADM-22 BLOCKED. |
-| UX-73 | P2 | ADMIN | user sheet, audit entry sheet | A tooltip pops over the actions as the sheet opens. | Pass 5 (one focus rule for sheets). |
+| UX-73 | P2 | ADMIN | user sheet, audit entry sheet | A tooltip pops over the actions as the sheet opens. | Fixed, pass 5 (`500957f`): every sheet opens on its title. |
 | UX-74 | P3 | ADMIN | admin users | "IST" wraps; default sort unmarked; phone unformatted. | Polish. |
 | UX-75 | P2 | ADMIN+BACKEND | roles | Delete offered on a role admins hold (refused). | Ask: roles carry their admin count. |
 | UX-76 | P2 | ADMIN+BACKEND | audit log | "Updated · Product", never which product. | Ask: rows carry the record's name. |
 | UX-77 | P3 | ADMIN+BACKEND | account | Session rows without a device; "signed in" is the last renewal. | A-178 (backend); polish. |
-| UX-78 | P2 | ADMIN | search insights, synonyms | "Add synonym" for a query that has one; no links; no search on synonyms. | Pass 5. |
+| UX-78 | P2 | ADMIN | search insights, synonyms | "Add synonym" for a query that has one; no links; no search on synonyms. | Fixed, pass 5 (`6a2916f`); the synonyms search box needs the API to search them: asked. |
 | UX-79 | P3 | ADMIN | media, status | Pagination style; "Used in 0 places" beside "Nothing uses this file". | Polish. |
 | UX-80 | P3 | ADMIN | 32 loading states | No h1 while loading. | Transient. |
 | UX-81 | P3 | ADMIN | banners, insights, pricing | Percentages formatted by hand (1 or 2 decimals). | Consistent within each screen. |
 | UX-82 | P3 | ADMIN | dialogs, toolbars, empty states | Dismiss wording varies; noun buttons; empty states without a description. | Polish. |
-| UX-83 | P2 | ADMIN | detail screens | Browser tab titles generic ("Order", "Customer"). | Pass 5. |
+| UX-83 | P2 | ADMIN | detail screens | Browser tab titles generic ("Order", "Customer"). | Fixed, pass 5 (`6b0445c`); customer tabs stay generic (privacy). |
 | UX-84 | P3 | ADMIN | lists on a phone | List links 20 px tall. | Within WCAG 2.2 target size (spacing). |
 | UX-85 | P2 | ADMIN | every screen on a phone or tablet | Page controls below the system's 44 px under 1024 px: inputs and buttons 36 px, icon buttons 32 px, table checkboxes 16 px (WCAG 2.2 AA met). | A density change on every screen and phone baseline: pass 5. |
 

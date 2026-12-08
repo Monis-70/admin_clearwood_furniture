@@ -455,7 +455,26 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | B8 ADM-10 + BC-42 | done | `a4fe3b2`: the queue from `PaymentAttentionDto` grouped as the API groups it, Run reconciliation with its report in words, the tile; money-check units from the server |
 | B9 ADM-15 | done | `f8aa617`: recorded only (L3) |
 | B10 fake-API proofs | done | `8213289`: sweep and baselines for the Payments tab and Payment settings; COD workflows 13, 6 (keyboard only) and 17 steps |
-| Push 1 (A16 + B) | pending | |
-| A1–A15 | pending | A16 done |
-| C1 e2e:real, C2 e2e:ratelimit, C3 U6, C4 worker | pending | |
-| D polish | pending | |
+| C1 COD proof | done | `29456f7` (`e2e-real/cod-money.spec.ts`); its first real run found the shipment shape (`1518d5c`, ADM-18) and a stale UX-43 assertion (`9947aab`) |
+| Push 1 (A16 + B + C1) | done | `cd6fc21..1518d5c`: verify 573 tests; fake Playwright 128 passed; `contracts:check -- --against-backend` green; e2e:real 82 passed then the two fixes (re-run 21 passed); main checkout fast-forwarded and built |
+| C2 e2e:ratelimit | done | 1 passed, after push 1 |
+| C4 worker | done | started from the main checkout, "job run completed" seen, its 4 processes stopped one by one |
+| A1 UX-49 (L1) | done | `3be6ca2` |
+| A2 UX-47 | done | `b73a0c3` |
+| A3 UX-48 | done | `0bed303` |
+| A4 UX-52 | done | `f6fb3cc` |
+| A5 UX-55 | done | `10c0731` (TabNav also on the order, shipments and carts tabs) |
+| A6 UX-61 | done | `e7b53f1` |
+| A7 UX-64 | done | `51ba9c7` |
+| A8 UX-65 | done | `5b9c8f7` (CLS proof `e2e/carts.spec.ts`, runs with the fake Playwright) |
+| A9 UX-67 | done | `034b2ed` |
+| A10 UX-68, UX-69 | done | `aca5941` (UX-68), `efa2fe7` (UX-69) |
+| A11 UX-70 | done | `ae5fc1a` |
+| A12 UX-73 | done | `500957f` |
+| A13 UX-78 | done, one part asked | `6a2916f`; the search box on synonyms needs the API to search them (asked, not imitated) |
+| A14 UX-83 | done | `6b0445c` (customer tabs keep the generic title: no customer names in browser history) |
+| A15 UX-85 (L8) | in progress | component layer written; waits for HEAVY (Playwright density proof and the phone baselines) |
+| Fake Playwright for A1–A14 | pending | HEAVY held by other agents' vitest runs since push 1 |
+| C3 U6 (sweep against :7181, fake-versus-real) | pending | needs STACK |
+| D polish | pending | after A15 and C3; otherwise moves to pass 6 |
+| final push | pending | |
