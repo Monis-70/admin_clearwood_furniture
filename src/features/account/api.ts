@@ -1,4 +1,4 @@
-import type { SessionDto } from '@shared/types/auth';
+import type { SessionDto, SessionsRevokedDto } from '@shared/types/auth';
 
 import { apiRequest } from '@/lib/api/client';
 import { authRoutes } from '@/lib/api/routes/auth';
@@ -14,7 +14,8 @@ export const accountApi = {
   async endSession(id: string): Promise<void> {
     await apiRequest(authRoutes.endSession, { params: { id } });
   },
-  async signOutEverywhere(): Promise<void> {
-    await apiRequest(authRoutes.logoutAll);
+  /** ab9ebcb: `sessionsRevoked` counts the sessions ended, not their token rows. */
+  async signOutEverywhere(): Promise<SessionsRevokedDto> {
+    return (await apiRequest<SessionsRevokedDto>(authRoutes.logoutAll)).data;
   },
 };

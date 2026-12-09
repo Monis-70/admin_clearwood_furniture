@@ -2346,7 +2346,7 @@ describe('Return statuses', () => {
 });
 
 describe('Notification log', () => {
-  it('names channels properly, keeps expected skips calm and says which message an order link is for', async () => {
+  it('names channels properly, keeps expected skips calm and names each order by its number (UX-16)', async () => {
     const log = (id: string, extra: object) => ({
       id,
       event: 'ORDER_CONFIRMED',
@@ -2354,6 +2354,7 @@ describe('Notification log', () => {
       recipient: 'asha@example.test',
       status: 'SENT',
       orderId: 'ord_1',
+      orderNumber: 'CW/2026-27/000123',
       shipmentId: null,
       error: null,
       sentAt: null,
@@ -2372,10 +2373,14 @@ describe('Notification log', () => {
                 recipient: '+91 90000 00000',
                 status: 'FAILED',
                 error: 'Not a WhatsApp number',
+                // 867b7cf: a dispatch for an id no order has logs its failure, with no number.
+                orderId: 'ord_gone',
+                orderNumber: null,
               }),
+              log('n_3', { channel: 'SMS', orderId: null, orderNumber: null }),
             ],
             200,
-            meta(2),
+            meta(3),
           ),
         ),
       ),
@@ -2389,10 +2394,12 @@ describe('Notification log', () => {
     );
     expect(within(table).getByText('Not a WhatsApp number')).toHaveClass('text-destructive');
     expect(
-      within(table).getByRole('link', {
-        name: 'Open the order of the order confirmed message to +91 90000 00000',
-      }),
+      within(table).getByRole('link', { name: 'Open order CW/2026-27/000123' }),
     ).toHaveAttribute('href', '/orders/view?id=ord_1');
+    const gone = within(table).getByText('Not a WhatsApp number').closest('tr')!;
+    expect(within(gone).getByText('Order not found')).toBeInTheDocument();
+    expect(within(gone).queryByRole('link')).toBeNull();
+    expect(within(table).getAllByRole('link')).toHaveLength(1);
     expect(screen.getByText('Messages to customers are not sent yet')).toBeInTheDocument();
   });
 });

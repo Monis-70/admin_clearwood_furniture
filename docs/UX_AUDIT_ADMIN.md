@@ -75,7 +75,7 @@ The sweep (§6) keeps these results from regressing.
 | UX-13 | P1 | ADMIN | price rules (conflicts read fails) | A failed read hid the panel, which reads like "no overlapping rules". | "Overlapping rules could not be checked" with the reason and "Check again". | `01bf97f` |
 | UX-14 | P1 | ADMIN | pricing settings, delivery pincodes | The GST state hint said "e.g. 27" while the engine compares two-letter codes: following it made every sale IGST. | State select by name storing the code; non-codes refused. | `5e4cd7b` |
 | UX-15 | P2 | ADMIN+BACKEND | customer groups | "The admin has no customer directory yet" (it has); members as bare ids. | Links to Customers and to each member; ask: members carry names. | `edd6c3c` |
-| UX-16 | P2 | ADMIN+BACKEND | notification log | "Whatsapp", "Sms"; expected skips in red; every "Open order" link alike (WCAG 2.4.4). | Channel names, muted skips, link names say which message; ask: rows carry the order number. | `a5b1df0` |
+| UX-16 | P2 | ADMIN+BACKEND | notification log | "Whatsapp", "Sms"; expected skips in red; every "Open order" link alike (WCAG 2.4.4). | Channel names, muted skips, link names say which message; ask: rows carry the order number. Pass 6 A5 (867b7cf): each row links "Open order CW/…" by its number; "Order not found" for an id without one. | `a5b1df0` |
 | UX-17 | P2 | ADMIN | order, Overview | Raw payment method and refund codes; "IGST ₹0" listed; refunds notice on unpaid COD orders; "QtyStock". | Registries typed by enum; only charged GST heads; notice once paid; spacing. | `0a08c42` |
 | UX-18 | P1 | ADMIN | shipments sheet, delivery problems | Finished parcels offered tracking, status and cancel (all refused); "96000 g"; delivery problems without links or words. | Interim mirror of final shipment statuses (cited); kg; links and decision labels. | `b90ed27` |
 | UX-19 | P2 | ADMIN | every table | "Rows per page" did nothing on fixed-size lists; pager on single pages; duplicate ids. | Page size only when it can matter; paging only with more than one page. | `1ab3a6b` |
@@ -139,9 +139,9 @@ The sweep (§6) keeps these results from regressing.
 | UX-72 | P2 | BACKEND | delivery | Pincode ranges can be added, not listed or deleted. | ADM-22 BLOCKED. |
 | UX-73 | P2 | ADMIN | user sheet, audit entry sheet | A tooltip pops over the actions as the sheet opens. | Fixed, pass 5 (`500957f`): every sheet opens on its title. |
 | UX-74 | P3 | ADMIN | admin users | "IST" wraps; default sort unmarked; phone unformatted. | Fixed, pass 5 (`ab72121`): no-break space before IST; Added marked as sorted; "+91 98204 18873". |
-| UX-75 | P2 | ADMIN+BACKEND | roles | Delete offered on a role admins hold (refused). | Ask: roles carry their admin count. |
+| UX-75 | P2 | ADMIN+BACKEND | roles | Delete offered on a role admins hold (refused). | Fixed, pass 6 A5 (81ba358, 4231cd2): "Held by N admins"; Delete only at 0, else its reason; the 409 says "N admins still have this role. Give them another role first, then delete it." |
 | UX-76 | P2 | ADMIN+BACKEND | audit log | "Updated · Product", never which product. | Ask: rows carry the record's name. |
-| UX-77 | P3 | ADMIN+BACKEND | account | Session rows without a device; "signed in" is the last renewal. | A-178 (backend); polish. |
+| UX-77 | P3 | ADMIN+BACKEND | account | Session rows without a device; "signed in" is the last renewal. | Fixed, pass 6 A5 (ab9ebcb): "{device} · signed in … · last used …", "not used since it signed in", "Unknown device"; "Signed out of {n} sessions." |
 | UX-78 | P2 | ADMIN | search insights, synonyms | "Add synonym" for a query that has one; no links; no search on synonyms. | Fixed, pass 5 (`6a2916f`); the synonyms search box needs the API to search them: asked. |
 | UX-79 | P3 | ADMIN | media, status | Pagination style; "Used in 0 places" beside "Nothing uses this file". | Fixed, pass 5 (`61b960d`, `92c8a9b`): "Where it is used"; the shared pagination. |
 | UX-80 | P3 | ADMIN | 32 loading states | No h1 while loading. | Transient. |

@@ -54,9 +54,12 @@ backend rules the screen must explain. Paths are relative to `/api/v1/admin` unl
 ### A5 Sign out, sign out everywhere, end a session
 - User menu → **Sign out**: `POST /auth/logout` → clear query cache → broadcast to other tabs →
   `/login`.
-- `/account` → **Sessions**: `GET /auth/sessions` (device, IP, last used, current). **End session**:
-  `DELETE /auth/sessions/{id}` (confirm). **Sign out everywhere**: `POST /auth/logout-all` (confirm;
-  signs this device out too).
+- `/account` → **Sessions**: `GET /auth/sessions`; each reads "{device} · signed in … · last used …"
+  (UX-77: the device as the API names it, "Unknown device" when it could not; "not used since it
+  signed in" until the session renews), then its IP and when it ends; the current one is marked.
+  **End session**: `DELETE /auth/sessions/{id}` (confirm). **Sign out everywhere**:
+  `POST /auth/logout-all` (confirm; signs this device out too), then "Signed out of {n} sessions."
+  from `sessionsRevoked`.
 - Account suspended/disabled by someone else → the next renewal fails with `ACCOUNT_DISABLED` →
   "Your account is no longer active."
 

@@ -22,6 +22,7 @@ import {
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
+import { ApiError, isApiError } from '@/lib/api/errors';
 import { rolesRoutes } from '@/lib/api/routes/roles';
 import { useRecentItems } from '@/lib/local-history';
 import { notifySuccess } from '@/lib/notify';
@@ -46,6 +47,34 @@ function RoleBadges({ role }: { role: RoleDto }) {
       {role.isActive ? null : <Badge tone="warning">Inactive</Badge>}
     </span>
   );
+}
+
+/** UX-75 (81ba358): how many admins hold the role; null when the API does not say. */
+function heldBy(role: RoleDto): string | null {
+  const count = role.adminCount;
+  if (count === undefined) return null;
+  return count === 0 ? 'Held by no admins' : `Held by ${count} admin${count === 1 ? '' : 's'}`;
+}
+
+/** The words for a role someone still holds: the Delete button's reason and the 409's. */
+const stillHeld = (count: number) =>
+  `${count} admin${count === 1 ? ' still has' : 's still have'} this role. Give them another role first, then delete it.`;
+
+/** A 409 naming `details.holders` (4231cd2), in the words above; anything else as it came. */
+function holdersRefusal(error: unknown): unknown {
+  if (!isApiError(error) || error.status !== 409) return error;
+  const holders = (error.details as { holders?: unknown } | null)?.holders;
+  if (typeof holders !== 'number') return error;
+  return new ApiError({
+    status: error.status,
+    code: error.code,
+    message: stillHeld(holders),
+    details: error.details,
+    traceId: error.traceId,
+    requestId: error.requestId,
+    method: error.method,
+    path: error.path,
+  });
 }
 
 export function RolesScreen() {
@@ -106,6 +135,9 @@ function RolesList() {
                 </span>
                 <span className="mt-auto text-sm font-medium">
                   {role.permissionCount} permission{role.permissionCount === 1 ? '' : 's'}
+                  {heldBy(role) ? (
+                    <span className="font-normal text-muted-foreground"> · {heldBy(role)}</span>
+                  ) : null}
                 </span>
               </Link>
             </li>
@@ -199,6 +231,8 @@ function RoleDetail({ id }: { id: string }) {
               <GuardedButton
                 variant="outline"
                 endpoint={rolesRoutes.remove}
+                // UX-75: Delete is offered only once no admin holds the role.
+                unavailableReason={data.adminCount ? stillHeld(data.adminCount) : undefined}
                 onClick={() => setDeleting(true)}
               >
                 <Trash2 aria-hidden />
@@ -215,7 +249,8 @@ function RoleDetail({ id }: { id: string }) {
           <CardDescription>
             <span className="font-mono">{data.code}</span> ·{' '}
             {isSuper ? 'every permission' : `${granted.size} permissions`}
-            {isSuper ? ', including ones added in future releases' : ''}.
+            {isSuper ? ', including ones added in future releases' : ''}
+            {heldBy(data) ? ` · ${heldBy(data)}` : ''}.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -251,7 +286,13 @@ function RoleDetail({ id }: { id: string }) {
           level="irreversible"
           confirmText={data.code}
           onConfirm={async () => {
-            await remove.mutateAsync();
+            try {
+              await remove.mutateAsync();
+            } catch (error) {
+              // Someone was given the role meanwhile: re-read it, so Delete says why it is gone.
+              void queryClient.invalidateQueries({ queryKey: roleKeys.detail(id) });
+              throw holdersRefusal(error);
+            }
             notifySuccess('Role deleted', data.name);
             queryClient.removeQueries({ queryKey: roleKeys.detail(id) });
             await queryClient.invalidateQueries({ queryKey: roleKeys.list() });

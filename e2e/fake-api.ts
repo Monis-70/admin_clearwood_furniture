@@ -394,6 +394,14 @@ export class FakeApi {
           return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
         await this.clearSession();
         return this.ok(route, { loggedOut: true });
+      case 'POST /api/v1/admin/auth/logout-all':
+        if (!this.signedIn)
+          return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');
+        if (!csrfOk)
+          return this.fail(route, 403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+        await this.clearSession();
+        // ab9ebcb: the sessions ended, once each (the fixture's six live sessions).
+        return this.ok(route, { sessionsRevoked: 6 });
       case 'GET /api/v1/admin/auth/me':
         if (!this.signedIn || !cookies.includes('cw_adm_at='))
           return this.fail(route, 401, 'NOT_AUTHENTICATED', 'Authentication required');

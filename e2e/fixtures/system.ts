@@ -504,33 +504,42 @@ function staffUser(seed: StaffSeed, roles: readonly RoleDto[]): AdminUserDto {
 
 /** The signed-in admin's devices (`GET /admin/auth/sessions`). */
 function adminSessions(): SessionDto[] {
-  const session = (device: Device, renewed: When, current = false, labelled = true) => {
+  const session = (
+    device: Device,
+    signedInAt: When,
+    renewed: When | null,
+    current = false,
+    labelled = true,
+  ) => {
     const id = `fam_${hexOf(`${device.ip} ${device.userAgent}`, 16)}`;
-    const [days, hours, minutes] = renewed;
+    const [days, hours, minutes] = renewed ?? signedInAt;
     return {
       id,
       familyId: id,
+      // ab9ebcb: the sign-in form's label; without one the API names the device from its
+      // User-Agent, and an API client's it cannot read stays null ("Unknown device").
       deviceLabel: labelled ? deviceLabel(device.userAgent) : null,
       ip: device.ip,
       userAgent: device.userAgent,
-      // The admin list reports the latest renewal as createdAt and no lastUsedAt (AUDIT A-178).
-      createdAt: at(renewed),
+      // ab9ebcb: createdAt is the sign-in, lastUsedAt the latest renewal (null until one).
+      createdAt: at(signedInAt),
       // ADMIN_REFRESH_TOKEN_TTL: a session ends 7 days after its latest renewal.
       expiresAt: ago(days - 7, hours, minutes),
-      lastUsedAt: null,
+      lastUsedAt: renewed ? at(renewed) : null,
       isCurrent: current,
     } satisfies SessionDto;
   };
   return [
-    session(PRIYA.office, [0, 0, 9], true),
-    session(PRIYA.iphone, [0, 13, 20]),
-    session(PRIYA.storeCounter, [1, 19, 5]),
-    session(PRIYA.macbook, [3, 20, 30]),
+    // Signed in when /auth/me's lastLoginAt says (1 h 12 min ago), renewed 9 minutes ago.
+    session(PRIYA.office, [0, 1, 12], [0, 0, 9], true),
+    session(PRIYA.iphone, [4, 8, 0], [0, 13, 20]),
+    session(PRIYA.storeCounter, [1, 19, 5], null),
+    session(PRIYA.macbook, [5, 3, 0], [3, 20, 30]),
     // Signed in from an API client, which sends no device label.
-    session(PRIYA.apiClient, [5, 1, 50], false, false),
-    session(PRIYA.android, [6, 1, 25]),
+    session(PRIYA.apiClient, [5, 1, 50], null, false, false),
+    session(PRIYA.android, [6, 1, 25], null),
     // Expired yesterday: listed only with includeExpired=true.
-    session(PRIYA.homeLaptop, [8, 2, 0]),
+    session(PRIYA.homeLaptop, [9, 0, 0], [8, 2, 0]),
   ];
 }
 

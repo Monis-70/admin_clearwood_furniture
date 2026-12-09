@@ -57,8 +57,14 @@ export function seededRoles(): RoleDto[] {
   }));
 }
 
+/** Each role with `adminCount`, the admins holding it (UX-75, 81ba358). */
 function allRoles(): RoleDto[] {
-  return [...seededRoles(), ...adminData.customRoles];
+  return [...seededRoles(), ...adminData.customRoles].map(counted);
+}
+
+function counted(role: RoleDto): RoleDto {
+  const adminCount = allUsers().filter((user) => user.roles.some((r) => r.id === role.id)).length;
+  return { ...role, adminCount };
 }
 
 function roleWithPermissions(role: RoleDto): RoleDto {
@@ -93,7 +99,8 @@ export function resetAdminData(): void {
     {
       id: 'sess_current',
       familyId: 'fam_1',
-      deviceLabel: null,
+      // ab9ebcb: the API names a device from its User-Agent when the client gave no label.
+      deviceLabel: 'Edge on Windows',
       ip: '10.0.0.4',
       userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36 Edg/140.0',
       createdAt: '2026-09-25T04:30:00.000Z',
@@ -104,11 +111,12 @@ export function resetAdminData(): void {
     {
       id: 'sess_phone',
       familyId: 'fam_2',
-      deviceLabel: null,
+      deviceLabel: 'Chrome on Android',
       ip: '10.0.0.9',
       userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/140.0 Mobile Safari/537.36',
       createdAt: '2026-09-20T04:30:00.000Z',
       expiresAt: '2026-09-27T04:30:00.000Z',
+      // Not renewed since it signed in.
       lastUsedAt: null,
       isCurrent: false,
     },
@@ -424,7 +432,7 @@ export const adminDataHandlers = [
           permissions: body.permissions,
         };
         adminData.customRoles.push(role);
-        return ok(role, 201);
+        return ok(counted(role), 201);
       },
       true,
     ),
@@ -438,7 +446,7 @@ export const adminDataHandlers = [
         if (!role) return errorBody(403, 'ROLE_NOT_MANAGEABLE', 'You cannot change this role');
         Object.assign(role, await request.clone().json());
         role.permissionCount = role.permissions?.length ?? 0;
-        return ok(role);
+        return ok(counted(role));
       },
       true,
     ),
@@ -448,6 +456,18 @@ export const adminDataHandlers = [
     route(
       ['system.role.delete'],
       (_request, params) => {
+        // 4231cd2: refused while anyone holds it, `details.holders` equal to `adminCount`.
+        const holders = allRoles().find((r) => r.id === params.id)?.adminCount ?? 0;
+        if (holders > 0) {
+          return errorBody(
+            409,
+            'CONFLICT',
+            'Unassign this role from every admin before deleting it',
+            {
+              holders,
+            },
+          );
+        }
         adminData.customRoles = adminData.customRoles.filter((r) => r.id !== params.id);
         return ok({ deleted: true });
       },
@@ -491,9 +511,11 @@ export const adminDataHandlers = [
     route(
       [],
       () => {
+        // ab9ebcb: the sessions ended, counted once each.
+        const sessionsRevoked = adminData.sessions.length;
         adminData.sessions = [];
         backend.session = null;
-        return ok({ revoked: 2 });
+        return ok({ sessionsRevoked });
       },
       true,
     ),

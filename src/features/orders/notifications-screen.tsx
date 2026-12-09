@@ -107,16 +107,14 @@ function Notifications() {
       id: 'order',
       meta: { label: 'Order', mobile: 'detail' },
       header: 'Order',
+      // UX-16 (867b7cf): named by its number; an id no order has reads "Order not found".
       cell: ({ row }) =>
-        row.original.orderId ? (
-          // The log carries the order's id, not its number: the link says which message it is for.
-          <Link
-            className="text-primary hover:underline"
-            href={viewHref(row.original.orderId)}
-            aria-label={`Open the order of the ${human(row.original.event).toLowerCase()} message to ${row.original.recipient}`}
-          >
-            Open order
+        row.original.orderNumber && row.original.orderId ? (
+          <Link className="text-primary hover:underline" href={viewHref(row.original.orderId)}>
+            Open order {row.original.orderNumber}
           </Link>
+        ) : row.original.orderId ? (
+          <span className="text-muted-foreground">Order not found</span>
         ) : (
           '—'
         ),

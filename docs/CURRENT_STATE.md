@@ -510,7 +510,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
 | 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A4) |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A5) |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | done | this commit |
@@ -540,10 +540,10 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `c2ec7b5` | done (A4) | `details.field`: admin users, roles, profile and passwords |
 | · `032a466` | done (A4) | the body codes' staff sentence |
 | · `b5bd676` | done (A4) | `details.field` where an admin screen shows it (status, shipment draft lines; split accounts, quotes and returns are on hold) |
-| A5 who, where, which | pending | |
-| · `867b7cf` | pending | UX-16: "Open order CW/…", "Order not found"; the interim lookup goes |
-| · `81ba358`, `4231cd2` | pending | UX-75: "Held by N admins", Delete only at 0, the 409's words |
-| · `ab9ebcb` | pending | UX-77: the session line, "Signed out of {n} sessions." |
+| A5 who, where, which | done | this commit |
+| · `867b7cf` | done (A5) | UX-16: "Open order CW/…", "Order not found"; there was no interim lookup to remove (the log linked by id) |
+| · `81ba358`, `4231cd2` | done (A5) | UX-75: "Held by N admins", Delete only at 0, the 409's words |
+| · `ab9ebcb` | done (A5) | UX-77: the session line, "Signed out of {n} sessions." |
 | A6 media of every kind | pending | |
 | · `0272fea` | pending | a file or video icon for DOCUMENT and VIDEO, with the sentence |
 | · `d073e84` | pending | HEIC / HEIF 415 words |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A5 |
+| next | Part A | A6 |

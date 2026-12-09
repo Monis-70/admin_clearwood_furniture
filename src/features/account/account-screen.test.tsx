@@ -3,11 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
+import type * as Notify from '@/lib/notify';
+import { notifySuccess } from '@/lib/notify';
+import { adminData } from '@/tests/msw/admin-data';
 import { callsTo, signInAs } from '@/tests/msw/backend';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
 import { AccountScreen, describeDevice } from './account-screen';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 function renderAccount() {
   navigation.reset('/account');
@@ -26,6 +34,37 @@ describe('AccountScreen', () => {
     expect(screen.getByText('This device')).toBeInTheDocument();
     expect(screen.getByText('Chrome on Android')).toBeInTheDocument();
     await expectNoA11yViolations(container);
+  });
+
+  it('reads each session as device, sign-in and last use, naming what the API could not (UX-77)', async () => {
+    signInAs();
+    adminData.sessions.push({
+      id: 'sess_script',
+      familyId: 'fam_3',
+      // ab9ebcb: an API client's User-Agent the API cannot read, and no label of its own.
+      deviceLabel: null,
+      ip: '10.0.0.12',
+      userAgent: 'insomnia/11.6.1',
+      createdAt: '2026-09-24T10:00:00.000Z',
+      expiresAt: '2026-10-01T12:00:00.000Z',
+      lastUsedAt: '2026-09-24T12:00:00.000Z',
+      isCurrent: false,
+    });
+    renderAccount();
+    const row = (text: string) => screen.getByText(text).closest('li')!;
+    await screen.findByText('Edge on Windows');
+    expect(row('Edge on Windows')).toHaveTextContent(
+      /^Edge on Windows · signed in .+ · last used .+ This device/,
+    );
+    // Never renewed since it signed in.
+    expect(row('Chrome on Android')).toHaveTextContent(
+      /^Chrome on Android · signed in .+ · not used since it signed in/,
+    );
+    expect(row('Unknown device')).toHaveTextContent(/^Unknown device · signed in .+ · last used/);
+    expect(row('Edge on Windows').querySelector('time')).toHaveAttribute(
+      'dateTime',
+      '2026-09-25T04:30:00.000Z',
+    );
   });
 
   it('ends another session after confirmation, with the CSRF header', async () => {
@@ -51,6 +90,8 @@ describe('AccountScreen', () => {
     await vi.waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith('/login?reason=signed-out'),
     );
+    // ab9ebcb: the sessions it ended, from `sessionsRevoked`.
+    expect(notifySuccess).toHaveBeenCalledWith('Signed out of 2 sessions.');
   });
 
   it('changes the password with exactly the two passwords the API accepts', async () => {
@@ -72,14 +113,8 @@ describe('AccountScreen', () => {
     });
   });
 
-  it('describes devices without fingerprinting', () => {
-    expect(describeDevice({ deviceLabel: 'Front desk PC', userAgent: 'x' })).toBe('Front desk PC');
-    expect(
-      describeDevice({
-        deviceLabel: null,
-        userAgent: 'Mozilla/5.0 (Macintosh; Mac OS X) Safari/605',
-      }),
-    ).toBe('Safari on macOS');
-    expect(describeDevice({ deviceLabel: null, userAgent: null })).toBe('A browser');
+  it('names a device as the API does, never guessing from the browser (UX-77)', () => {
+    expect(describeDevice({ deviceLabel: 'Front desk PC' })).toBe('Front desk PC');
+    expect(describeDevice({ deviceLabel: null })).toBe('Unknown device');
   });
 });

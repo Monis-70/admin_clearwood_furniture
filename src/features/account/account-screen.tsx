@@ -31,31 +31,12 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { accountApi, accountKeys } from './api';
 
-/** A readable device name from the browser's user agent (no fingerprinting, display only). */
-export function describeDevice(session: Pick<SessionDto, 'deviceLabel' | 'userAgent'>): string {
-  if (session.deviceLabel) return session.deviceLabel;
-  const ua = session.userAgent ?? '';
-  const browser = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Chrome\//.test(ua)
-      ? 'Chrome'
-      : /Firefox\//.test(ua)
-        ? 'Firefox'
-        : /Safari\//.test(ua)
-          ? 'Safari'
-          : 'A browser';
-  const os = /Windows/.test(ua)
-    ? 'Windows'
-    : /Android/.test(ua)
-      ? 'Android'
-      : /iPhone|iPad/.test(ua)
-        ? 'iOS'
-        : /Mac OS X/.test(ua)
-          ? 'macOS'
-          : /Linux/.test(ua)
-            ? 'Linux'
-            : null;
-  return os ? `${browser} on ${os}` : browser;
+/**
+ * A session's device as the API names it (UX-77, ab9ebcb): the label the client gave, else the
+ * browser and system it read from the User-Agent; "Unknown device" when it could tell neither.
+ */
+export function describeDevice(session: Pick<SessionDto, 'deviceLabel'>): string {
+  return session.deviceLabel ?? 'Unknown device';
 }
 
 // The password form (Zod + React Hook Form) loads right after the page, not with it.
@@ -130,19 +111,37 @@ function SessionsCard() {
                     className="mt-0.5 size-5 shrink-0 text-muted-foreground"
                   />
                   <div className="flex flex-col gap-0.5 text-sm">
-                    <span className="flex flex-wrap items-center gap-2 font-medium">
-                      {describeDevice(session)}
+                    {/* UX-77: "{device} · signed in … · last used …" (ab9ebcb). */}
+                    <p className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                      <span className="font-medium">{describeDevice(session)}</span>{' '}
+                      <span className="text-muted-foreground">
+                        · signed in{' '}
+                        <time
+                          dateTime={session.createdAt}
+                          title={formatDateTime(session.createdAt)}
+                        >
+                          {formatRelative(session.createdAt)}
+                        </time>{' '}
+                        ·{' '}
+                        {session.lastUsedAt ? (
+                          <>
+                            last used{' '}
+                            <time
+                              dateTime={session.lastUsedAt}
+                              title={formatDateTime(session.lastUsedAt)}
+                            >
+                              {formatRelative(session.lastUsedAt)}
+                            </time>
+                          </>
+                        ) : (
+                          'not used since it signed in'
+                        )}
+                      </span>{' '}
                       {session.isCurrent ? <Badge tone="success">This device</Badge> : null}
-                    </span>
+                    </p>
                     <span className="text-xs text-muted-foreground">
-                      {session.ip ?? 'Unknown address'} · signed in{' '}
-                      {formatRelative(session.createdAt)}
-                      {session.lastUsedAt
-                        ? ` · last used ${formatRelative(session.lastUsedAt)}`
-                        : ''}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      Ends {formatDateTime(session.expiresAt)} unless used again
+                      {session.ip ?? 'Unknown address'} · ends {formatDateTime(session.expiresAt)}{' '}
+                      unless used again
                     </span>
                   </div>
                 </div>
@@ -193,7 +192,10 @@ function SessionsCard() {
           confirmLabel="Sign out everywhere"
           level="destructive"
           onConfirm={async () => {
-            await accountApi.signOutEverywhere();
+            const { sessionsRevoked } = await accountApi.signOutEverywhere();
+            notifySuccess(
+              `Signed out of ${sessionsRevoked} session${sessionsRevoked === 1 ? '' : 's'}.`,
+            );
             await leave();
           }}
         />
