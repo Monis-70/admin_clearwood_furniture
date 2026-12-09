@@ -247,9 +247,11 @@ export function evaluateAllSentence(result: EvaluateAllResult): string {
 }
 
 /**
- * What a rebuild indexed. The API counts `total` and `processed` for products only (backend
- * `reindexAll`; ask reindex-counts-non-product), so those counts say "products", and a rebuild of
- * the brands, pages… says what it wrote instead of "0 of 0" (UX-89). Null when it says nothing yet.
+ * What a rebuild did. The API counts `total` and `processed` for products only (backend
+ * `reindexAll`; ask reindex-counts-non-product), so those counts say "products"; a rebuild of the
+ * brands, pages… counts nothing, and its `written` is the entries that changed (the driver rewrites
+ * no entry that is already current), so it says what was updated, never "0 of 0" (UX-89). Null
+ * when it says nothing yet.
  */
 export function reindexCount(
   counts: Pick<ReindexResult, 'total' | 'processed' | 'failed'> & { written: number | null },
@@ -259,7 +261,10 @@ export function reindexCount(
   if (counts.total > 0) {
     return `${formatNumber(counts.processed)} of ${formatNumber(counts.total)}${of}${failed}`;
   }
-  return counts.written === null ? null : `${formatNumber(counts.written)} indexed${failed}`;
+  if (counts.written === null) return null;
+  return counts.written > 0
+    ? `${formatCount(counts.written, 'search entry', 'search entries')} updated${failed}`
+    : `Already up to date${failed}`;
 }
 
 /** What a run did, in one line (null while it runs, or when its result says nothing). */

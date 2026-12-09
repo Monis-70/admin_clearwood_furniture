@@ -2960,7 +2960,8 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'CATEGORY',
       false,
-      { total: 0, processed: 0, written: SEARCH_COUNTS.CATEGORY },
+      // Nothing had changed since the categories were last indexed: no entry rewritten.
+      { total: 0, processed: 0, written: 0 },
       [19, 23, 0],
       1,
     ),

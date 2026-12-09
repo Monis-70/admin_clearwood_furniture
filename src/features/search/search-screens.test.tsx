@@ -398,11 +398,22 @@ describe('SearchIndexScreen', () => {
         progress: null,
         result: done.result,
       }),
+      // The driver rewrites only the entries that changed: nothing had.
+      rebuildRow({
+        id: 'sij_8',
+        entityType: 'CATEGORY',
+        isFull: false,
+        total: 0,
+        processed: 0,
+        progress: null,
+        result: { total: 0, processed: 0, written: 0, failed: 0, errors: [] },
+      }),
     ];
     await nextPoll();
-    expect(await within(progress).findByText('6 indexed.')).toBeInTheDocument();
+    expect(await within(progress).findByText('6 search entries updated.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
-    expect(within(list).getByText('6 indexed')).toBeInTheDocument();
+    expect(within(list).getByText('6 search entries updated')).toBeInTheDocument();
+    expect(within(list).getByText('Already up to date')).toBeInTheDocument();
     expect(screen.queryByText(/0 of 0/)).not.toBeInTheDocument();
   });
 

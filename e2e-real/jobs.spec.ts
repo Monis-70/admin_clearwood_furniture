@@ -41,12 +41,15 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
     'the rebuild never finished: is a worker running (stack.ps1 worker, or backend -Jobs)?',
   ).toBeVisible({ timeout: 150_000 });
   const seconds = (Date.now() - queuedAt) / 1_000;
-  // UX-89: the API counts only products; a rebuild of the brands says what it wrote.
-  await expect(progress.getByText(/^[1-9][\d,]* indexed\.$/)).toBeVisible();
+  // UX-89: the API counts only products; a rebuild of the brands says what it changed.
+  const changed = /Already up to date|[1-9][\d,]* search entr(y|ies) updated/;
+  await expect(
+    progress.getByText(/^(Already up to date|[1-9][\d,]* search entr(y|ies) updated)\.$/),
+  ).toBeVisible();
   const latest = page.getByRole('list', { name: 'Recent rebuilds' }).getByRole('listitem').first();
   await expect(latest).toContainText('Rebuilt');
   await expect(latest).toContainText('Brands');
-  await expect(latest).toContainText(/[1-9][\d,]* indexed/);
+  await expect(latest).toContainText(changed);
   await expect(latest).not.toContainText('0 of 0');
 
   // Read about every 2 s while it ran, and never again once it ended.
@@ -65,7 +68,7 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
   await expect(newest).toContainText('Search index rebuild');
   await expect(newest).toContainText('Brands');
   await expect(newest).toContainText('Done');
-  await expect(newest).toContainText(/[1-9][\d,]* indexed/);
+  await expect(newest).toContainText(changed);
 
   expect(calls.filter((c) => c.path.startsWith('/api/v1/admin/search/reindex'))).toEqual([]);
   expect(calls.filter((c) => c.status >= 500)).toEqual([]);
