@@ -1406,7 +1406,6 @@ interface AssetSpec {
   title?: string | null;
   tags?: readonly string[];
   error?: string;
-  duration?: number;
   focal?: FocalPoint;
   /** The artwork seed for mediaUrl (the id when not given). */
   art?: string;
@@ -1844,14 +1843,13 @@ function libraryAssets(): AssetSpec[] {
       title: 'Warranty terms 2026',
       tags: ['warranty'],
     },
+    // A video or a PDF is stored exactly as uploaded (A-024, 0272fea): READY at once, no sizes,
+    // no duration, no renditions.
     {
       id: 'med_video_diwali',
       name: 'diwali-2026-film-30s.mp4',
       folder: 'fld_cms',
       at: [46, 22, 0],
-      w: 1920,
-      h: 1080,
-      duration: 30,
       size: 18_402_331,
       title: 'Diwali 2026 film (30 s)',
       tags: ['diwali', 'video'],
@@ -1861,10 +1859,6 @@ function libraryAssets(): AssetSpec[] {
       name: 'workshop-tour-jodhpur.mp4',
       folder: 'fld_cms',
       at: [0, 0, 6],
-      status: 'PROCESSING',
-      w: 1280,
-      h: 720,
-      duration: 94,
       size: 24_118_904,
       title: 'Workshop tour',
       tags: ['workshop', 'video'],
@@ -2164,8 +2158,9 @@ function buildAsset(spec: AssetSpec, folders: readonly MediaFolderDto[]): MediaD
   const format = FORMAT_BY_MIME[mimeType];
   const raster = kind === 'IMAGE' && format !== undefined && format !== 'SVG';
   const received = status !== 'UPLOADING';
-  const width = received ? (spec.w ?? null) : null;
-  const height = received ? (spec.h ?? null) : null;
+  // A video or a document has no sizes (backend media.service `original.width || null`).
+  const width = received && kind === 'IMAGE' ? (spec.w ?? null) : null;
+  const height = received && kind === 'IMAGE' ? (spec.h ?? null) : null;
   const folder = folders.find((candidate) => candidate.id === spec.folder) ?? null;
   const art = spec.art ?? artOf(spec.id);
   const createdAt = at(spec.at);
@@ -2198,7 +2193,8 @@ function buildAsset(spec: AssetSpec, folders: readonly MediaFolderDto[]): MediaD
         (hashOf(spec.name) % 40_000),
     width,
     height,
-    durationSec: spec.duration ?? null,
+    // The API never measures a video: stored as uploaded, without a duration (A-024).
+    durationSec: null,
     altText: spec.alt ?? null,
     title: spec.title ?? null,
     tags: [...(spec.tags ?? [])],

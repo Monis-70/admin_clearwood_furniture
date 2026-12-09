@@ -510,7 +510,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
 | 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A9) |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A10) |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | done | this commit |
@@ -553,7 +553,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `ed85169`, `3ea8e65`, `6c5d79f`, `60e2917` | done (A7) | empty lists say how long records are kept: notifications 365 days, searches 180, imports, rebuilds and jobs 90 after they finish |
 | A8 local stack and the sweep | done | this commit: dev-data's public calls send no Origin (scripts/dev-data.test.ts, a stand-in API on a random port); the sweep fails on any same-origin 404, the favicon a browser fetches by itself included (proven with a scratch build without src/app/icon.svg, restored) |
 | A9 headroom (L11) | done | this commit: the price-list and customer-group sheets load when a row is opened: `/pricing/price-lists` 260.9 → 247.5 KB, `/pricing/customer-groups` 258.6 → 245.3 KB; `bundle:report` fails a page over 260 KB (it failed on the old screens); the largest page is `/catalog/collections` at 253.4 KB |
-| A10 Part A's proofs | pending | fake API shapes, sweep and baselines, "Rebuild the search index as a job", generated docs |
+| A10 Part A's proofs | done | this commit: the fake serves Part A's reads in the API's shapes (media kinds corrected: a PDF or a video READY, no sizes, no duration, `0272fea`); five Part A screens joined the baselines (38 images), media re-accepted by eye; UX-86, UX-87, UX-88 found by the new baselines and fixed; counted workflow "Rebuild the search index as a job", 3 steps; generated docs unchanged |
 | Done in pass 5 | done | `b275f69`, `ece6ad7` (`289c16f`) |
 | O1, not built | skipped (L1) | `6406e17`: the COD confirmation template's label and `{{amountDue}}` |
 | Nothing for the admin | done | `3a33ffd`; `1a22d9e`; `bc09c5f`; `a74e59f`, `045827b`; `b2d25dd`; `d530600`; `1e5120b` (`stack.ps1` already sets `NODE_ENV`) |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A10 |
+| next | Part A | Push A |

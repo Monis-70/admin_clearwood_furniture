@@ -461,7 +461,8 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   progress in the card, read every 2 s while it is queued or running ("Waiting to start",
   "Indexing N of M", "Search index rebuilt", or the server's sentence with **Rebuild again**);
   the recent rebuilds list shows when each was queued; **Recompute popularity**. Workflow counted:
-  "Rebuild the search index as a job".
+  "Rebuild the search index as a job", 3 steps (open Index maintenance, **Rebuild**, **Rebuild
+  now**); the card follows the job to "Search index rebuilt" with no further step.
 
 ---
 

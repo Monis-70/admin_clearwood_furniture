@@ -683,3 +683,46 @@ test.describe('cash-on-delivery workflows (Pass 5)', () => {
     steps.report(17);
   });
 });
+
+test.describe('job workflows (Pass 6)', () => {
+  test('Rebuild the search index as a job', async ({ page, api }) => {
+    test.slow();
+    await start(page, api);
+    const steps = new Steps();
+    await steps.run('Open Index maintenance', () =>
+      page
+        .getByRole('navigation')
+        .getByRole('link', { name: 'Index maintenance', exact: true })
+        .click(),
+    );
+    await steps.run('Rebuild', () =>
+      page.getByRole('button', { name: 'Rebuild', exact: true }).click(),
+    );
+    const confirm = page.getByRole('alertdialog', { name: 'Rebuild the whole search index?' });
+    await steps.run('Rebuild now', () =>
+      confirm.getByRole('button', { name: 'Rebuild now' }).click(),
+    );
+    await expect(confirm).toBeHidden();
+    // L3: the 202 is a queued job, never the outcome; the card reads the job every 2 s until it
+    // ends (the fake's worker moves it one step per read).
+    await expect(page.getByText('Rebuild queued').first()).toBeVisible();
+    const progress = page.getByRole('group', { name: 'Search index rebuild' });
+    await expect(progress.getByText('Waiting to start')).toBeVisible();
+    await expect(progress.getByText('Indexing 60 of 120')).toBeVisible({ timeout: 15_000 });
+    await expect(progress.getByText('Search index rebuilt')).toBeVisible({ timeout: 15_000 });
+    await expect(progress.getByText('120 of 120 indexed.')).toBeVisible();
+    const newest = page
+      .getByRole('list', { name: 'Recent rebuilds' })
+      .getByRole('listitem')
+      .first();
+    await expect(newest).toContainText('Rebuilt');
+    await expect(newest).toContainText('Everything');
+    await expect(newest).toContainText('120 of 120');
+    const starts = api.calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/admin/jobs');
+    expect(starts).toHaveLength(1);
+    expect(starts[0]!.body).toEqual({ kind: 'search.reindex', options: { full: false } });
+    expect(starts[0]!.idempotencyKey).toBeTruthy();
+    expect(api.calls.filter((c) => c.path.endsWith('/search/reindex'))).toHaveLength(0);
+    steps.report(3);
+  });
+});

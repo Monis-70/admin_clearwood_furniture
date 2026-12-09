@@ -22,7 +22,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { JobProgress } from '../jobs/job-progress';
-import { jobOutcome, mayRunKind } from '../jobs/model';
+import { jobOutcome, jobSubject, mayRunKind } from '../jobs/model';
 import { useJob, type JobOptions } from '../jobs/use-job';
 
 import { searchApi, searchKeys } from './api';
@@ -134,6 +134,8 @@ function SearchIndex() {
             {rebuild.job ? (
               <JobProgress
                 job={rebuild.job}
+                // UX-88: the job it follows may not be what "What to rebuild" shows now.
+                subject={jobSubject(rebuild.job)}
                 starting={rebuild.starting}
                 onStartAgain={() =>
                   void queue(rebuild.job!.options as JobOptions<'search.reindex'>).catch(

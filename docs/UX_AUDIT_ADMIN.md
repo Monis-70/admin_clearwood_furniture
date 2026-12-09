@@ -12,7 +12,8 @@ including its refusals.
   probe results beside its screenshots, captured after UX-41.
 - **Findings:** 85 numbered (UX-01 to UX-85): 41 fixed in this pass, 44 left with a reason, plus 8
   observations that turned out not to be defects. Every fix is its own commit with a test that
-  fails without it (each was proved by putting the old file back and running the test).
+  fails without it (each was proved by putting the old file back and running the test). Pass 6
+  (A10) added UX-86 to UX-88, found by its new baselines and fixed (§4).
 
 ## 1. How the audit was done
 
@@ -150,6 +151,9 @@ The sweep (§6) keeps these results from regressing.
 | UX-83 | P2 | ADMIN | detail screens | Browser tab titles generic ("Order", "Customer"). | Fixed, pass 5 (`6b0445c`); customer tabs stay generic (privacy). |
 | UX-84 | P3 | ADMIN | lists on a phone | List links 20 px tall. | Within WCAG 2.2 target size (spacing). |
 | UX-85 | P2 | ADMIN | every screen on a phone or tablet | Page controls below the system's 44 px under 1024 px: inputs and buttons 36 px, icon buttons 32 px, table checkboxes 16 px (WCAG 2.2 AA met). | Fixed, pass 5 (`6ce6fc1`, L8): every control 44 px below 1024 px (a checkbox keeps its 16 px box inside a 44 px touch area), the wide screen keeps its density; a nested menu and a long schedule window re-laid for a phone (`e2e/density.spec.ts`, 18 baselines re-accepted by eye in `251caaf`). |
+| UX-86 | P3 | ADMIN | Notification log | An order number broke at its hyphen ("Open order CW/2026-" / "27/000040") on a wide screen. | Fixed, pass 6 (A10, found by the new baseline): the line breaks before the number, never inside it. |
+| UX-87 | P3 | ADMIN | My account on a phone | A wrapped session line started with "·" ("· signed in 1 hour ago"). | Fixed, pass 6 (A10, found by the new baseline): the separator ends the device's part. |
+| UX-88 | P2 | ADMIN | Index maintenance | The rebuild card follows a running rebuild ("Indexing 41 of 64") without saying what it rebuilds, under a "What to rebuild" choice that may say something else. | Fixed, pass 6 (A10, found by the new baseline): the card names it ("Products", "Everything, cleared first"), in Background jobs' words. |
 
 ## 5. Asks for the lead (backend)
 
@@ -179,9 +183,11 @@ The sweep (§6) keeps these results from regressing.
   headless Chromium asks for none of them, which is how pass 5's missing favicon surfaced only
   under Edge. Plus the seven record sheets (eight states): padded, clear of Close, axe clean with
   the sheet open.
-- **Baselines** (`e2e/visual.spec.ts`): 14 key screens at 390×844 and 1440×900 (28 images, ≤ 1 % of
+- **Baselines** (`e2e/visual.spec.ts`): 19 key screens at 390×844 and 1440×900 (38 images, ≤ 1 % of
   pixels may differ), clock frozen, animations off, fonts loaded, the viewport settled. Pass 5 added
-  the order's Payments tab and Payment settings. The images
+  the order's Payments tab and Payment settings; pass 6 the screens its Part A changed: background
+  jobs, roles, the account (the whole page, for its sessions), the notification log and index
+  maintenance. The images
   are Windows renderings (`*-win32.png`); another platform needs its own set. Accept a change only
   after looking at it: `npx playwright test e2e/visual.spec.ts --update-snapshots`.
 - **Workflows** (`e2e/workflows.spec.ts`), every action one counted step, asserted:
@@ -197,6 +203,7 @@ The sweep (§6) keeps these results from regressing.
   | Page built from a hero and a product grid, published | 20 | 20 | |
   | COD order delivered and the cash recorded (pass 5) | — | 13 | The cash part from a "Cash not recorded" entry, keyboard only: 6. |
   | COD refund paid offline with its UTR, and its credit note (pass 5) | — | 17 | |
+  | Search index rebuilt as a job (pass 6, L3) | — | 3 | Open Index maintenance, Rebuild, Rebuild now; the card then follows the job by itself (queued, indexing, rebuilt) and the recent rebuilds list shows it. |
 
 ## 7. Not defects
 

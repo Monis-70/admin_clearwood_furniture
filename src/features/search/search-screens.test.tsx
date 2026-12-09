@@ -325,6 +325,8 @@ describe('SearchIndexScreen', () => {
     // The 202 is a queued job, never the outcome.
     const progress = await screen.findByRole('group', { name: 'Search index rebuild' });
     expect(within(progress).getByText('Waiting to start')).toBeInTheDocument();
+    // UX-88: the card names what it rebuilds, whatever "What to rebuild" shows later.
+    expect(within(progress).getByText('Products, cleared first')).toBeInTheDocument();
     expect(notifySuccess).toHaveBeenCalledWith('Rebuild queued');
     expect(run.starts).toEqual([
       {

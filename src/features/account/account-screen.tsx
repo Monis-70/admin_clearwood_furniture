@@ -111,11 +111,15 @@ function SessionsCard() {
                     className="mt-0.5 size-5 shrink-0 text-muted-foreground"
                   />
                   <div className="flex flex-col gap-0.5 text-sm">
-                    {/* UX-77: "{device} · signed in … · last used …" (ab9ebcb). */}
+                    {/* UX-77: "{device} · signed in … · last used …" (ab9ebcb). The separator
+                        ends the device's part, so a wrapped line never starts with it. */}
                     <p className="flex flex-wrap items-center gap-x-1 gap-y-1">
-                      <span className="font-medium">{describeDevice(session)}</span>{' '}
+                      <span>
+                        <span className="font-medium">{describeDevice(session)}</span>
+                        <span className="text-muted-foreground"> ·</span>
+                      </span>{' '}
                       <span className="text-muted-foreground">
-                        · signed in{' '}
+                        signed in{' '}
                         <time
                           dateTime={session.createdAt}
                           title={formatDateTime(session.createdAt)}

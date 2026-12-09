@@ -13,6 +13,8 @@ import { JOB_KIND_LABELS, isActiveJob, jobPercent, jobStateText, startAgainLabel
 
 interface JobProgressProps {
   job: JobStatusDto;
+  /** What the job works on ("Products, cleared first"), where the place does not already say. */
+  subject?: string;
   /** Asks for the same work again (a new job, a new key), when the failure allows it. */
   onStartAgain?(): void;
   starting?: boolean;
@@ -25,6 +27,7 @@ interface JobProgressProps {
 /** A job where its work belongs: its state in the handoff's words, a bar while it counts. */
 export function JobProgress({
   job,
+  subject,
   onStartAgain,
   starting,
   onDismiss,
@@ -32,14 +35,20 @@ export function JobProgress({
 }: JobProgressProps) {
   return (
     <div role="group" aria-label={JOB_KIND_LABELS[job.kind] ?? job.kind}>
-      <JobState job={job} onStartAgain={onStartAgain} starting={starting} onDismiss={onDismiss}>
+      <JobState
+        job={job}
+        subject={subject}
+        onStartAgain={onStartAgain}
+        starting={starting}
+        onDismiss={onDismiss}
+      >
         {children}
       </JobState>
     </div>
   );
 }
 
-function JobState({ job, onStartAgain, starting, onDismiss, children }: JobProgressProps) {
+function JobState({ job, subject, onStartAgain, starting, onDismiss, children }: JobProgressProps) {
   const again = startAgainLabel(job);
   const dismiss = onDismiss ? (
     <Button size="sm" variant="ghost" className="w-fit" onClick={onDismiss}>
@@ -50,6 +59,7 @@ function JobState({ job, onStartAgain, starting, onDismiss, children }: JobProgr
   if (job.status === 'FAILED') {
     return (
       <Alert tone="danger" title={jobStateText(job)}>
+        {subject ? <p className="text-xs">{subject}</p> : null}
         {children}
         <div className="mt-2 flex flex-wrap gap-2">
           {again && onStartAgain ? (
@@ -79,6 +89,7 @@ function JobState({ job, onStartAgain, starting, onDismiss, children }: JobProgr
           {jobStateText(job)}
         </p>
       </div>
+      {subject ? <p className="text-xs text-muted-foreground">{subject}</p> : null}
       {percent !== null ? (
         <div
           role="progressbar"

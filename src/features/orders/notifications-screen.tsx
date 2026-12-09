@@ -107,11 +107,12 @@ function Notifications() {
       id: 'order',
       meta: { label: 'Order', mobile: 'detail' },
       header: 'Order',
-      // UX-16 (867b7cf): named by its number; an id no order has reads "Order not found".
+      // UX-16 (867b7cf): named by its number; an id no order has reads "Order not found". The
+      // line may break before the number, never inside it.
       cell: ({ row }) =>
         row.original.orderNumber && row.original.orderId ? (
           <Link className="text-primary hover:underline" href={viewHref(row.original.orderId)}>
-            Open order {row.original.orderNumber}
+            Open order <span className="whitespace-nowrap">{row.original.orderNumber}</span>
           </Link>
         ) : row.original.orderId ? (
           <span className="text-muted-foreground">Order not found</span>
