@@ -21,6 +21,30 @@ export function ahead(days: number, hours = 0): string {
 /** A rupee amount as integer paise: `rupees(12_34_567)` is ₹12,34,567.00. */
 export const rupees = (amount: number): number => Math.round(amount * 100);
 
+const RECORDED_AT = ago(300);
+
+type RecordStamp = 'createdAt' | 'updatedAt' | 'deletedAt';
+
+/**
+ * A stored row as the API sends it (U6): the record stamps the world does not keep, each added only
+ * when the row lacks it. `createdAt` and `updatedAt` come from the row's other stamp, or a moment
+ * months before NOW; `deletedAt` is null, as lists show live rows.
+ */
+export function recorded<T extends object>(
+  row: T,
+  stamps: readonly RecordStamp[],
+): T & { createdAt?: string; updatedAt?: string; deletedAt?: null } {
+  const own = row as { createdAt?: string; updatedAt?: string };
+  const added: { createdAt?: string; updatedAt?: string; deletedAt?: null } = {};
+  for (const stamp of stamps) {
+    if (stamp in row) continue;
+    if (stamp === 'deletedAt') added.deletedAt = null;
+    else if (stamp === 'createdAt') added.createdAt = own.updatedAt ?? RECORDED_AT;
+    else added.updatedAt = own.createdAt ?? RECORDED_AT;
+  }
+  return { ...row, ...added };
+}
+
 /** Picks deterministically from a list by index. */
 export const pick = <T>(list: readonly T[], index: number): T => list[index % list.length]!;
 
@@ -62,13 +86,12 @@ export function paginate<T>(
   const page = Math.max(1, Number(call.url.searchParams.get('page')) || 1);
   const total = rows.length;
   const totalPages = Math.ceil(total / limit);
-  const meta: PaginationMeta & { hasPrev: boolean } = {
+  const meta: PaginationMeta = {
     page,
     limit,
     total,
     totalPages,
     hasNext: page < totalPages,
-    hasPrev: page > 1,
   };
   return { data: rows.slice((page - 1) * limit, page * limit), meta };
 }

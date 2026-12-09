@@ -72,12 +72,22 @@ import type {
   AttributeGroupRow,
   AttributeRow,
   BrandRow,
-  CategoryAttributeLink,
 } from '../../src/features/catalog/taxonomy/api';
 import { endpoints } from '../../src/lib/api/endpoints';
 import type { FakeApi, FakeReply, ServeCall } from '../fake-api';
 
-import { ago, ahead, all, mediaUrl, narrow, notFound, paginate, pick, rupees } from './kit';
+import {
+  ago,
+  ahead,
+  all,
+  mediaUrl,
+  narrow,
+  notFound,
+  paginate,
+  pick,
+  recorded,
+  rupees,
+} from './kit';
 import { priceAdjustmentIdsFor } from './pricing';
 import {
   ADMINS,
@@ -3411,8 +3421,7 @@ function buildJobs(): ImportJobDto[] {
       const running = status === 'VALIDATING' || status === 'IMPORTING';
       const processedRows = waiting ? 0 : running ? Math.floor(totalRows * 0.4) : totalRows;
       const failed = status === 'FAILED' || status === 'CANCELLED';
-      const created = Math.round(totalRows * 0.3);
-      const unchanged = Math.round(totalRows * 0.1);
+      const successRows = failed ? 0 : processedRows - errorRows;
       return {
         id: `imp_${JOB_SEEDS.length - index}`,
         entity,
@@ -3423,7 +3432,7 @@ function buildJobs(): ImportJobDto[] {
         ),
         totalRows,
         processedRows,
-        successRows: failed ? 0 : processedRows - errorRows,
+        successRows,
         errorRows,
         errors:
           status === 'FAILED'
@@ -3436,14 +3445,10 @@ function buildJobs(): ImportJobDto[] {
                 },
               ]
             : ROW_ERRORS.slice(0, errorRows),
-        summary:
-          status === 'COMPLETED'
-            ? { created, updated: totalRows - created - unchanged, unchanged }
-            : status === 'VALIDATED'
-              ? { toCreate: created, toUpdate: totalRows - created - unchanged, unchanged }
-              : status === 'FAILED_VALIDATION'
-                ? { valid: totalRows - errorRows, invalid: errorRows }
-                : null,
+        // import.service.ts: a finished run stores its three counts; nothing before that.
+        summary: ['COMPLETED', 'VALIDATED', 'FAILED_VALIDATION'].includes(status)
+          ? { total: processedRows, success: successRows, errors: errorRows }
+          : null,
         startedAt: waiting ? null : ago(0, 0, minutes - 0.25),
         finishedAt:
           waiting || running ? null : ago(0, 0, Math.max(minutes - 0.5 - totalRows / 400, 0.1)),
@@ -4076,21 +4081,22 @@ function categoryProducts(world: World, categoryId: string): AdminCategoryProduc
     }));
 }
 
-function ownLinks(world: World, categoryId: string): CategoryAttributeLink[] {
-  return (world.links.get(categoryId) ?? []).flatMap((link): CategoryAttributeLink[] => {
+/**
+ * A category's own attribute links as the API sends them (U6): the link row with its id, category
+ * and stamps, and the whole attribute row (without its values).
+ */
+function ownLinks(world: World, categoryId: string) {
+  return (world.links.get(categoryId) ?? []).flatMap((link) => {
     const attribute = findById(world.attributes, link.attributeId);
     if (!attribute) return [];
+    const { values: _values, ...row } = attribute;
     return [
       {
+        id: `cal_${categoryId}_${link.attributeId}`,
+        categoryId,
         ...link,
-        attribute: {
-          id: attribute.id,
-          code: attribute.code,
-          name: attribute.name,
-          inputType: attribute.inputType,
-        },
-        name: attribute.name,
-        code: attribute.code,
+        ...recorded({}, ['createdAt', 'updatedAt']),
+        attribute: recorded(row, ['createdAt', 'updatedAt', 'deletedAt']),
       },
     ];
   });
@@ -5389,7 +5395,7 @@ export function registerCatalog(api: FakeApi): void {
     const rows = inOrder(
       world.collections
         .filter((row) => includeDeleted || !row.deletedAt)
-        .map((row) => collectionView(world, row)),
+        .map((row) => recorded(collectionView(world, row), ['createdAt'])),
       call,
       {
         position: (row) => row.position,
@@ -5410,9 +5416,21 @@ export function registerCatalog(api: FakeApi): void {
   api.serve(endpoints.catalog.lowStock, (call) =>
     paginate(lowStockRows(world, flag(call.url.searchParams.get('includeBackorder') ?? '')), call),
   );
-  api.serve(endpoints.catalog.resolvePath, (call) => ({
-    data: resolvePath(world, call.url.searchParams.get('path') ?? '/'),
-  }));
+  api.serve(endpoints.catalog.resolvePath, (call) => {
+    const path = call.url.searchParams.get('path');
+    // Like the API, a resolve without its path is a query error, never a guess at "/" (U6).
+    if (path === null) {
+      return {
+        status: 422,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Request validation failed',
+          details: [{ location: 'query', path: 'path', code: 'invalid_type', message: 'Required' }],
+        },
+      };
+    }
+    return { data: resolvePath(world, path) };
+  });
 
   /* products */
   api.serve(endpoints.products.get, ({ params }) => {
@@ -5515,13 +5533,21 @@ export function registerCatalog(api: FakeApi): void {
   /* attributes */
   api.serve(endpoints.attributes.groups, (call) =>
     all(
-      [...world.groups].sort((a, b) => a.position - b.position),
+      [...world.groups]
+        .sort((a, b) => a.position - b.position)
+        .map((row) => recorded(row, ['createdAt', 'updatedAt'])),
       call,
     ),
   );
   api.serve(endpoints.attributes.list, (call) => {
     const rows = inOrder(
-      world.attributes,
+      world.attributes.map((row) => ({
+        ...recorded(row, ['createdAt', 'updatedAt', 'deletedAt']),
+        values: row.values.map((value) => ({
+          metaJson: null,
+          ...recorded(value, ['createdAt', 'updatedAt', 'deletedAt']),
+        })),
+      })),
       call,
       {
         position: (row) => row.position,
@@ -5542,17 +5568,15 @@ export function registerCatalog(api: FakeApi): void {
   });
   api.serve(endpoints.attributes.get, ({ params }) => {
     const found = findById(world.attributes, params.id);
-    return found ? { data: found } : notFound('Attribute');
+    return found
+      ? { data: recorded(found, ['createdAt', 'updatedAt', 'deletedAt']) }
+      : notFound('Attribute');
   });
 
-  /* brands */
+  /* brands (the list carries no product count: U6) */
   api.serve(endpoints.brands.list, (call) => {
     const rows = inOrder(
-      world.brands.map((brand) => ({
-        ...brand,
-        productCount: world.products.filter((row) => !row.deletedAt && row.brandId === brand.id)
-          .length,
-      })),
+      world.brands.map((brand) => recorded(brand, ['createdAt', 'deletedAt'])),
       call,
       {
         position: (row) => row.position,
@@ -5571,7 +5595,9 @@ export function registerCatalog(api: FakeApi): void {
   /* collections */
   api.serve(endpoints.collections.get, ({ params }) => {
     const found = collection(params.id);
-    return found ? { data: collectionView(world, found) } : notFound('Collection');
+    return found
+      ? { data: recorded(collectionView(world, found), ['createdAt']) }
+      : notFound('Collection');
   });
   api.serve(endpoints.collections.products, (call) => {
     const found = collection(call.params.id);

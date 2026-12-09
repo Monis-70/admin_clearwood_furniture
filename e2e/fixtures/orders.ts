@@ -62,7 +62,7 @@ import type {
   PriceBreakdown,
   PriceComponent,
 } from '../../src/contracts/shared/types/pricing';
-import type { InvoiceIssued, OrderShipments, ReportTotals } from '../../src/features/orders/api';
+import type { InvoiceIssued, ReportTotals } from '../../src/features/orders/api';
 import { endpoints } from '../../src/lib/api/endpoints';
 import type { FakeAccount, FakeApi, FakeReply, ServeCall } from '../fake-api';
 
@@ -1458,6 +1458,9 @@ function priceLines(w: World, seed: OrderSeed, intra: boolean) {
         kind: 'BASE',
         amountPaise: lineSubtotal,
         sourceType: 'BASE_PRICE',
+        // pricing.engine.ts: the variant or product the price came from, and the per-unit figures.
+        sourceId: variantOf(p) ?? p.id,
+        meta: { unitPaise: p.pricePaise, qty: line.qty },
       },
     ];
     if (coupon && lineDiscount > 0) {
@@ -1467,6 +1470,8 @@ function priceLines(w: World, seed: OrderSeed, intra: boolean) {
         kind: 'COUPON',
         amountPaise: -lineDiscount,
         sourceType: 'COUPON',
+        sourceId: `cpn_${coupon.code.toLowerCase()}`,
+        meta: { allocated: true },
       });
     }
     return {
@@ -4205,6 +4210,101 @@ const NOTIFICATION_PAGING: Paging<NotificationLogDto> = {
   },
 };
 
+/* ------------------------------------------------------------ wire shapes */
+
+/** The seeded EMAIL subjects (backend `prisma/seed/35-notification-templates.ts`). */
+const EMAIL_SUBJECTS: Readonly<Record<string, string>> = {
+  ORDER_PLACED: 'We have your order {orderNumber}',
+  ORDER_CONFIRMED: 'Order {orderNumber} is confirmed',
+  PAYMENT_FAILED: 'Payment for order {orderNumber} did not go through',
+  ORDER_SHIPPED: 'Order {orderNumber} has been dispatched',
+  OUT_FOR_DELIVERY: 'Order {orderNumber} arrives today',
+  ORDER_DELIVERED: 'Order {orderNumber} has been delivered',
+  ORDER_CANCELLED: 'Order {orderNumber} has been cancelled',
+  INVOICE_ISSUED: 'Your GST invoice for order {orderNumber}',
+};
+
+/**
+ * A shipment as the admin shipment routes answer it at the pinned backend (`shipmentService.toDto`,
+ * found by U6): the package flat, the courier as `courierName`, no order number, provider ids,
+ * documents or version, and no ids on items and events. The screens read it through `readShipment`;
+ * the world keeps the shared `ShipmentDto`.
+ */
+function shipmentWire(w: World, p: ShipmentDto) {
+  return {
+    id: p.id,
+    shipmentNumber: p.shipmentNumber,
+    orderId: p.orderId,
+    direction: p.direction,
+    status: p.status,
+    providerCode: p.providerCode,
+    awbNumber: p.awbNumber,
+    courierName: p.providerCourierName,
+    providerStatus: p.providerStatus,
+    isCod: p.isCod,
+    codAmountPaise: p.codAmountPaise,
+    shippingCostPaise: p.shippingCostPaise,
+    weightGrams: p.package.weightGrams,
+    packageCount: p.package.packageCount,
+    packagingType: p.package.packagingType,
+    pickupScheduledAt: p.pickupScheduledAt,
+    estimatedDeliveryAt: p.estimatedDeliveryAt,
+    shippedAt: p.shippedAt,
+    deliveredAt: p.deliveredAt,
+    cancelledAt: p.cancelledAt,
+    cancelReason: p.cancelReason,
+    internalNote: null,
+    items: p.items.map((item) => ({
+      orderItemId: item.orderItemId,
+      qty: item.qty,
+      sku: item.sku,
+      productName: item.productName,
+      variantName: item.variantName,
+    })),
+    events: p.events.map((event) => ({
+      status: event.status,
+      description: event.description,
+      location: event.location,
+      source: event.source,
+      occurredAt: event.occurredAt,
+      isCustomerVisible: event.isCustomerVisible,
+    })),
+    openNdrs: w.ndrs.filter(
+      (n) => n.shipmentId === p.id && (n.status === 'OPEN' || n.status === 'ACTION_REQUESTED'),
+    ).length,
+    createdAt: p.createdAt,
+  };
+}
+
+/**
+ * A delivery problem as `GET /admin/ndr` answers it at the pinned backend (found by U6): its parcel
+ * nested, no order number. The screens read it through `readNdr`; the world keeps `NdrRecordDto`.
+ */
+function ndrWire(w: World, n: NdrRecordDto) {
+  const parcel = w.shipments.find((p) => p.id === n.shipmentId);
+  return {
+    id: n.id,
+    shipmentId: n.shipmentId,
+    reason: n.reason,
+    reasonCode: n.reasonCode,
+    attemptCount: n.attemptCount,
+    status: n.status,
+    actionTaken: n.actionTaken,
+    actionNote: n.actionNote,
+    actedById: n.actedById,
+    actedAt: n.actedAt,
+    providerNdrId: null,
+    raisedAt: n.raisedAt,
+    createdAt: n.raisedAt,
+    updatedAt: n.actedAt ?? n.raisedAt,
+    shipment: {
+      shipmentNumber: n.shipmentNumber,
+      awbNumber: n.awbNumber,
+      orderId: parcel?.orderId ?? '',
+    },
+  };
+}
+
 /* --------------------------------------------------------------- serving */
 
 /** The fixture world for the orders, shipments and payments registry modules. */
@@ -4551,8 +4651,8 @@ export function registerOrders(api: FakeApi): void {
     const s = orderByNumber(call.params.orderNumber);
     if (!s) return notFound('Order');
     const left = new Map(remainingOf(w, s).map((r) => [r.orderItemId, r.qty]));
-    const data: OrderShipments = {
-      shipments: call.variant === 'empty' ? [] : parcelsOf(w, s),
+    const data = {
+      shipments: call.variant === 'empty' ? [] : parcelsOf(w, s).map((p) => shipmentWire(w, p)),
       // The backend's shape (`shipmentService.remainingQuantities`): one row per order line.
       remaining: s.order.items.map((item) => {
         const remaining = left.get(item.id) ?? 0;
@@ -4566,6 +4666,12 @@ export function registerOrders(api: FakeApi): void {
           withdrawn: withdrawnOf(s, item.id),
           shipped: Math.max(0, item.qty - item.cancelledQty - withdrawnOf(s, item.id) - remaining),
           remaining,
+          weightGrams: kindOf(product(item.productId)).grams,
+          unitPricePaise: item.unitPricePaise,
+          lineTotalPaise: item.lineTotalPaise,
+          hsnCode: item.hsnCode ?? '',
+          taxRateBp: item.taxRateBp,
+          lineDiscountPaise: item.lineDiscountPaise,
         };
       }),
     };
@@ -4609,7 +4715,7 @@ export function registerOrders(api: FakeApi): void {
       }
       const actor = accountActor(call.account);
       const parcel = createParcel(w, s, lines.value, stamp(w), actor, note, given.value);
-      return { status: 201, data: parcel };
+      return { status: 201, data: shipmentWire(w, parcel) };
     });
   });
 
@@ -4665,7 +4771,18 @@ export function registerOrders(api: FakeApi): void {
       event: isNotificationEvent,
     });
     if (problem) return problem;
-    const newest = [...w.notifications].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const newest = [...w.notifications]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((n) => {
+        // UX-16: the order's number, and the subject as sent (U6).
+        const orderNumber = n.orderId ? (orderById(n.orderId)?.order.orderNumber ?? null) : null;
+        const subject = n.channel === 'EMAIL' ? EMAIL_SUBJECTS[n.event] : undefined;
+        return {
+          ...n,
+          subject: subject && orderNumber ? subject.replace('{orderNumber}', orderNumber) : null,
+          orderNumber,
+        };
+      });
     return paginate(newest, call, NOTIFICATION_PAGING);
   });
 
@@ -4718,12 +4835,15 @@ export function registerOrders(api: FakeApi): void {
       SHIPMENT_SORT,
       'createdAt',
     );
-    return paginate(parcels, call);
+    return paginate(
+      parcels.map((p) => shipmentWire(w, p)),
+      call,
+    );
   });
 
   api.serve(endpoints.shipments.get, ({ params }) => {
     const p = parcelByNumber(params.shipmentNumber);
-    return p ? { data: p } : notFound('Shipment');
+    return p ? { data: shipmentWire(w, p) } : notFound('Shipment');
   });
 
   api.serve(endpoints.shipments.assignAwb, (call) => {
@@ -4775,7 +4895,7 @@ export function registerOrders(api: FakeApi): void {
         );
       }
       setAwb(w, s, p, courier, number, stamp(w), ahead(transitDays(s)));
-      return { data: p };
+      return { data: shipmentWire(w, p) };
     });
   });
 
@@ -4819,7 +4939,7 @@ export function registerOrders(api: FakeApi): void {
     const when =
       typeof occurredAt === 'string' && ISO_INSTANT.test(occurredAt) ? occurredAt : stamp(w);
     moveParcel(w, s, p, status, when, description, location, null, visible);
-    return { data: p };
+    return { data: shipmentWire(w, p) };
   });
 
   api.serve(endpoints.shipments.cancel, (call) => {
@@ -4848,14 +4968,15 @@ export function registerOrders(api: FakeApi): void {
       );
     }
     cancelParcel(w, s, p, reason, force, stamp(w));
-    return { data: p };
+    return { data: shipmentWire(w, p) };
   });
 
   api.serve(endpoints.shipments.ndr, (call) => {
     const problem = badQuery(call.url, { status: isNdrStatus });
     if (problem) return problem;
     const newest = [...w.ndrs].sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
-    return paginate(newest, call, NDR_PAGING);
+    const page = paginate(newest, call, NDR_PAGING);
+    return { ...page, data: (page.data as NdrRecordDto[]).map((n) => ndrWire(w, n)) };
   });
 
   api.serve(endpoints.shipments.ndrAction, (call) => {
@@ -4886,7 +5007,7 @@ export function registerOrders(api: FakeApi): void {
         ? `${note ?? 'Reattempt requested.'} Next attempt on ${retryOn.slice(0, 10)}.`
         : note;
     decideNdr(w, s, n, action, fullNote, when, accountActor(call.account));
-    return { data: n };
+    return { data: ndrWire(w, n) };
   });
 
   /* --------------------------------------------------------- payments */

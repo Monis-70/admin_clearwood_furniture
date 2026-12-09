@@ -3017,10 +3017,20 @@ export function registerSystem(api: FakeApi): void {
   );
 
   /* /system/roles, and the users screen's role picker and permissions tab */
-  api.serve(endpoints.roles.list, (call) => all(world.roles.map(withoutGrants), call));
+  // Each role with the number of admins holding it, as the API counts them (U6).
+  const counted = (role: RoleDto): RoleDto => ({
+    ...role,
+    adminCount: world.users.filter((user) => user.roles.some((held) => held.id === role.id)).length,
+  });
+  api.serve(endpoints.roles.list, (call) =>
+    all(
+      world.roles.map((role) => counted(withoutGrants(role))),
+      call,
+    ),
+  );
   api.serve(endpoints.roles.get, ({ params }) => {
     const role = world.roles.find((candidate) => candidate.id === params.id);
-    return role ? { data: role } : notFound('Role');
+    return role ? { data: counted(role) } : notFound('Role');
   });
   api.serve(endpoints.roles.permissions, ({ variant }) => ({
     data: variant === 'empty' ? {} : permissionRegistry(),

@@ -19,7 +19,8 @@ import { signInAsSuperAdmin } from './stack';
  *    A route's fixture id is swapped for the first real record of its list.
  * 2. Fake versus real: every read the fake API serves is asked of both, and the shapes compared:
  *    a field the fake invents, a field it lacks and a different type are each a mismatch to fix in
- *    the fake (the screens read what the fake taught them).
+ *    the fake (the screens read what the fake taught them). A record keyed by data is compared by
+ *    its values (KEYED), free-form JSON only as an object (OPAQUE).
  */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const REPORT_DIR = path.resolve('.artifacts');
@@ -104,29 +105,77 @@ test.describe('U6: the sweep on real data @u6', () => {
 
 type Shape = Map<string, Set<string>>;
 
+/**
+ * Records whose keys are data, not shape, per route (the contract types them as `Record<…>`): the
+ * badge codes a shop configured, an import's counts, an enquiry form's fields. Their keys are read
+ * as one `{key}`, so the values' shape is still compared.
+ */
+const KEYED: Record<string, string[]> = {
+  'GET /admin/catalog/settings': ['.data.badges'],
+  'GET /admin/catalog/import/jobs': ['.data[].summary'],
+  'GET /admin/catalog/import/jobs/{id}': ['.data.summary'],
+  'GET /admin/enquiries/{id}': ['.data.details'],
+};
+
+/**
+ * Free-form JSON, per route (the contract types it `unknown` or `Record<string, unknown>`): what an
+ * audit entry, a block's config, a cart event or a price component carries depends on the action,
+ * the block type or the event. Only that it is an object is compared.
+ */
+const OPAQUE: Record<string, string[]> = {
+  'GET /admin/audit-logs': ['.data[].meta'],
+  'GET /admin/cms/pages': ['.data[].blocks[].config'],
+  'GET /admin/carts/{id}': ['.data.events[].payload'],
+  'GET /admin/orders/{id}': [
+    '.data.order.items[].components[].meta',
+    '.data.order.breakdown.lines[].components[].meta',
+  ],
+};
+
+/**
+ * Fields the API sends only for some records, per route (optional in the contract and in the
+ * backend's own code): compared when both sides send them, never missed or invented.
+ */
+const OPTIONAL: Record<string, string[]> = {
+  // Only for a product with a compare-at price (pricing.engine.ts: `...(listPricePaise === undefined ? {} : …)`).
+  'GET /admin/orders/{id}': ['.data.order.breakdown.lines[].listPricePaise'],
+};
+
 /** Every path in a JSON value with the types seen there: `data[].name` → string. */
-function shapeOf(value: unknown, at = '', into: Shape = new Map()): Shape {
+function shapeOf(
+  value: unknown,
+  at = '',
+  into: Shape = new Map(),
+  rules: { keyed?: string[]; opaque?: string[] } = {},
+): Shape {
   const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
   into.set(at, (into.get(at) ?? new Set()).add(type));
-  if (Array.isArray(value)) for (const item of value.slice(0, 20)) shapeOf(item, `${at}[]`, into);
-  else if (value && typeof value === 'object')
-    for (const [key, child] of Object.entries(value)) shapeOf(child, `${at}.${key}`, into);
+  if (rules.opaque?.includes(at)) return into;
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 20)) shapeOf(item, `${at}[]`, into, rules);
+  } else if (value && typeof value === 'object') {
+    const keyed = rules.keyed?.includes(at);
+    for (const [key, child] of Object.entries(value))
+      shapeOf(child, keyed ? `${at}.{key}` : `${at}.${key}`, into, rules);
+  }
   return into;
 }
 
 const parentOf = (at: string) => at.replace(/(\[\]|\.[^.[\]]+)$/, '');
 
 /** Mismatches between two shapes, top-most only (a missing object does not list its fields). */
-function compare(real: Shape, fake: Shape): string[] {
+function compare(real: Shape, fake: Shape, optional: readonly string[] = []): string[] {
   const found: string[] = [];
   const objectBoth = (at: string) =>
     Boolean(real.get(at)?.has('object') && fake.get(at)?.has('object'));
+  // A keyed record may be empty on either side: its entries are compared when both have some.
+  const mayLack = (at: string) => optional.includes(at) || at.includes('.{key}');
   for (const [at, types] of real) {
-    if (at === '' || fake.has(at)) continue;
+    if (at === '' || fake.has(at) || mayLack(at)) continue;
     if (objectBoth(parentOf(at))) found.push(`fake lacks ${at} (${[...types].join('|')})`);
   }
   for (const [at, types] of fake) {
-    if (at === '' || real.has(at)) continue;
+    if (at === '' || real.has(at) || mayLack(at)) continue;
     if (objectBoth(parentOf(at))) found.push(`fake invents ${at} (${[...types].join('|')})`);
   }
   for (const [at, types] of real) {
@@ -185,17 +234,22 @@ test('U6: the fake answers every read in the shape the API does @u6', async ({ p
     const real = await apiGet(page, `${realPath}${query}`);
     const fakeReply = fake.read(`/api/v1${fakePath}${query}`);
     if (real.status !== 200 || !fakeReply || (fakeReply.status ?? 200) >= 400) {
+      const fakeStatus = fakeReply ? (fakeReply.status ?? 200) : 'none';
       rows.push({
         route: label,
-        status: `real ${real.status}, fake ${fakeReply?.status ?? (fakeReply ? 200 : 'none')}`,
-        mismatches: [],
+        status: `real ${real.status}, fake ${fakeStatus}`,
+        // The same refusal is the same answer; a different one is a mismatch.
+        mismatches:
+          real.status === fakeStatus ? [] : [`answers real ${real.status}, fake ${fakeStatus}`],
       });
       continue;
     }
     const realBody = real.body as { data?: unknown; meta?: unknown };
+    const rules = { keyed: KEYED[label], opaque: OPAQUE[label] };
     const mismatches = compare(
-      shapeOf({ data: realBody.data, meta: realBody.meta ?? null }),
-      shapeOf({ data: fakeReply.data, meta: fakeReply.meta ?? null }),
+      shapeOf({ data: realBody.data, meta: realBody.meta ?? null }, '', new Map(), rules),
+      shapeOf({ data: fakeReply.data, meta: fakeReply.meta ?? null }, '', new Map(), rules),
+      OPTIONAL[label],
     );
     rows.push({ route: label, status: mismatches.length ? 'mismatch' : 'same', mismatches });
   }

@@ -70,7 +70,7 @@ function serveCustomers(api: FakeApi) {
     const limit = Number(url.searchParams.get('limit') ?? 25);
     return {
       data: rows,
-      meta: { page: 1, limit, total: rows.length, totalPages: 1, hasNext: false, hasPrev: false },
+      meta: { page: 1, limit, total: rows.length, totalPages: 1, hasNext: false },
     };
   });
   api.on('GET', /^\/api\/v1\/admin\/customers\/cus_1$/, 'order.customer.read', () => ({

@@ -46,7 +46,7 @@ import type {
 import { endpoints } from '../../src/lib/api/endpoints';
 import type { FakeAccount, FakeApi, FakeReply } from '../fake-api';
 
-import { NOW, ago, ahead, all, mediaUrl, narrow, notFound, paginate } from './kit';
+import { NOW, ago, ahead, all, mediaUrl, narrow, notFound, paginate, recorded } from './kit';
 import {
   ADMINS,
   BRANDS,
@@ -3133,6 +3133,33 @@ function helpTree(rows: readonly HelpCategoryRecord[]): HelpCategoryNode[] {
   return roots;
 }
 
+/**
+ * The help tree as the API sends it (U6): each node with its materialised path of slugs
+ * (`faq.service.ts` buildPath, like the category tree) and its record stamps.
+ */
+function helpWire(nodes: readonly HelpCategoryNode[], parentPath: string | null = null): unknown[] {
+  return nodes.map((node) => {
+    const path = parentPath ? `${parentPath}/${node.slug}` : node.slug;
+    return {
+      ...recorded(node, ['createdAt', 'updatedAt', 'deletedAt']),
+      path,
+      children: helpWire(node.children, path),
+    };
+  });
+}
+
+/** An article's markdown as the HTML the API renders at write time: paragraphs and bold. */
+function markdownHtml(markdown: string): string {
+  const escape = (text: string) =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return markdown
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => `<p>${escape(block).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</p>`)
+    .join('');
+}
+
 type ArticleSpec = [
   category: string,
   slug: string,
@@ -5060,12 +5087,16 @@ export function registerContent(api: FakeApi): void {
   );
 
   api.serve(routes.banners, (call) =>
-    paginate(sortBanners(world.banners), call, {
-      filters: {
-        placement: (banner, value) => banner.placement === value,
-        isActive: (banner, value) => banner.isActive === TRUE_VALUES.includes(value),
+    paginate(
+      sortBanners(world.banners).map((banner) => recorded(banner, ['deletedAt'])),
+      call,
+      {
+        filters: {
+          placement: (banner, value) => banner.placement === value,
+          isActive: (banner, value) => banner.isActive === TRUE_VALUES.includes(value),
+        },
       },
-    }),
+    ),
   );
   api.serve(routes.bannerStats, ({ params }) => {
     const banner = world.banners.find((entry) => entry.id === params.id);
@@ -5073,9 +5104,9 @@ export function registerContent(api: FakeApi): void {
   });
   api.serve(routes.announcements, (call) =>
     all(
-      [...world.announcements].sort(
-        (a, b) => a.position - b.position || cmp(b.createdAt, a.createdAt) || cmp(a.id, b.id),
-      ),
+      [...world.announcements]
+        .sort((a, b) => a.position - b.position || cmp(b.createdAt, a.createdAt) || cmp(a.id, b.id))
+        .map((row) => recorded(row, ['updatedAt', 'deletedAt'])),
       call,
     ),
   );
@@ -5083,7 +5114,12 @@ export function registerContent(api: FakeApi): void {
   api.serve(routes.faqs, (call) =>
     all(
       narrow(
-        [...world.faqs].sort((a, b) => a.position - b.position || cmp(a.id, b.id)),
+        [...world.faqs]
+          .sort((a, b) => a.position - b.position || cmp(a.id, b.id))
+          .map((faq, index) => ({
+            viewCount: faq.isActive ? 40 + ((index * 37) % 400) : 0,
+            ...recorded(faq, ['createdAt', 'updatedAt', 'deletedAt']),
+          })),
         call.url,
         {
           filters: {
@@ -5097,16 +5133,23 @@ export function registerContent(api: FakeApi): void {
   );
   api.serve(routes.faqCategories, (call) =>
     all(
-      [...world.faqCategories].sort((a, b) => a.position - b.position),
+      [...world.faqCategories]
+        .sort((a, b) => a.position - b.position)
+        .map((row) => recorded(row, ['createdAt', 'updatedAt', 'deletedAt'])),
       call,
     ),
   );
 
-  api.serve(routes.helpCategories, (call) => all(helpTree(world.helpCategories), call));
+  api.serve(routes.helpCategories, (call) => all(helpWire(helpTree(world.helpCategories)), call));
   api.serve(routes.helpArticles, (call) =>
     all(
       narrow(
-        [...world.helpArticles].sort((a, b) => a.position - b.position || cmp(a.title, b.title)),
+        [...world.helpArticles]
+          .sort((a, b) => a.position - b.position || cmp(a.title, b.title))
+          .map((article) => ({
+            ...recorded(article, ['createdAt', 'deletedAt']),
+            bodyHtml: markdownHtml(article.bodyMarkdown),
+          })),
         call.url,
         {
           filters: {
@@ -5119,12 +5162,25 @@ export function registerContent(api: FakeApi): void {
     ),
   );
 
-  api.serve(routes.testimonials, (call) => all(sortTestimonials(world.testimonials), call));
-  api.serve(routes.stores, (call) => all(sortStores(world.stores), call));
+  const stamps = ['createdAt', 'updatedAt', 'deletedAt'] as const;
+  api.serve(routes.testimonials, (call) =>
+    all(
+      sortTestimonials(world.testimonials).map((row) => recorded(row, stamps)),
+      call,
+    ),
+  );
+  api.serve(routes.stores, (call) =>
+    all(
+      sortStores(world.stores).map((row) => recorded(row, stamps)),
+      call,
+    ),
+  );
 
   api.serve(routes.menus, (call) =>
     all(
-      [...world.menus].sort((a, b) => cmp(a.key, b.key)),
+      [...world.menus]
+        .sort((a, b) => cmp(a.key, b.key))
+        .map((menu) => recorded(menu, ['createdAt', 'updatedAt'])),
       call,
     ),
   );
@@ -5138,8 +5194,9 @@ export function registerContent(api: FakeApi): void {
           (a.parentId === null ? 0 : 1) - (b.parentId === null ? 0 : 1) ||
           cmp(a.parentId ?? '', b.parentId ?? '') ||
           a.position - b.position,
-      );
-    return { data: { ...menu, items } };
+      )
+      .map((item) => recorded(item, ['createdAt', 'updatedAt']));
+    return { data: { ...recorded(menu, ['createdAt', 'updatedAt']), items } };
   });
 
   api.serve(routes.settings, () => ({ data: world.settings }));

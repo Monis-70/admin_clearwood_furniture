@@ -39,7 +39,7 @@ import type {
 import { endpoints } from '../../src/lib/api/endpoints';
 import type { FakeApi, FakeReply } from '../fake-api';
 
-import { ago, ahead, all, notFound, paginate, pick, rupees } from './kit';
+import { ago, ahead, all, notFound, paginate, pick, recorded, rupees } from './kit';
 import {
   ADMINS,
   BRANDS,
@@ -63,24 +63,38 @@ export function registerPricing(api: FakeApi): void {
 
   /* Tax & GST */
   api.serve(endpoints.taxClasses.list, (call) =>
-    paginate([...world.taxClasses].sort(taxOrder), call, {
-      search: (row) => [row.code, row.name, row.hsnCode],
-      filters: { isActive: (row, value) => String(row.isActive) === value },
-    }),
+    paginate(
+      [...world.taxClasses].sort(taxOrder).map((row) => recorded(row, ['createdAt', 'deletedAt'])),
+      call,
+      {
+        search: (row) => [row.code, row.name, row.hsnCode],
+        filters: { isActive: (row, value) => String(row.isActive) === value },
+      },
+    ),
   );
   api.serve(pricing.settings, () => ({ data: world.settings }));
 
   /* Price rules (also the product editor's Pricing tab, by productId) */
   api.serve(endpoints.priceAdjustments.list, (call) =>
-    paginate([...world.adjustments].sort(byPriority), call, {
-      search: (row) => [row.name, row.note],
-      filters: {
-        scope: (row, value) => row.scope === value,
-        productId: (row, value) => row.productId === value,
-        variantId: (row, value) => row.variantId === value,
-        categoryId: (row, value) => row.categoryId === value,
+    paginate(
+      [...world.adjustments].sort(byPriority).map((row) => ({
+        // The stored row's fields the screens do not read (U6).
+        customerGroupId: null,
+        channel: 'ALL',
+        conditionsJson: null,
+        ...recorded(row, ['createdAt', 'deletedAt']),
+      })),
+      call,
+      {
+        search: (row) => [row.name, row.note],
+        filters: {
+          scope: (row, value) => row.scope === value,
+          productId: (row, value) => row.productId === value,
+          variantId: (row, value) => row.variantId === value,
+          categoryId: (row, value) => row.categoryId === value,
+        },
       },
-    }),
+    ),
   );
   api.serve(endpoints.priceAdjustments.conflicts, (call) =>
     all(conflictsOf(world.adjustments), call),
@@ -131,7 +145,9 @@ export function registerPricing(api: FakeApi): void {
   );
   api.serve(pricing.tierPrices, (call) =>
     paginate(
-      [...world.tiers].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      [...world.tiers]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((row) => recorded(row, ['createdAt', 'deletedAt'])),
       call,
       {
         filters: {
@@ -161,7 +177,9 @@ export function registerPricing(api: FakeApi): void {
   /* Coupons */
   api.serve(pricing.coupons, (call) =>
     paginate(
-      [...world.coupons].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      [...world.coupons]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((row) => recorded(row, ['deletedAt'])),
       call,
       {
         search: (row) => [row.code, row.name, row.description],
@@ -175,7 +193,9 @@ export function registerPricing(api: FakeApi): void {
   );
   api.serve(pricing.coupon, ({ params }) => {
     const coupon = world.coupons.find((row) => row.id === params.id);
-    return coupon ? { data: couponDetail(world, coupon) } : notFound('Coupon');
+    return coupon
+      ? { data: recorded(couponDetail(world, coupon), ['deletedAt']) }
+      : notFound('Coupon');
   });
   api.serve(pricing.couponRedemptions, (call) =>
     world.coupons.some((row) => row.id === call.params.id)
@@ -191,12 +211,14 @@ export function registerPricing(api: FakeApi): void {
   /* Customer groups (also every customer-group picker, with limit=100) */
   api.serve(pricing.customerGroups, (call) =>
     paginate(
-      [...world.groups].sort(
-        (a, b) =>
-          Number(b.isDefault) - Number(a.isDefault) ||
-          b.priority - a.priority ||
-          a.name.localeCompare(b.name),
-      ),
+      [...world.groups]
+        .sort(
+          (a, b) =>
+            Number(b.isDefault) - Number(a.isDefault) ||
+            b.priority - a.priority ||
+            a.name.localeCompare(b.name),
+        )
+        .map((row) => recorded(row, ['createdAt', 'deletedAt'])),
       call,
       {
         search: (row) => [row.code, row.name],
@@ -220,7 +242,9 @@ export function registerPricing(api: FakeApi): void {
     world.zones.find((zone) => zone.id === zoneId)?.priority ?? Number.MAX_SAFE_INTEGER;
   api.serve(pricing.zones, (call) =>
     all(
-      [...world.zones].sort((a, b) => a.priority - b.priority),
+      [...world.zones]
+        .sort((a, b) => a.priority - b.priority)
+        .map((row) => recorded(row, ['createdAt', 'deletedAt'])),
       call,
     ),
   );
@@ -229,7 +253,8 @@ export function registerPricing(api: FakeApi): void {
     return all(
       world.rates
         .filter((row) => !zoneId || row.zoneId === zoneId)
-        .sort((a, b) => zonePriority(a.zoneId) - zonePriority(b.zoneId) || a.priority - b.priority),
+        .sort((a, b) => zonePriority(a.zoneId) - zonePriority(b.zoneId) || a.priority - b.priority)
+        .map((row) => recorded(row, ['createdAt', 'deletedAt'])),
       call,
     );
   });
@@ -239,7 +264,8 @@ export function registerPricing(api: FakeApi): void {
     return all(
       world.pincodes
         .filter((row) => !zoneId || row.zoneId === zoneId)
-        .sort((a, b) => a.pincode.localeCompare(b.pincode)),
+        .sort((a, b) => a.pincode.localeCompare(b.pincode))
+        .map((row) => recorded(row, ['createdAt', 'updatedAt'])),
       call,
     );
   });
@@ -2441,12 +2467,12 @@ function couponDetail(world: PricingWorld, coupon: CouponRow): CouponDetail {
   const rows = world.redemptions.filter((row) => row.couponId === coupon.id);
   const reserved = rows.filter((row) => row.status === 'RESERVED').length;
   const released = rows.filter((row) => row.status === 'RELEASED').length;
-  const redemptions: Record<string, number> = {};
-  if (coupon.usedCount > 0) {
-    redemptions.CONFIRMED = coupon.usedCount - reserved;
-    if (reserved > 0) redemptions.RESERVED = reserved;
-    redemptions.RELEASED = released + Math.floor(coupon.usedCount / 40);
-  }
+  // `couponRedemptionService.countFor`: always the three counts, keyed in lower case.
+  const redemptions: Record<string, number> = {
+    reserved,
+    confirmed: Math.max(0, coupon.usedCount - reserved),
+    released: released + Math.floor(coupon.usedCount / 40),
+  };
   return { ...coupon, redemptions };
 }
 

@@ -145,7 +145,9 @@ test.describe('top workflows (Pass 4)', () => {
       await expect(update).toBeHidden();
     }
     await expect(sheet.getByText('Delivered', { exact: true }).first()).toBeVisible();
-    await page.getByRole('link', { name: ORDER }).first().click();
+    // The shipment routes send no order number (backend ask shipment-dto): the sheet links its
+    // order by id, as on the real API (U6).
+    await sheet.getByRole('link', { name: 'Open its order' }).click();
     await expect(page.getByRole('heading', { level: 1, name: `Order ${ORDER}` })).toBeVisible();
     await expect(page.getByText('Delivered', { exact: true }).first()).toBeVisible();
     steps.report(15);
@@ -553,7 +555,7 @@ test.describe('cash-on-delivery workflows (Pass 5)', () => {
     );
     await expect(update).toBeHidden();
     await steps.run('Back to the order', () =>
-      page.getByRole('link', { name: order }).first().click(),
+      sheet.getByRole('link', { name: 'Open its order' }).click(),
     );
     await steps.run('Payments', () => page.getByRole('tab', { name: 'Payments' }).click());
     await steps.run('Record cash collected', () =>

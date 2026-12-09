@@ -75,7 +75,7 @@ function serveCollection(api: FakeApi) {
       }));
     return {
       data: items,
-      meta: { page: 1, limit, total: items.length, totalPages: 1, hasNext: false, hasPrev: false },
+      meta: { page: 1, limit, total: items.length, totalPages: 1, hasNext: false },
     };
   });
   api.on('POST', new RegExp(`^${MEMBERS}/reorder$`), 'catalog.collection.update', ({ body }) => {
