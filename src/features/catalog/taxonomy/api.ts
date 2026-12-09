@@ -75,6 +75,7 @@ export interface AttributeRow {
   values: AttributeValueRow[];
 }
 
+/** A category's own attribute link (`GET …/categories/{id}/attributes`): the attribute nested. */
 export interface CategoryAttributeLink {
   attributeId: string;
   isRequired: boolean;
@@ -82,8 +83,6 @@ export interface CategoryAttributeLink {
   isFilterable: boolean;
   position: number;
   attribute?: Pick<AttributeRow, 'id' | 'code' | 'name' | 'inputType'>;
-  name?: string;
-  code?: string;
 }
 
 export interface BrandRow {

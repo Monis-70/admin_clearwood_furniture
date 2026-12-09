@@ -421,7 +421,7 @@ function CategoryAttributes({
     return <ErrorState error={links.error} onRetry={() => void links.refetch()} compact />;
   const nameOf = (id: string) =>
     attributes.data?.find((a) => a.id === id)?.name ??
-    links.data.find((l) => l.attributeId === id)?.name ??
+    links.data.find((l) => l.attributeId === id)?.attribute?.name ??
     id;
   const linked = new Set(links.data.map((link) => link.attributeId));
 

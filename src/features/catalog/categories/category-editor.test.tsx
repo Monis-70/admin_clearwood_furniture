@@ -66,7 +66,7 @@ const sofaBeds = category({
   path: 'sofas-beds',
 });
 
-function serve(links: { attributeId: string; isRequired: boolean }[]) {
+function serve(links: { attributeId: string; isRequired: boolean; name?: string }[]) {
   server.use(
     http.get(
       `${API}/admin/catalog/categories/:id`,
@@ -76,12 +76,18 @@ function serve(links: { attributeId: string; isRequired: boolean }[]) {
       `${API}/admin/catalog/categories/:id/attributes`,
       guarded(() =>
         ok(
-          links.map((link, position) => ({
+          links.map(({ name = 'Wood type', ...link }, position) => ({
             ...link,
             isFilterable: false,
             isVariantDefining: false,
             position,
-            name: 'Wood type',
+            // The API's link row nests its attribute (U6).
+            attribute: {
+              id: link.attributeId,
+              code: name.toUpperCase(),
+              name,
+              inputType: 'SELECT',
+            },
           })),
         ),
       ),
@@ -154,6 +160,13 @@ describe('Category › Attributes panel', () => {
     expect(stale('cat_2')).toBe(true);
     expect(stale('cat_3')).toBe(false);
     expect(stale('cat_4')).toBe(false);
+  });
+
+  it('names a linked attribute the attribute list does not hold from the link itself (U6)', async () => {
+    serve([{ attributeId: 'att_finish', isRequired: false, name: 'Finish' }]);
+    renderEditor();
+    expect(await screen.findByText('Finish')).toBeInTheDocument();
+    expect(screen.queryByText('att_finish')).toBeNull();
   });
 });
 
