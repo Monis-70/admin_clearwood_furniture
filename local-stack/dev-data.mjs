@@ -15,7 +15,11 @@ if (!API || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(API)) {
 const jar = new Map();
 
 async function call(method, path, body, { auth = true } = {}) {
-  const headers = { Origin: ORIGIN, Accept: 'application/json' };
+  // An admin call carries the admin's origin. A public call (the enquiry form) is made the way the
+  // storefront makes it, with no Origin: once the API keeps an origin list per realm (backend
+  // Part D, A-021), the admin's origin is refused on public routes.
+  const headers = { Accept: 'application/json' };
+  if (auth) headers.Origin = ORIGIN;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && jar.size) {
     headers.Cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');

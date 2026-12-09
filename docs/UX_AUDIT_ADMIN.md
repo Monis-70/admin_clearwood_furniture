@@ -173,8 +173,12 @@ The sweep (§6) keeps these results from regressing.
 - **Sweep** (`e2e/sweep.spec.ts`): all 54 screens on the fixture world (pass 5: 55 routes and the
   order's Payments tab), signed in as a super
   admin: no console error or failed request; axe clean at 1366 and 375 px; its own title; one h1;
-  no sideways scroll at 375, 412, 768 and 820 px; the shell's controls 44 px at 375 px. Plus the
-  seven record sheets (eight states): padded, clear of Close, axe clean with the sheet open.
+  no sideways scroll at 375, 412, 768 and 820 px; the shell's controls 44 px at 375 px. Pass 6
+  (A8): a same-origin 404 fails the screen, assets included, and so does one the browser fetches
+  on its own (the icons and manifest the head links, or `/favicon.ico` when it links no icon):
+  headless Chromium asks for none of them, which is how pass 5's missing favicon surfaced only
+  under Edge. Plus the seven record sheets (eight states): padded, clear of Close, axe clean with
+  the sheet open.
 - **Baselines** (`e2e/visual.spec.ts`): 14 key screens at 390×844 and 1440×900 (28 images, ≤ 1 % of
   pixels may differ), clock frozen, animations off, fonts loaded, the viewport settled. Pass 5 added
   the order's Payments tab and Payment settings. The images

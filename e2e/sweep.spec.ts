@@ -52,6 +52,34 @@ async function signInAs(page: Page, account: FakeAccount) {
   await page.waitForURL((url) => !url.pathname.startsWith('/login'));
 }
 
+/**
+ * A8: the same-origin assets a browser fetches on its own, outside the page's own requests: the
+ * icons and manifest the head links, or /favicon.ico when it links no icon. Headless Chromium asks
+ * for none of them, which is how pass 5's missing favicon surfaced only under Edge. Each must
+ * answer; a 404 fails the screen like any other.
+ */
+async function missingAssets(page: Page): Promise<string[]> {
+  const origin = new URL(page.url()).origin;
+  const links = await page.locator('head link[href]').evaluateAll((elements) =>
+    elements.map((el) => ({
+      rel: el.getAttribute('rel') ?? '',
+      href: (el as HTMLLinkElement).href,
+    })),
+  );
+  const icons = links.filter((link) => /\b(icon|manifest)\b/.test(link.rel)).map((l) => l.href);
+  const wanted = icons.some((href) => /icon/.test(href))
+    ? icons
+    : [...icons, `${origin}/favicon.ico`];
+  const missing: string[] = [];
+  for (const href of wanted) {
+    const url = new URL(href);
+    if (url.origin !== origin) continue;
+    const status = (await page.request.get(href)).status();
+    if (status === 404) missing.push(`404 ${url.pathname} (fetched by the browser itself)`);
+  }
+  return missing;
+}
+
 test.describe('every screen (Pass 4 sweep)', () => {
   for (const screen of SCREENS) {
     test(`${screen.group} › ${screen.label} (${screen.route})`, async ({ page, api }) => {
@@ -80,6 +108,7 @@ test.describe('every screen (Pass 4 sweep)', () => {
       else if (!screen.signedOut) await signInAs(page, admin);
       await page.goto(screen.route);
       expect(await waitForScreen(page), 'the screen finished loading').toBe(true);
+      problems.push(...(await missingAssets(page)));
 
       await expect(page).toHaveTitle(/^\S.* · ClearWood Admin$/);
       await expect(page.locator('h1')).toHaveCount(1);
