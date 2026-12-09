@@ -255,6 +255,10 @@ test('4. drag image 4 to position 1, save, and the order holds after a reload', 
   await openMedia(page, ids.b!);
   const cards = galleryList(page).getByRole('listitem');
   await expect(cards).toHaveCount(4);
+  // Both ends of the drag fully in view before it starts. dragTo scrolls each end into view in
+  // turn, and the cards are taller since "Edit details" wraps (UX-82): it pressed the handle, then
+  // scrolled the first card back into view, and Chromium dragged the image under the pointer.
+  await cards.first().evaluate((card) => card.scrollIntoView({ block: 'start' }));
   await page.getByTestId('drag-handle-4').dragTo(cards.first());
   await expect(page.getByText('1 unsaved gallery change')).toBeVisible();
   expect(await cardNames(page)).toEqual([

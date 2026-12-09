@@ -44,16 +44,22 @@ test.afterAll(async ({ browser }, testInfo) => {
   const page = await context.newPage();
   await signInAsSuperAdmin(page);
   const csrf = (await context.cookies()).find((cookie) => cookie.name === 'cw_adm_csrf');
+  const headers = { 'x-csrf-token': decodeURIComponent(csrf!.value) };
+  // This run's product by its id first: the search below can miss a product made a moment ago,
+  // and one left published stays on the storefront and in the low-stock count.
+  const ids = new Set(state.id ? [state.id] : []);
   const list = await page.request.get(
     `/api/v1/admin/catalog/products?limit=100&q=${encodeURIComponent('E2E-SF')}`,
   );
   if (list.ok()) {
-    const body = (await list.json()) as { data?: { items?: { id: string; sku: string }[] } };
-    for (const product of (body.data?.items ?? []).filter((p) => p.sku.startsWith('E2E-SF-'))) {
-      await page.request.delete(`/api/v1/admin/catalog/products/${product.id}`, {
-        headers: { 'x-csrf-token': decodeURIComponent(csrf!.value) },
-      });
+    // The list's rows are `data` itself (its paging is in `meta`).
+    const body = (await list.json()) as { data?: { id: string; sku: string }[] };
+    for (const product of (body.data ?? []).filter((p) => p.sku.startsWith('E2E-SF-'))) {
+      ids.add(product.id);
     }
+  }
+  for (const id of ids) {
+    await page.request.delete(`/api/v1/admin/catalog/products/${id}`, { headers });
   }
   await context.close();
 });
@@ -75,12 +81,14 @@ test('a product published in the admin is served to the storefront with its own 
   await expect(toast(page, 'Product details saved')).toBeVisible();
 
   const workbench = page.getByRole('complementary', { name: 'Product workbench' });
-  await workbench.getByRole('link', { name: /^Fix this\s*: Assign a tax class/ }).click();
+  await workbench.getByRole('link', { name: /^Go to Pricing\s*: Assign a tax class/ }).click();
   await page.getByLabel('Tax class').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(toast(page, 'Pricing saved')).toBeVisible();
 
-  await workbench.getByRole('link', { name: /^Fix this\s*: Add at least one variant/ }).click();
+  await workbench
+    .getByRole('link', { name: /^Go to Variants\s*: Add at least one variant/ })
+    .click();
   await page.getByRole('button', { name: 'Generate combinations' }).click();
   const matrix = page.getByRole('dialog', { name: 'Generate combinations' });
   await matrix.getByRole('checkbox', { name: 'Charcoal', exact: true }).check();
@@ -88,7 +96,7 @@ test('a product published in the admin is served to the storefront with its own 
   await matrix.getByRole('button', { name: 'Create 1 variant', exact: true }).click();
   await expect(toast(page, '1 variant created')).toBeVisible();
 
-  await workbench.getByRole('link', { name: /^Fix this\s*: Set a primary image/ }).click();
+  await workbench.getByRole('link', { name: /^Go to Media\s*: Set a primary image/ }).click();
   await page.getByLabel('Upload images').setInputFiles(
     ['sf1', 'sf2'].map((label) => ({
       name: `e2e-${RUN}-${label}.png`,
@@ -102,7 +110,7 @@ test('a product published in the admin is served to the storefront with its own 
   await page.getByRole('button', { name: 'Save gallery' }).click();
   await expect(toast(page, 'Gallery saved')).toBeVisible();
 
-  await expect(workbench.getByRole('link', { name: /^Fix this\s*: / })).toHaveCount(0);
+  await expect(workbench.getByRole('link', { name: /^Go to \w+\s*: / })).toHaveCount(0);
   await workbench.getByRole('button', { name: 'Publish now' }).click();
   await expect(toast(page, 'Product published')).toBeVisible();
 
@@ -236,7 +244,8 @@ test('a price rule created in the admin changes the price the storefront quotes'
   await page.getByRole('button', { name: 'New price rule' }).click();
   const dialog = page.getByRole('dialog', { name: 'New price rule' });
   await dialog.getByLabel(/^Name/).fill(name);
-  await expect(dialog.getByText('Product: The selected product')).toBeVisible();
+  // UX-68: the product by its name and SKU.
+  await expect(dialog.getByText(`Product: ${NAME} (${SKU})`)).toBeVisible();
   await dialog.getByLabel(/^Percent/).fill('10');
   await dialog.getByRole('button', { name: 'Create rule' }).click();
   await expect(toast(page, 'Price rule created')).toBeVisible();

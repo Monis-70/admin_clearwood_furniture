@@ -146,7 +146,8 @@ test('products: create, validate, save, conflict, publish gate, trash', async ({
   await expect(blockers.getByRole('listitem').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish now' })).toBeDisabled();
   await blockers
-    .getByRole('link', { name: /^Fix issue/ })
+    // UX-50: each fix link names where it goes (Go to <tab>, Add image, Review images).
+    .getByRole('link', { name: /^(Go to \w+|Add image|Review images)\s*: / })
     .first()
     .click();
   await expect(page).toHaveURL(/tab=(pricing|variants|media|general)/);
@@ -161,17 +162,19 @@ test('products: fix every publish blocker, publish, unpublish', async ({ page })
   const id = await createDraft(page, `E2E Publish ${RUN}`, `E2E-PUB-${RUN.toUpperCase()}`);
   const workbench = page.getByRole('complementary', { name: 'Product workbench' });
   const attention = workbench.getByRole('region', { name: /Needs attention|Ready/ });
-  const blockers = () => workbench.getByRole('link', { name: /^Fix this\s*: / });
+  const blockers = () => workbench.getByRole('link', { name: /^Go to \w+\s*: / });
 
   // Tax class.
-  await workbench.getByRole('link', { name: /^Fix this\s*: Assign a tax class/ }).click();
+  await workbench.getByRole('link', { name: /^Go to Pricing\s*: Assign a tax class/ }).click();
   await expect(page).toHaveURL(/tab=pricing/);
   await page.getByLabel('Tax class').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(toast(page, 'Pricing saved')).toBeVisible();
 
   // One variant.
-  await workbench.getByRole('link', { name: /^Fix this\s*: Add at least one variant/ }).click();
+  await workbench
+    .getByRole('link', { name: /^Go to Variants\s*: Add at least one variant/ })
+    .click();
   await page.getByRole('button', { name: 'Generate combinations' }).click();
   const matrix = page.getByRole('dialog', { name: 'Generate combinations' });
   await matrix.getByRole('checkbox', { name: 'Charcoal', exact: true }).check();
@@ -180,7 +183,7 @@ test('products: fix every publish blocker, publish, unpublish', async ({ page })
   await expect(toast(page, '1 variant created')).toBeVisible();
 
   // A primary image: the first image added to a product without one becomes primary.
-  await workbench.getByRole('link', { name: /^Fix this\s*: Set a primary image/ }).click();
+  await workbench.getByRole('link', { name: /^Go to Media\s*: Set a primary image/ }).click();
   await page.getByLabel('Upload images').setInputFiles({
     name: `e2e-${RUN}-publish.png`,
     mimeType: 'image/png',
@@ -455,8 +458,10 @@ test('pricing: create a rule, refuse a bad value, switch it off, delete it', asy
   await page.getByRole('button', { name: 'New price rule' }).click();
   const dialog = page.getByRole('dialog', { name: 'New price rule' });
   await dialog.getByLabel(/^Name/).fill(name);
-  // Opened from the product's rules, it targets that product only.
-  await expect(dialog.getByText('Product: The selected product')).toBeVisible();
+  // Opened from the product's rules, it targets that product only, named with its SKU (UX-68).
+  await expect(
+    dialog.getByText(`Product: E2E Pricing ${RUN} (E2E-P-${RUN.toUpperCase()})`),
+  ).toBeVisible();
 
   await dialog.getByLabel(/^Percent/).fill('abc');
   await dialog.getByRole('button', { name: 'Create rule' }).click();
