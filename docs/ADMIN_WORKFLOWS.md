@@ -462,7 +462,9 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   "Indexing N of M", "Search index rebuilt", or the server's sentence with **Rebuild again**);
   the recent rebuilds list shows when each was queued; **Recompute popularity**. Workflow counted:
   "Rebuild the search index as a job", 3 steps (open Index maintenance, **Rebuild**, **Rebuild
-  now**); the card follows the job to "Search index rebuilt" with no further step.
+  now**); the card follows the job to "Search index rebuilt" with no further step. The API counts
+  products only (`total`, `processed`): the counts say so ("64 of 64 products indexed"), and a
+  rebuild of the brands, pages… says what it wrote ("6 indexed"), never "0 of 0" (UX-89).
 
 ---
 

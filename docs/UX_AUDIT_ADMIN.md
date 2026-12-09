@@ -13,7 +13,8 @@ including its refusals.
 - **Findings:** 85 numbered (UX-01 to UX-85): 41 fixed in this pass, 44 left with a reason, plus 8
   observations that turned out not to be defects. Every fix is its own commit with a test that
   fails without it (each was proved by putting the old file back and running the test). Pass 6
-  (A10) added UX-86 to UX-88, found by its new baselines and fixed (§4).
+  (A10) added UX-86 to UX-88, found by its new baselines, and Push A's real-stack run UX-89; all
+  fixed (§4).
 
 ## 1. How the audit was done
 
@@ -154,6 +155,7 @@ The sweep (§6) keeps these results from regressing.
 | UX-86 | P3 | ADMIN | Notification log | An order number broke at its hyphen ("Open order CW/2026-" / "27/000040") on a wide screen. | Fixed, pass 6 (A10, found by the new baseline): the line breaks before the number, never inside it. |
 | UX-87 | P3 | ADMIN | My account on a phone | A wrapped session line started with "·" ("· signed in 1 hour ago"). | Fixed, pass 6 (A10, found by the new baseline): the separator ends the device's part. |
 | UX-88 | P2 | ADMIN | Index maintenance | The rebuild card follows a running rebuild ("Indexing 41 of 64") without saying what it rebuilds, under a "What to rebuild" choice that may say something else. | Fixed, pass 6 (A10, found by the new baseline): the card names it ("Products", "Everything, cleared first"), in Background jobs' words. |
+| UX-89 | P1 | ADMIN+BACKEND | Index maintenance, Background jobs | A rebuild of the brands, categories, collections, pages or help articles read "0 of 0 indexed" after writing them all: the API counts `total` and `processed` for products only. | Fixed, pass 6 (found by Push A's real-stack run): such a rebuild says what it wrote ("6 indexed"), and "Indexing" while it runs; the API's counts say they are products ("64 of 64 products indexed"); the fake counts as the API does. Ask: count every kind (reindex-counts-non-product). |
 
 ## 5. Asks for the lead (backend)
 

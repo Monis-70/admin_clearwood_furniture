@@ -1,4 +1,9 @@
-import type { ImportEntity, JobKind, Permission } from '../../src/contracts/shared/enums';
+import type {
+  ImportEntity,
+  JobKind,
+  Permission,
+  SearchEntityType,
+} from '../../src/contracts/shared/enums';
 import { adminJobCreateSchema } from '../../src/contracts/shared/schemas/jobs';
 import type { ImportJobDto } from '../../src/contracts/shared/types/catalogAdmin';
 import type { JobStatusDto } from '../../src/contracts/shared/types/jobs';
@@ -78,19 +83,23 @@ function rebuildJob(row: SearchIndexJobDto): JobStatusDto {
     kind: 'search.reindex',
     status,
     options: { ...(row.entityType ? { entityType: row.entityType } : {}), full: row.isFull },
-    progress: row.status === 'PENDING' ? null : { processed: row.processed, total: row.total },
+    // backend reindexAll reports progress for products only.
+    progress:
+      row.status === 'PENDING' || row.total === 0
+        ? null
+        : { processed: row.processed, total: row.total },
     queuedAt,
     startedAt: row.startedAt,
     finishedAt: row.finishedAt,
     result:
       status === 'SUCCEEDED' || status === 'FAILED'
-        ? {
+        ? (row.result ?? {
             total: row.total,
             processed: row.processed,
             written: row.processed - row.failed,
             failed: row.failed,
             errors: row.errors,
-          }
+          })
         : null,
     error: status === 'FAILED' ? (row.error ?? null) : null,
   };
@@ -239,6 +248,8 @@ export interface JobSources {
   imports: ImportJobDto[];
   collections: CollectionDetail[];
   rebuilds: SearchIndexJobDto[];
+  /** What a rebuild of each kind writes (the system world's counts). */
+  searchCounts: Readonly<Record<SearchEntityType, number>>;
 }
 
 const SORTS = ['queuedAt', 'startedAt', 'finishedAt'] as const;
@@ -249,6 +260,8 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
   const live = new Set<string>();
   /** What a started job counts to, reported once it runs. */
   const totals = new Map<string, number | null>();
+  /** What a started rebuild writes (every kind, products included). */
+  const writes = new Map<string, number>();
   let next = 1;
 
   const held = (call: ServeCall) => new Set(call.account.permissions);
@@ -278,7 +291,13 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
     switch (job.kind) {
       case 'search.reindex': {
         const total = job.progress?.total ?? 0;
-        return { total, processed: total, written: total, failed: 0, errors: [] };
+        return {
+          total,
+          processed: total,
+          written: writes.get(job.id) ?? total,
+          failed: 0,
+          errors: [],
+        };
       }
       case 'catalog.import.commit': {
         const row = sources.imports.find((candidate) => candidate.id === job.options.importJobId);
@@ -396,6 +415,7 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
     if (running) return { status: 202, data: structuredClone(running) };
 
     let total: number | null = null;
+    let written: number | null = null;
     if (kind === 'catalog.import.commit') {
       const row = sources.imports.find((candidate) => candidate.id === options.importJobId);
       if (!row) return notFound('Import job');
@@ -413,7 +433,14 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
       }
       total = row.totalRows;
     } else if (kind === 'search.reindex') {
-      total = 120;
+      // backend reindexAll: products are counted as they go; the other kinds are only written.
+      const only = typeof options.entityType === 'string' ? options.entityType : null;
+      const counts = sources.searchCounts;
+      total = only === null || only === 'PRODUCT' ? counts.PRODUCT : null;
+      written =
+        only === null
+          ? Object.values(counts).reduce((sum, count) => sum + count, 0)
+          : (counts[only as SearchEntityType] ?? 0);
     } else if (kind === 'collections.evaluate-all') {
       total = sources.collections.filter((c) => c.type === 'AUTOMATIC' && !c.deletedAt).length;
     }
@@ -434,6 +461,7 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
     jobs.unshift(job);
     live.add(id);
     totals.set(id, total);
+    if (written !== null) writes.set(id, written);
     if (kind === 'search.reindex') {
       const entityType = typeof options.entityType === 'string' ? options.entityType : null;
       sources.rebuilds.unshift({

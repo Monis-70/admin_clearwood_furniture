@@ -2831,14 +2831,28 @@ const SYNONYM_SETS: readonly (readonly [
   ['bed side table', ['bedside table'], false, true, 'A common misspelling.', [0, 23, 40]],
 ];
 
-/** Rebuilds of the search index, newest first (one of each status). */
+/** What each kind of search entry counts in this world (a rebuild writes this many). */
+export const SEARCH_COUNTS: Readonly<Record<SearchEntityType, number>> = {
+  PRODUCT: PRODUCTS.length,
+  CATEGORY: CATEGORIES.length,
+  COLLECTION: 9,
+  BRAND: BRANDS.length,
+  PAGE: 12,
+  HELP_ARTICLE: 18,
+};
+
+/**
+ * Rebuilds of the search index, newest first (one of each status). As the API counts them
+ * (backend `reindexAll`): `total` and `processed` are products only, so a rebuild of the brands,
+ * pages… counts 0 of 0 and reports what it wrote, and "Everything" counts its products.
+ */
 function searchJobs(): SearchIndexJobDto[] {
   const job = (
     id: string,
     status: SearchIndexJobStatus,
     entityType: SearchEntityType | null,
     isFull: boolean,
-    counts: { total: number; processed: number; failed?: number },
+    counts: { total: number; processed: number; failed?: number; written?: number },
     started: When | null,
     minutes: number | null,
     errors: string[] = [],
@@ -2857,13 +2871,16 @@ function searchJobs(): SearchIndexJobDto[] {
     // A-132: the job form's fields, the same job as GET /admin/jobs/{id} (backend toJobDto).
     kind: 'search.reindex',
     queuedAt: queued ? at(queued) : at([0, 0, 0]),
-    progress: status === 'PENDING' ? null : { processed: counts.processed, total: counts.total },
+    progress:
+      status === 'PENDING' || counts.total === 0
+        ? null
+        : { processed: counts.processed, total: counts.total },
     result:
       status === 'COMPLETED' || status === 'FAILED'
         ? {
             total: counts.total,
             processed: counts.processed,
-            written: counts.processed - (counts.failed ?? 0),
+            written: counts.written ?? counts.processed - (counts.failed ?? 0),
             failed: counts.failed ?? 0,
             errors,
           }
@@ -2876,14 +2893,14 @@ function searchJobs(): SearchIndexJobDto[] {
           }
         : null,
   });
-  const everything = PRODUCTS.length + CATEGORIES.length + 9 + BRANDS.length + 12 + 18;
+  const everything = Object.values(SEARCH_COUNTS).reduce((sum, count) => sum + count, 0);
   return [
     job(
       'sij_8q2k6m',
       'PENDING',
       'COLLECTION',
       false,
-      { total: 9, processed: 0 },
+      { total: 0, processed: 0 },
       null,
       null,
       [],
@@ -2903,7 +2920,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       null,
       true,
-      { total: everything, processed: everything },
+      { total: PRODUCTS.length, processed: PRODUCTS.length, written: everything },
       [2, 20, 12],
       4,
     ),
@@ -2925,7 +2942,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'BRAND',
       false,
-      { total: BRANDS.length, processed: BRANDS.length },
+      { total: 0, processed: 0, written: SEARCH_COUNTS.BRAND },
       [8, 23, 5],
       1,
     ),
@@ -2934,17 +2951,16 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'PAGE',
       false,
-      { total: 12, processed: 12, failed: 1 },
+      { total: 0, processed: 0, written: SEARCH_COUNTS.PAGE },
       [12, 23, 20],
       1,
-      ['pg_7 (returns-policy): a rich-text block has no text; indexed with its title only'],
     ),
     job(
       'sij_3q2v5a',
       'COMPLETED',
       'CATEGORY',
       false,
-      { total: CATEGORIES.length, processed: CATEGORIES.length },
+      { total: 0, processed: 0, written: SEARCH_COUNTS.CATEGORY },
       [19, 23, 0],
       1,
     ),
@@ -2953,7 +2969,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'HELP_ARTICLE',
       false,
-      { total: 18, processed: 18 },
+      { total: 0, processed: 0, written: SEARCH_COUNTS.HELP_ARTICLE },
       [25, 22, 0],
       1,
     ),
@@ -3025,7 +3041,10 @@ const AUDIT_SORTS: Readonly<Record<string, (row: AuditLogDto) => SortValue>> = {
 };
 
 /** The fixture world for the users, roles, audit, media, search, maintenance and auth (sessions) modules. */
-export function registerSystem(api: FakeApi): { rebuilds: SearchIndexJobDto[] } {
+export function registerSystem(api: FakeApi): {
+  rebuilds: SearchIndexJobDto[];
+  searchCounts: Readonly<Record<SearchEntityType, number>>;
+} {
   const world = createWorld();
 
   /* /account */
@@ -3138,5 +3157,5 @@ export function registerSystem(api: FakeApi): { rebuilds: SearchIndexJobDto[] } 
     return { data: view };
   });
   api.serve(endpoints.search.storefrontSearch, (call) => storefrontSearch(world, call));
-  return { rebuilds: world.jobs };
+  return { rebuilds: world.jobs, searchCounts: SEARCH_COUNTS };
 }

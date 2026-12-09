@@ -557,7 +557,8 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | Done in pass 5 | done | `b275f69`, `ece6ad7` (`289c16f`) |
 | O1, not built | skipped (L1) | `6406e17`: the COD confirmation template's label and `{{amountDue}}` |
 | Nothing for the admin | done | `3a33ffd`; `1a22d9e`; `bc09c5f`; `a74e59f`, `045827b`; `b2d25dd`; `d530600`; `1e5120b` (`stack.ps1` already sets `NODE_ENV`) |
-| Push A | pending | |
+| Push A | in progress | gates green on `050c248`; `contracts:check -- --against-backend` green; e2e:real found the gallery picker's old words in four real steps (`ce6e834`) and, with a worker for the job form, UX-89 |
+| UX-89 rebuild counts | done | this commit: a rebuild of the brands, pages… says what it wrote ("6 indexed"), never "0 of 0", and the API's counts say they are products ("64 of 64 products indexed"; ask reindex-counts-non-product); the fake counts as the API does |
 | B0 re-pin | waiting for backend Part B | |
 | B1 manual fulfilment | waiting for backend Part B | |
 | B2 returns and documents | waiting for backend Part C | |

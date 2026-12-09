@@ -97,7 +97,8 @@ export function jobStateText(job: JobStatusDto): string {
     case 'QUEUED':
       return 'Waiting to start';
     case 'RUNNING':
-      return job.progress && job.progress.total !== null
+      // A rebuild of the brands, pages… counts nothing (UX-89): no "0 of 0".
+      return job.progress?.total
         ? words.counted(formatNumber(job.progress.processed), formatNumber(job.progress.total))
         : words.running;
     case 'SUCCEEDED':
@@ -152,6 +153,11 @@ export function reindexResult(job: JobStatusDto): ReindexResult | null {
   return isRecord(result) && typeof result.processed === 'number'
     ? (result as unknown as ReindexResult)
     : null;
+}
+
+/** What a finished rebuild's own row says it wrote (`SearchIndexJobDto.result`), if it says. */
+export function reindexWritten(result: unknown): number | null {
+  return isRecord(result) && typeof result.written === 'number' ? result.written : null;
 }
 
 /** An import's commit ends with the import itself (its counts and row errors). */
@@ -240,14 +246,26 @@ export function evaluateAllSentence(result: EvaluateAllResult): string {
   )} products added, ${formatNumber(removed)} removed`;
 }
 
+/**
+ * What a rebuild indexed. The API counts `total` and `processed` for products only (backend
+ * `reindexAll`; ask reindex-counts-non-product), so those counts say "products", and a rebuild of
+ * the brands, pages… says what it wrote instead of "0 of 0" (UX-89). Null when it says nothing yet.
+ */
+export function reindexCount(
+  counts: Pick<ReindexResult, 'total' | 'processed' | 'failed'> & { written: number | null },
+  of = ' products indexed',
+): string | null {
+  const failed = counts.failed ? `, ${formatNumber(counts.failed)} failed` : '';
+  if (counts.total > 0) {
+    return `${formatNumber(counts.processed)} of ${formatNumber(counts.total)}${of}${failed}`;
+  }
+  return counts.written === null ? null : `${formatNumber(counts.written)} indexed${failed}`;
+}
+
 /** What a run did, in one line (null while it runs, or when its result says nothing). */
 export function jobOutcome(job: JobStatusDto): string | null {
   const reindex = reindexResult(job);
-  if (reindex) {
-    return `${formatNumber(reindex.processed)} of ${formatNumber(reindex.total)} indexed${
-      reindex.failed ? `, ${formatNumber(reindex.failed)} failed` : ''
-    }`;
-  }
+  if (reindex) return reindexCount(reindex);
   const imported = importResult(job);
   if (imported) {
     return `${formatCount(imported.successRows, 'row')} written${

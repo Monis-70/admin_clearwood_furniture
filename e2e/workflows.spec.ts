@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, settle, signIn, superAdmin, test, type FakeApi } from './fake-api';
 import { NOW } from './fixtures/kit';
+import { SEARCH_COUNTS } from './fixtures/system';
 
 /*
  * The top workflows end to end (Pass 4, U5), on the fake API's fixture world (a fresh world per
@@ -708,16 +709,20 @@ test.describe('job workflows (Pass 6)', () => {
     await expect(page.getByText('Rebuild queued').first()).toBeVisible();
     const progress = page.getByRole('group', { name: 'Search index rebuild' });
     await expect(progress.getByText('Waiting to start')).toBeVisible();
-    await expect(progress.getByText('Indexing 60 of 120')).toBeVisible({ timeout: 15_000 });
+    // The API counts products only (UX-89): "Everything" counts its products as it goes.
+    const products = SEARCH_COUNTS.PRODUCT;
+    await expect(
+      progress.getByText(`Indexing ${Math.ceil(products / 2)} of ${products}`),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(progress.getByText('Search index rebuilt')).toBeVisible({ timeout: 15_000 });
-    await expect(progress.getByText('120 of 120 indexed.')).toBeVisible();
+    await expect(progress.getByText(`${products} of ${products} products indexed.`)).toBeVisible();
     const newest = page
       .getByRole('list', { name: 'Recent rebuilds' })
       .getByRole('listitem')
       .first();
     await expect(newest).toContainText('Rebuilt');
     await expect(newest).toContainText('Everything');
-    await expect(newest).toContainText('120 of 120');
+    await expect(newest).toContainText(`${products} of ${products}`);
     const starts = api.calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/admin/jobs');
     expect(starts).toHaveLength(1);
     expect(starts[0]!.body).toEqual({ kind: 'search.reindex', options: { full: false } });

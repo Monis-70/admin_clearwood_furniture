@@ -21,11 +21,11 @@ import { registerSystem } from './system';
  *   jobs      jobs (over the catalog world's imports and collections and the system's rebuilds)
  */
 export function registerWorld(api: FakeApi): void {
-  const { rebuilds } = registerSystem(api);
+  const { rebuilds, searchCounts } = registerSystem(api);
   const { imports, collections } = registerCatalog(api);
   registerPricing(api);
   registerContent(api);
   registerPeople(api);
   registerOrders(api);
-  registerJobs(api, { imports, collections, rebuilds });
+  registerJobs(api, { imports, collections, rebuilds, searchCounts });
 }

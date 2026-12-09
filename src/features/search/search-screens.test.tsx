@@ -344,7 +344,7 @@ describe('SearchIndexScreen', () => {
     rebuilds = [rebuildRow({ id: 'sij_9' })];
     await nextPoll();
     expect(await within(progress).findByText('Search index rebuilt')).toBeInTheDocument();
-    expect(within(progress).getByText('40 of 40 indexed.')).toBeInTheDocument();
+    expect(within(progress).getByText('40 of 40 products indexed.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
     expect(within(list).getByText('Rebuilt')).toBeInTheDocument();
 
@@ -352,6 +352,58 @@ describe('SearchIndexScreen', () => {
     const reads = run.reads();
     await nextPoll();
     expect(run.reads()).toBe(reads);
+  });
+
+  it('says what a rebuild of the brands wrote: the API counts only products (UX-89)', async () => {
+    const queued = jobStatus({
+      id: 'sij_10',
+      kind: 'search.reindex',
+      options: { entityType: 'BRAND', full: false },
+    });
+    // backend reindexAll counts `total` and `processed` for products only.
+    const running: JobStatusDto = {
+      ...queued,
+      status: 'RUNNING',
+      startedAt: '2026-12-09T09:30:02.000Z',
+      progress: { processed: 0, total: 0 },
+    };
+    const done: JobStatusDto = {
+      ...running,
+      status: 'SUCCEEDED',
+      finishedAt: '2026-12-09T09:30:04.000Z',
+      result: { total: 0, processed: 0, written: 6, failed: 0, errors: [] },
+    };
+    let rebuilds: SearchIndexJobDto[] = [];
+    server.use(
+      http.get(
+        `${API}/admin/search/jobs`,
+        guarded(() => ok(rebuilds)),
+      ),
+    );
+    serveJobRun([queued, running, done]);
+    const user = userEvent.setup();
+    render(<SearchIndexScreen />, 'CATALOG_MANAGER', '/search/index');
+    await user.selectOptions(await screen.findByLabelText('What to rebuild'), 'BRAND');
+    const progress = await rebuild(user);
+
+    await nextPoll();
+    expect(await within(progress).findByText('Indexing')).toBeInTheDocument();
+    rebuilds = [
+      rebuildRow({
+        id: 'sij_10',
+        entityType: 'BRAND',
+        isFull: false,
+        total: 0,
+        processed: 0,
+        progress: null,
+        result: done.result,
+      }),
+    ];
+    await nextPoll();
+    expect(await within(progress).findByText('6 indexed.')).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
+    expect(within(list).getByText('6 indexed')).toBeInTheDocument();
+    expect(screen.queryByText(/0 of 0/)).not.toBeInTheDocument();
   });
 
   it('says each rebuild in words: when it was queued, and why one failed, word for word', async () => {

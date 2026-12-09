@@ -22,7 +22,7 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { JobProgress } from '../jobs/job-progress';
-import { jobOutcome, jobSubject, mayRunKind } from '../jobs/model';
+import { jobOutcome, jobSubject, mayRunKind, reindexCount, reindexWritten } from '../jobs/model';
 import { useJob, type JobOptions } from '../jobs/use-job';
 
 import { searchApi, searchKeys } from './api';
@@ -202,10 +202,14 @@ function SearchIndex() {
                       : 'Everything'}
                   </span>
                   {job.isFull ? <Badge tone="info">Full</Badge> : null}
-                  <span className="tabular">
-                    {formatNumber(job.processed)} of {formatNumber(job.total)}
-                    {job.failed ? `, ${formatNumber(job.failed)} failed` : ''}
-                  </span>
+                  {(() => {
+                    // A row of Products names them already; "Everything" counts its products.
+                    const count = reindexCount(
+                      { ...job, written: reindexWritten(job.result) },
+                      job.entityType ? '' : ' products',
+                    );
+                    return count ? <span className="tabular">{count}</span> : null;
+                  })()}
                   <span className="ml-auto text-muted-foreground">
                     {job.queuedAt
                       ? `Queued ${formatDateTime(job.queuedAt)}`
