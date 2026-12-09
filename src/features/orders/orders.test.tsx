@@ -440,8 +440,12 @@ describe('Orders', () => {
     expect(shipping).toHaveTextContent(
       /^Shipping: (Not shipped|Partly shipped|Shipped|Cancelled)$/,
     );
-    expect(shipping.nextElementSibling).toHaveTextContent('·');
-    expect(shipping.nextElementSibling!.nextElementSibling).toHaveTextContent(/^Placed /);
+    // The date has a line of its own, so a phone never ends a line on a separator.
+    const facts = shipping.parentElement!;
+    expect(facts).not.toHaveTextContent('·');
+    const placed = screen.getByText(/^Placed /);
+    expect(facts).not.toContainElement(placed);
+    expect(facts.nextElementSibling).toBe(placed);
   });
   it('names the order in the browser tab (UX-83)', async () => {
     server.use(
