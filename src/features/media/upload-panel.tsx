@@ -1,6 +1,6 @@
 'use client';
 
-import { FileImage, RotateCcw, Upload, X } from 'lucide-react';
+import { FileImage, FileText, Film, RotateCcw, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -125,7 +125,13 @@ function LocalPreview({ file }: { file: File }) {
     />
   ) : (
     <span className="flex size-12 shrink-0 items-center justify-center rounded bg-muted">
-      <FileImage aria-hidden className="size-5 text-muted-foreground" />
+      {file.type === 'application/pdf' ? (
+        <FileText aria-hidden className="size-5 text-muted-foreground" />
+      ) : file.type.startsWith('video/') ? (
+        <Film aria-hidden className="size-5 text-muted-foreground" />
+      ) : (
+        <FileImage aria-hidden className="size-5 text-muted-foreground" />
+      )}
     </span>
   );
 }

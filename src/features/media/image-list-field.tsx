@@ -14,6 +14,7 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { mediaApi, mediaKeys, renditionUrl } from './api';
 import { useImageUpload } from './image-field';
+import { FileGlyph } from './media-thumb';
 import { describeTypes } from './upload-queue';
 
 const MediaPicker = dynamic(() => import('./media-picker').then((m) => m.MediaPicker), {
@@ -206,16 +207,26 @@ function ImageRow({
   return (
     <li className="flex items-center gap-3 px-2 py-2">
       <span className="size-12 shrink-0 overflow-hidden rounded border bg-muted/40">
-        {asset.data ? (
+        {asset.data?.kind === 'IMAGE' ? (
           // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
           <img
             src={renditionUrl(asset.data, 200)}
             alt={asset.data.altText ?? ''}
             className="size-full object-cover"
           />
+        ) : asset.data ? (
+          <FileGlyph kind={asset.data.kind} label="" className="size-full p-0" />
         ) : null}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+      <span className="min-w-0 flex-1 text-sm">
+        <span className="block truncate">{name}</span>
+        {asset.data && asset.data.kind !== 'IMAGE' ? (
+          // 281913a: a document or a video in an image slot resolves to nothing.
+          <span className="block text-xs text-warning">
+            Not an image: customers see nothing here. Choose an image.
+          </span>
+        ) : null}
+      </span>
       {editable ? (
         <span className="flex shrink-0">
           <Button

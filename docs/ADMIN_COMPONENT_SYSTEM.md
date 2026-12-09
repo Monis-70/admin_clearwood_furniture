@@ -87,7 +87,8 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
 | `ColorInput` | `#RRGGBB` with swatch |
 | `CodeInput` | UPPER_SNAKE codes (attributes, tax classes, groups, coupons) with live formatting |
 | `EntityPicker` | async combobox for products (debounced `GET /catalog/products?q=`), categories (from the cached tree), collections, brands, attribute values, admin users (only with `system.user.read`) |
-| `MediaPicker` | library search/filter + inline upload; returns media ids; shows renditions, never storage keys |
+| `MediaPicker` | library search/filter + inline upload; returns media ids; shows renditions, never storage keys. `kinds`: an image slot (category, collection, banner, page, SEO) lists IMAGE media only; a product gallery lists every kind (281913a) |
+| `MediaThumb`, `FileGlyph` | an image's rendition, or a document's or a video's icon with its type (0272fea: stored as uploaded, no renditions), never a broken preview; the drawer and the upload hint carry "PDFs and videos now upload. They are stored as they are, without thumbnails or sizes." |
 | `RuleBuilder` | collection rules and discount conditions from the shared whitelists (fields/operators) |
 | `BlockForm` | per-block editor generated from `blockRegistry` config schemas, with media and entity pickers at the declared `mediaFields`/`referenceFields` paths |
 | `UnsavedChangesGuard` | blocks in-app navigation and `beforeunload` when a form is dirty |

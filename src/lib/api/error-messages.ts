@@ -131,6 +131,13 @@ const BY_CODE: Record<string, Rule> = {
     useServerMessage: true,
     action: 'fix-input',
   },
+  // 281913a: shown under the role the file was given.
+  MEDIA_KIND_NOT_ALLOWED: {
+    title: 'Not for this place',
+    message:
+      "This file can't be used here. A PDF can only be a dimension sheet, and a video only a video.",
+    action: 'fix-input',
+  },
   // 032a466: a body the server's parsers refuse; the admin never sends one, but if it ever does.
   MALFORMED_BODY: {
     title: 'The request could not be read',

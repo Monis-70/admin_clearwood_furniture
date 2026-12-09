@@ -26,6 +26,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { mediaApi, mediaKeys, renditionUrl, type MediaListQuery } from './api';
+import { FileGlyph, STORED_AS_UPLOADED } from './media-thumb';
 import { MEDIA_STATUS, fileTypeLabel, flattenFolders, formatBytes } from './model';
 import { UploadDropzone, UploadPanel } from './upload-panel';
 import { fileProblem, summarize } from './upload-queue';
@@ -182,8 +183,9 @@ function MediaLibrary() {
           dropText="Drag files here, or"
           onFiles={addFiles}
           hint={
-            config.data
-              ? [
+            config.data ? (
+              <>
+                {[
                   `up to ${config.data.maxUploadSizeMb} MB each`,
                   `${config.data.maxUploadFiles} at a time`,
                   f.folderId
@@ -191,8 +193,12 @@ function MediaLibrary() {
                     : null,
                 ]
                   .filter(Boolean)
-                  .join(' · ')
-              : undefined
+                  .join(' · ')}
+                {config.data.allowedDocMime.length + config.data.allowedVideoMime.length > 0 ? (
+                  <span className="block">{STORED_AS_UPLOADED}</span>
+                ) : null}
+              </>
+            ) : undefined
           }
         />
       ) : null}
@@ -382,12 +388,13 @@ function MediaTile({
               loading="lazy"
               className="size-full object-cover"
             />
-          ) : (
+          ) : asset.kind === 'IMAGE' ? (
             <span className="p-2 text-center text-xs text-muted-foreground">
-              {asset.kind === 'IMAGE'
-                ? (MEDIA_STATUS[asset.status]?.label ?? asset.status)
-                : fileTypeLabel(asset)}
+              {MEDIA_STATUS[asset.status]?.label ?? asset.status}
             </span>
+          ) : (
+            // 0272fea: a document or a video has no thumbnail: its icon and type.
+            <FileGlyph kind={asset.kind} label={fileTypeLabel(asset)} className="size-full" />
           )}
         </span>
         <span className="flex flex-col gap-0.5 p-2">

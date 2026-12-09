@@ -6,11 +6,13 @@ import type { UploadProgress } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 
 import {
+  HEIC_WORDS,
   createUploadQueue,
   describeTypes,
   fileProblem,
   productImageProblem,
   summarize,
+  uploadRefusal,
   type UploadQueue,
 } from './upload-queue';
 
@@ -302,6 +304,32 @@ describe('describeTypes', () => {
   it('names the API allow-list the way people know the formats', () => {
     expect(describeTypes(['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'])).toBe(
       'JPEG, PNG, WebP, SVG',
+    );
+  });
+});
+
+describe('an iPhone photo (d073e84)', () => {
+  const file = (name: string, type: string) => new File([new Uint8Array(8)], name, { type });
+  const refused = new ApiError({
+    status: 415,
+    code: 'UNSUPPORTED_FILE_TYPE',
+    message: 'The file is not an allowed type',
+    requestId: 'r-1',
+    method: 'POST',
+    path: '/admin/media/upload',
+  });
+
+  it('gets its words for the API’s 415, and for the same file stopped before sending', () => {
+    expect(uploadRefusal(file('IMG_0042.heif', 'image/heif'), refused)).toEqual({
+      title: 'Not uploaded',
+      message: HEIC_WORDS,
+    });
+    expect(
+      fileProblem(file('IMG_0042.HEIC', ''), { allowedMime: ['image/jpeg'], maxUploadSizeMb: 15 }),
+    ).toBe(HEIC_WORDS);
+    // Any other refused file keeps the refusal's own words.
+    expect(uploadRefusal(file('clip.mov', 'video/quicktime'), refused).message).not.toBe(
+      HEIC_WORDS,
     );
   });
 });

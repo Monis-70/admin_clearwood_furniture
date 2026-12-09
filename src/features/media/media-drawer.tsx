@@ -30,6 +30,7 @@ import { cachePolicy } from '@/lib/query/policies';
 import { EditorForm, SelectField, TextField, optionalText, textInput } from '../catalog/form-kit';
 
 import { mediaApi, mediaKeys, renditionUrl } from './api';
+import { FileGlyph, STORED_AS_UPLOADED } from './media-thumb';
 import { MEDIA_STATUS, USAGE_LABELS, fileTypeLabel, formatBytes, type FlatFolder } from './model';
 
 const TAG = /^[\w][\w .-]*$/;
@@ -145,6 +146,25 @@ function Detail({
             MEDIA_STATUS[asset.status]?.description ??
             'The server is still preparing this file.'}
         </Alert>
+      ) : null}
+      {!image ? (
+        // 0272fea: stored as uploaded, without thumbnails or sizes.
+        <div className="flex flex-col gap-2">
+          <FileGlyph
+            kind={asset.kind}
+            label={fileTypeLabel(asset)}
+            className="aspect-[4/3] w-full rounded-md border"
+          />
+          <p className="text-xs text-muted-foreground">{STORED_AS_UPLOADED}</p>
+          <a
+            href={asset.url}
+            target="_blank"
+            rel="noreferrer"
+            className="self-start text-sm font-medium underline underline-offset-4"
+          >
+            Open the file
+          </a>
+        </div>
       ) : null}
       {image && asset.status === 'READY' ? (
         <div className="flex flex-col gap-2">

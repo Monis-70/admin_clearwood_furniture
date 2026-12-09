@@ -22,7 +22,9 @@ import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
 import { mediaApi, mediaKeys, renditionUrl } from './api';
-import { describeTypes, fileProblem } from './upload-queue';
+import { FileGlyph } from './media-thumb';
+import { fileTypeLabel } from './model';
+import { describeTypes, fileProblem, uploadRefusal } from './upload-queue';
 
 const MediaPicker = dynamic(() => import('./media-picker').then((m) => m.MediaPicker), {
   ssr: false,
@@ -62,7 +64,7 @@ export function useImageUpload(enabled: boolean) {
       });
       return result.media.id;
     } catch (error) {
-      setProblem(describeError(error));
+      setProblem(uploadRefusal(file, error));
       return null;
     } finally {
       setProgress(null);
@@ -172,6 +174,12 @@ export function ImagePicker({
             <span className="px-2 text-center text-xs text-destructive">
               {describeError(asset.error).title}
             </span>
+          ) : asset.data.kind !== 'IMAGE' ? (
+            <FileGlyph
+              kind={asset.data.kind}
+              label={fileTypeLabel(asset.data)}
+              className="size-full"
+            />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
             <img
@@ -188,6 +196,12 @@ export function ImagePicker({
               {asset.data.width && asset.data.height
                 ? ` · ${asset.data.width} × ${asset.data.height}`
                 : ''}
+            </p>
+          ) : null}
+          {asset.data && asset.data.kind !== 'IMAGE' ? (
+            // 281913a: a document or a video in an image slot resolves to nothing.
+            <p className="text-xs font-medium text-warning">
+              Not an image: customers see nothing here. Choose an image.
             </p>
           ) : null}
           {editable ? (

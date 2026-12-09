@@ -22,7 +22,8 @@ import { useDebouncedValue } from '@/hooks/use-browser';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
 
-import { mediaApi, mediaKeys, renditionUrl } from './api';
+import { mediaApi, mediaKeys } from './api';
+import { MediaThumb } from './media-thumb';
 import { MEDIA_STATUS } from './model';
 import { MEASURED_IMAGE_TYPES as MEASURED } from './upload-queue';
 
@@ -35,6 +36,7 @@ import { MEASURED_IMAGE_TYPES as MEASURED } from './upload-queue';
  */
 export function MediaPicker({
   title = 'Choose images',
+  kinds = 'image',
   multiple = true,
   attachedIds,
   minSide = 0,
@@ -43,6 +45,11 @@ export function MediaPicker({
   busy,
 }: {
   title?: string;
+  /**
+   * 281913a: an image slot (a category, collection, banner, page or SEO image) lists IMAGE media
+   * only; a product gallery lists every kind (a PDF as a dimension sheet, a video as a video).
+   */
+  kinds?: 'image' | 'any';
   multiple?: boolean;
   attachedIds?: ReadonlySet<string>;
   /** The API's `minProductImageDimension` when choosing for a product gallery. */
@@ -55,7 +62,14 @@ export function MediaPicker({
   const term = useDebouncedValue(search.trim(), 300);
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<MediaAssetDto[]>([]);
-  const query = { page, limit: 24, kind: 'IMAGE', ...(term ? { search: term } : {}) };
+  const images = kinds === 'image';
+  const noun = images ? 'image' : 'file';
+  const query = {
+    page,
+    limit: 24,
+    ...(images ? { kind: 'IMAGE' } : {}),
+    ...(term ? { search: term } : {}),
+  };
   const library = useQuery({
     queryKey: mediaKeys.list(query),
     queryFn: ({ signal }) => mediaApi.list(query, signal),
@@ -78,7 +92,9 @@ export function MediaPicker({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {multiple
-              ? 'Select one or more images from the media library.'
+              ? images
+                ? 'Select one or more images from the media library.'
+                : 'Select one or more files from the media library: images, PDFs (a dimension sheet) and videos.'
               : 'Click the image to use.'}{' '}
             The existing files are linked, not copied.
           </DialogDescription>
@@ -86,8 +102,8 @@ export function MediaPicker({
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="search"
-            aria-label="Search images by name, title or alt text"
-            placeholder="Search images…"
+            aria-label={`Search ${noun}s by name, title or alt text`}
+            placeholder={`Search ${noun}s…`}
             value={search}
             onChange={(event) => {
               setPage(1);
@@ -100,7 +116,7 @@ export function MediaPicker({
         <div
           tabIndex={0}
           role="group"
-          aria-label="Library images"
+          aria-label={images ? 'Library images' : 'Library files'}
           className="min-h-0 flex-1 overflow-y-auto rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {library.isPending ? (
@@ -118,14 +134,14 @@ export function MediaPicker({
           ) : library.data.items.length === 0 ? (
             <EmptyState
               icon={ImageOff}
-              title={term ? 'No image matches' : 'The library is empty'}
-              description={term ? 'Try another word.' : 'Upload images first.'}
+              title={term ? `No ${noun} matches` : 'The library is empty'}
+              description={term ? 'Try another word.' : `Upload ${noun}s first.`}
               compact
             />
           ) : (
             <ul
               className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6"
-              aria-label="Images"
+              aria-label={images ? 'Images' : 'Files'}
             >
               {library.data.items.map((asset) => {
                 const on = chosen.some((a) => a.id === asset.id);
@@ -150,10 +166,9 @@ export function MediaPicker({
                         on ? 'border-primary' : 'border-transparent hover:border-input',
                       )}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-                      <img
-                        src={renditionUrl(asset, 200)}
-                        alt=""
+                      <MediaThumb
+                        media={asset}
+                        width={200}
                         loading="lazy"
                         className="aspect-square w-full bg-muted object-cover"
                       />
@@ -225,7 +240,7 @@ export function MediaPicker({
               loading={busy}
               onClick={() => void onChoose(chosen)}
             >
-              {`Use ${chosen.length || ''} image${chosen.length === 1 ? '' : 's'}`}
+              {`Use ${chosen.length || ''} ${noun}${chosen.length === 1 ? '' : 's'}`}
             </Button>
           ) : null}
         </DialogFooter>

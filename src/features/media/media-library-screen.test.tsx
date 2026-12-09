@@ -80,6 +80,12 @@ describe('Media library uploads', () => {
       </AuthGate>,
     );
     const zone = (await screen.findByText(/Drag files here, or/)).closest('div')!;
+    // 0272fea: PDFs are accepted here, so the staff sentence says how they are kept.
+    expect(
+      await within(zone).findByText(
+        'PDFs and videos now upload. They are stored as they are, without thumbnails or sizes.',
+      ),
+    ).toBeInTheDocument();
     const files = [
       new NodeFile([new Uint8Array(32)], 'banner.png', { type: 'image/png' }),
       new NodeFile([new Uint8Array(32)], 'care-guide.pdf', { type: 'application/pdf' }),
@@ -169,6 +175,8 @@ describe('Media library tiles', () => {
     expect(within(quarantined).getAllByText('Quarantined').length).toBeGreaterThan(0);
     const pdf = screen.getByText('care-guide.pdf').closest('li')!;
     expect(within(pdf).getByText('PDF document')).toBeInTheDocument();
+    // 0272fea: a file icon, never a broken preview.
+    expect(pdf.querySelector('img')).toBeNull();
     for (const code of ['UPLOADING', 'QUARANTINED', 'application/pdf']) {
       expect(screen.queryByText(code)).not.toBeInTheDocument();
     }

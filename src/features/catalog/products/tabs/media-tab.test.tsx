@@ -490,11 +490,130 @@ describe('Media & Gallery', () => {
     renderTab();
     await screen.findByText('No images yet');
     await user.click(screen.getByRole('button', { name: 'Select from media library' }));
-    const picker = await screen.findByRole('dialog', { name: /^Select images for / });
-    const images = await within(picker).findByRole('list', { name: 'Images' });
+    const picker = await screen.findByRole('dialog', { name: /^Select files for / });
+    const images = await within(picker).findByRole('list', { name: 'Files' });
     const buttons = await within(images).findAllByRole('button');
     expect(buttons[0]).toBeEnabled();
     expect(buttons[1]).toBeDisabled();
     expect(buttons[1]).toHaveTextContent('Too small (1200 × 900)');
+  });
+
+  const pdf = (): MediaAssetDto => ({
+    ...asset('med_sizes', 'sizes.pdf'),
+    kind: 'DOCUMENT',
+    mimeType: 'application/pdf',
+    width: null,
+    height: null,
+    isOptimized: false,
+  });
+  const serveLibrary = (...items: MediaAssetDto[]) =>
+    server.use(
+      http.get(
+        `${API}/admin/media`,
+        guarded(() =>
+          ok(items, 200, {
+            page: 1,
+            limit: 24,
+            total: items.length,
+            totalPages: 1,
+            hasNext: false,
+          }),
+        ),
+      ),
+    );
+  const choosePdf = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Select from media library' }));
+    const picker = await screen.findByRole('dialog', { name: /^Select files for / });
+    const files = await within(picker).findByRole('list', { name: 'Files' });
+    // 0272fea: a PDF has no thumbnail: its icon and type, never a broken image.
+    expect(within(files).getByText('PDF document')).toBeVisible();
+    expect(files.querySelector('img')).toBeNull();
+    await user.click(within(files).getByRole('button'));
+    await user.click(within(picker).getByRole('button', { name: 'Use 1 file' }));
+  };
+
+  it('adds a PDF from the library as a dimension sheet, offering only the roles a PDF can fill (281913a)', async () => {
+    serveLibrary(pdf());
+    const user = userEvent.setup();
+    renderTab();
+    await screen.findByText('No images yet');
+    await choosePdf(user);
+
+    const card = await within(gallery()).findByRole('listitem', { name: /sizes\.pdf/ });
+    expect(within(card).getByText('Dimension sheet')).toBeVisible();
+    expect(within(card).queryByRole('button', { name: /Make primary/ })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: /Edit details/ }));
+    const sheet = await screen.findByRole('dialog', { name: /File 1 details/ });
+    const role = within(sheet).getByLabelText('Role');
+    expect(
+      within(role)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Dimension sheet']);
+    expect(
+      within(sheet).getByText(
+        'PDFs and videos now upload. They are stored as they are, without thumbnails or sizes.',
+      ),
+    ).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+    await waitFor(() => expect(attachCalls()).toEqual([attached('med_sizes', 'DIMENSION_SHEET')]));
+  });
+
+  it('shows MEDIA_KIND_NOT_ALLOWED on the refused file and moves focus to its details (281913a)', async () => {
+    serveLibrary(pdf());
+    server.use(
+      http.post(
+        `${API}/admin/products/:productId/media`,
+        guarded(
+          () =>
+            errorBody(
+              422,
+              'MEDIA_KIND_NOT_ALLOWED',
+              'A document cannot be the product\u2019s gallery',
+              {
+                mediaId: 'med_sizes',
+                kind: 'DOCUMENT',
+                role: 'GALLERY',
+                allowedRoles: ['DIMENSION_SHEET'],
+                field: 'items.0.role',
+              },
+            ),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderTab();
+    await screen.findByText('No images yet');
+    await choosePdf(user);
+    await user.click(screen.getByRole('button', { name: 'Save gallery' }));
+
+    const words =
+      "This file can't be used here. A PDF can only be a dimension sheet, and a video only a video.";
+    const card = await within(gallery()).findByRole('listitem', { name: /sizes\.pdf/ });
+    expect(await within(card).findByText(words)).toBeVisible();
+    const details = within(card).getByRole('button', { name: /Edit details/ });
+    await waitFor(() => expect(details).toHaveFocus());
+    expect(details).toHaveAccessibleDescription(words);
+    // On the file, not at the foot of the gallery as well.
+    expect(screen.getAllByText(words)).toHaveLength(1);
+  });
+
+  it('gives an iPhone photo its words instead of an unknown type (d073e84)', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    renderTab();
+    await screen.findByText('No images yet');
+    const heic = new NodeFile([new Uint8Array(64)], 'IMG_0042.HEIC', {
+      type: '',
+    }) as unknown as File;
+    await user.upload(screen.getByLabelText('Upload images'), [heic]);
+    const uploads = screen.getByRole('region', { name: 'Uploads' });
+    expect(
+      await within(uploads).findByText(
+        "Not uploaded: iPhone photos (HEIC) can't be uploaded yet. Save it as JPEG (on an iPhone: Settings → Camera → Formats → Most Compatible) and upload it again.",
+      ),
+    ).toBeInTheDocument();
+    expect(callsTo('/api/v1/admin/media/upload', 'POST')).toHaveLength(0);
   });
 });

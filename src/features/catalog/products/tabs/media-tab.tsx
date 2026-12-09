@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 import type { MediaAssetDto, ProductMediaItemDto } from '@shared/types/media';
 
+import { useRefusalFocus } from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { EmptyState, ErrorState } from '@/components/patterns/states';
@@ -19,8 +20,10 @@ import { formatCount } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { mapServerErrors } from '@/lib/validation/server-errors';
 
 import { mediaApi, mediaKeys, renditionUrl } from '@/features/media/api';
+import { FileGlyph } from '@/features/media/media-thumb';
 import { UploadDropzone, UploadPanel } from '@/features/media/upload-panel';
 import {
   describeTypes,
@@ -111,13 +114,7 @@ function ReadOnlyGallery({ product }: { product: AdminProductDetailDto }) {
         >
           {items.map((item) => (
             <li key={item.id} className="overflow-hidden rounded-md border">
-              {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-              <img
-                src={item.url}
-                alt=""
-                className="aspect-square w-full bg-muted object-cover"
-                loading="lazy"
-              />
+              <ReadOnlyThumb url={item.url} role={item.role} />
               <p className="px-2 py-1 text-xs">
                 {ROLE_LABELS[item.role as keyof typeof ROLE_LABELS] ?? item.role}
               </p>
@@ -126,6 +123,34 @@ function ReadOnlyGallery({ product }: { product: AdminProductDetailDto }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * The read-only gallery's rows carry no file kind (an ask), so a VIDEO row shows the video glyph
+ * (only a video fills it) and any other file the browser cannot show as an image falls back to a
+ * glyph (0272fea): never a broken image.
+ */
+function ReadOnlyThumb({ url, role }: { url: string; role: string }) {
+  const [file, setFile] = useState(role === 'VIDEO');
+  if (file) {
+    return (
+      <FileGlyph
+        kind={role === 'VIDEO' || role === 'THREE_SIXTY' ? 'VIDEO' : 'DOCUMENT'}
+        label={role === 'VIDEO' || role === 'THREE_SIXTY' ? 'Video' : 'Document'}
+        className="aspect-square w-full"
+      />
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/no-noninteractive-element-interactions -- static export (no image optimiser); onError is the load failure, not an interaction
+    <img
+      src={url}
+      alt=""
+      className="aspect-square w-full bg-muted object-cover"
+      loading="lazy"
+      onError={() => setFile(true)}
+    />
   );
 }
 
@@ -148,6 +173,9 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 281913a: the file being saved when a refusal came, so a refused role shows on its card.
+  const saving = useRef<string | null>(null);
+  const [refusedId, setRefusedId] = useState<string | null>(null);
 
   const gallery = useQuery({
     queryKey: mediaKeys.product(product.id),
@@ -230,6 +258,7 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
     // Primary last), then the order. A refusal stops there; what came before it is stored.
     mutationFn: async () => {
       for (const entry of plan.attach) {
+        saving.current = entry.id;
         try {
           await mediaApi.attach(product.id, [
             { mediaId: entry.mediaId, role: entry.role, ...entry.fields },
@@ -239,9 +268,14 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
           if (!(isApiError(error) && error.status === 409)) throw error;
         }
       }
+      saving.current = null;
       for (const id of plan.detach) await mediaApi.detach(product.id, id);
       for (const asset of plan.assets) await mediaApi.update(asset.mediaId, asset.patch);
-      for (const item of plan.items) await mediaApi.updateItem(product.id, item.id, item.patch);
+      for (const item of plan.items) {
+        saving.current = item.id;
+        await mediaApi.updateItem(product.id, item.id, item.patch);
+      }
+      saving.current = null;
       if (!plan.reorder) return;
       // Added images have ids only now: read them back by their file.
       const stored = await mediaApi.productMedia(product.id);
@@ -260,8 +294,19 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
       notifySuccess('Gallery saved');
     },
     // What was applied before a refusal is saved; the rest stays as unsaved changes.
-    onError: () => void refresh(),
+    onError: () => {
+      setRefusedId(saving.current);
+      void refresh();
+    },
   });
+  // MEDIA_KIND_NOT_ALLOWED names the role (`items.0.role` attaching, `role` editing): its words
+  // show on that file's card and in its details, and focus goes to its details button.
+  const roleWords = (() => {
+    const fields = mapServerErrors(save.error)?.fields;
+    return fields?.['items.0.role'] ?? fields?.role ?? null;
+  })();
+  const roleRefusal = roleWords && refusedId ? { id: refusedId, words: roleWords } : null;
+  useRefusalFocus(save.error, roleRefusal ? `gallery-details-${roleRefusal.id}` : null);
 
   /** Library files join the draft; they are attached when the gallery is saved. */
   const choose = (assets: MediaAssetDto[]) => {
@@ -442,6 +487,7 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
                 dragging={dragFrom === index}
                 dropTarget={dropAt === index && dragFrom !== null && dragFrom !== index}
                 canDeleteFile={canDeleteFile && !draftItem.added}
+                roleRefusal={roleRefusal?.id === item.id ? roleRefusal.words : null}
                 onChange={(change) => edit(item.id, change)}
                 onMove={(to) => move(index, to)}
                 onPreview={() => setDialog({ kind: 'preview', index })}
@@ -472,7 +518,7 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
 
       {dirty || save.isPending || save.error ? (
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 border-t bg-background px-1 py-3">
-          <FormAlert error={save.error} />
+          <FormAlert error={roleRefusal ? null : save.error} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span role="status" className="mr-auto text-sm text-muted-foreground">
               {dirty
@@ -506,7 +552,9 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
 
       {dialog?.kind === 'picker' ? (
         <MediaPicker
-          title={`Select images for ${product.name}`}
+          title={`Select files for ${product.name}`}
+          // 281913a: a PDF can be a dimension sheet and a video a video, so every kind is listed.
+          kinds="any"
           attachedIds={new Set(staying.map((entry) => entry.item.mediaId))}
           minSide={minSide}
           onClose={() => setDialog(null)}
@@ -529,6 +577,7 @@ function ManagedGallery({ product }: { product: AdminProductDetailDto }) {
           index={entries.indexOf(dialogItem)}
           scopes={scopes}
           canEditFile={canEditFile}
+          roleRefusal={roleRefusal?.id === dialogItem.item.id ? roleRefusal.words : null}
           onChange={(change) => edit(dialogItem.item.id, change)}
           onClose={() => setDialog(null)}
         />

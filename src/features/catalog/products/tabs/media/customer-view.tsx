@@ -13,6 +13,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { mediaApi, mediaKeys, type GalleryQuery } from '@/features/media/api';
+import { FileGlyph } from '@/features/media/media-thumb';
 
 import { isLive } from '../../model';
 
@@ -118,15 +119,30 @@ export function CustomerView({
                       .filter((source) => source.format === 'WEBP')
                       .sort((a, b) => a.width - b.width)
                       .find((source) => source.width >= 200)?.url ?? entry.url;
+                  // 0272fea: a document or a video has no size and no renditions (the public
+                  // gallery item carries no kind: an ask).
+                  const file = entry.width === null && entry.sources.length === 0;
                   return (
                     <li key={entry.productMediaId} className="flex flex-col gap-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-                      <img
-                        src={thumb}
-                        alt={entry.alt ?? ''}
-                        loading="lazy"
-                        className="aspect-square w-full rounded bg-muted object-cover"
-                      />
+                      {file ? (
+                        <FileGlyph
+                          kind={
+                            entry.role === 'VIDEO' || entry.role === 'THREE_SIXTY'
+                              ? 'VIDEO'
+                              : 'DOCUMENT'
+                          }
+                          label={ROLE_LABELS[entry.role] ?? entry.role}
+                          className="aspect-square w-full rounded"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
+                        <img
+                          src={thumb}
+                          alt={entry.alt ?? ''}
+                          loading="lazy"
+                          className="aspect-square w-full rounded bg-muted object-cover"
+                        />
+                      )}
                       <span className="flex flex-wrap items-center gap-1 text-xs">
                         <span className="tabular">{index + 1}.</span>
                         <Badge tone={entry.role === 'PRIMARY' ? 'brand' : 'neutral'}>

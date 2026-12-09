@@ -37,6 +37,8 @@ describe('ConfigEditor image fields', () => {
         guarded(() =>
           ok({
             id: 'med_hero',
+            kind: 'IMAGE',
+            status: 'READY',
             url: 'http://localhost/media/hero.jpg',
             variants: [],
             originalName: 'hero.jpg',

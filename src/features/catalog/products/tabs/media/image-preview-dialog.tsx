@@ -17,7 +17,8 @@ import {
 import { cn } from '@/lib/utils';
 
 import { renditionUrl } from '@/features/media/api';
-import { formatBytes } from '@/features/media/model';
+import { FileGlyph, STORED_AS_UPLOADED } from '@/features/media/media-thumb';
+import { fileTypeLabel, formatBytes } from '@/features/media/model';
 
 import { DEVICE_LABELS, ROLE_LABELS, type DraftItem } from './gallery-model';
 
@@ -70,7 +71,7 @@ export function ImagePreviewDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            Image {index + 1} of {entries.length}
+            {media.kind === 'IMAGE' ? 'Image' : 'File'} {index + 1} of {entries.length}
           </DialogTitle>
           <DialogDescription className="truncate">{media.originalName}</DialogDescription>
         </DialogHeader>
@@ -81,17 +82,33 @@ export function ImagePreviewDialog({
               zoomed ? 'max-h-[70dvh] overflow-auto' : 'flex items-center justify-center',
             )}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-            <img
-              key={item.id}
-              src={renditionUrl(media, 1600)}
-              alt={alt}
-              decoding="async"
-              className={cn(
-                zoomed ? 'max-w-none' : 'max-h-[60dvh] w-auto max-w-full object-contain',
-              )}
-              style={zoomed && media.width ? { width: `${Math.min(media.width, 3200)}px` } : {}}
-            />
+            {media.kind === 'IMAGE' ? (
+              // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser
+              <img
+                key={item.id}
+                src={renditionUrl(media, 1600)}
+                alt={alt}
+                decoding="async"
+                className={cn(
+                  zoomed ? 'max-w-none' : 'max-h-[60dvh] w-auto max-w-full object-contain',
+                )}
+                style={zoomed && media.width ? { width: `${Math.min(media.width, 3200)}px` } : {}}
+              />
+            ) : (
+              // 0272fea: a document or a video has no rendition; it opens as it was uploaded.
+              <span className="flex flex-col items-center gap-3 p-6 text-center">
+                <FileGlyph kind={media.kind} label={fileTypeLabel(media)} className="size-40" />
+                <span className="max-w-sm text-xs text-muted-foreground">{STORED_AS_UPLOADED}</span>
+                <a
+                  href={media.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm font-medium underline underline-offset-4"
+                >
+                  Open the file
+                </a>
+              </span>
+            )}
           </div>
           <div className="flex flex-col gap-3 text-sm">
             <div className="flex flex-wrap gap-1">

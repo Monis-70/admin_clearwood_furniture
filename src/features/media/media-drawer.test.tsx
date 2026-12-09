@@ -81,6 +81,18 @@ describe('MediaDrawer', () => {
     expect(within(pdf).queryByLabelText(/Alt text/)).not.toBeInTheDocument();
     expect(within(pdf).queryByRole('button', { name: 'Regenerate sizes' })).not.toBeInTheDocument();
     expect(within(pdf).getByRole('button', { name: 'Replace file…' })).toBeInTheDocument();
+    // 0272fea: its icon and the staff sentence, never a broken preview.
+    expect(pdf.querySelector('img')).toBeNull();
+    expect(within(pdf).getAllByText('PDF document').length).toBeGreaterThan(0);
+    expect(
+      within(pdf).getByText(
+        'PDFs and videos now upload. They are stored as they are, without thumbnails or sizes.',
+      ),
+    ).toBeVisible();
+    expect(within(pdf).getByRole('link', { name: 'Open the file' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
     unmount();
 
     renderDrawer(asset({ id: 'med_img', originalName: 'sofa.jpg' }));

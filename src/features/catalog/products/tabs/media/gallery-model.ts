@@ -1,5 +1,5 @@
 import type { AdminVariantDto } from '@shared/types/catalogAdmin';
-import type { DeviceTarget, MediaRole } from '@shared/enums';
+import type { DeviceTarget, MediaKind, MediaRole } from '@shared/enums';
 import type { MediaUpdateInput, ProductMediaUpdateInput } from '@shared/schemas/media';
 import type { FocalPoint, MediaAssetDto, ProductMediaItemDto } from '@shared/types/media';
 
@@ -32,6 +32,24 @@ export const DEVICE_LABELS: Readonly<Record<DeviceTarget, string>> = {
   MOBILE: 'Phones only',
   DESKTOP: 'Desktop only',
 };
+
+/**
+ * 281913a: the roles each kind of file can fill, the backend's ROLES_BY_KIND
+ * (product-media.service.ts; not in `shared`, an ask). A document is a dimension sheet, a video
+ * plays as a video or a 360° view, an image fills every slot that shows a picture.
+ */
+export const ROLES_BY_KIND: Readonly<Record<MediaKind, readonly MediaRole[]>> = {
+  IMAGE: ['PRIMARY', 'HOVER', 'GALLERY', 'LIFESTYLE', 'DIMENSION_SHEET', 'THREE_SIXTY'],
+  VIDEO: ['VIDEO', 'THREE_SIXTY'],
+  DOCUMENT: ['DIMENSION_SHEET'],
+};
+
+/** The role a file joins a gallery with: Primary for a gallery's first image, else its kind's. */
+function firstRole(kind: MediaKind, hasPrimary: boolean): MediaRole {
+  if (kind === 'DOCUMENT') return 'DIMENSION_SHEET';
+  if (kind === 'VIDEO') return 'VIDEO';
+  return hasPrimary ? 'GALLERY' : 'PRIMARY';
+}
 
 export interface DraftItem {
   /** The stored row's id, or `new:<mediaId>` for an image added in this draft. */
@@ -133,7 +151,7 @@ export function addImages(
     next.push({
       id: `${NEW}${asset.id}`,
       mediaId: asset.id,
-      role: primary ? 'GALLERY' : 'PRIMARY',
+      role: firstRole(asset.kind, primary),
       altText: '',
       deviceTarget: 'ALL',
       scope: '',

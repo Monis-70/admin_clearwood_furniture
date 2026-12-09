@@ -13,6 +13,7 @@ import type { DragEvent } from 'react';
 
 import type { ProductMediaItemDto } from '@shared/types/media';
 
+import { FieldRefusal } from '@/components/patterns/form/field-refusal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,7 +27,7 @@ import { Input } from '@/components/ui/input';
 import { productMediaUpdateLimits } from '@/config/limits/media';
 import { cn } from '@/lib/utils';
 
-import { renditionUrl } from '@/features/media/api';
+import { MediaThumb } from '@/features/media/media-thumb';
 
 import { DEVICE_LABELS, ROLE_LABELS, type DraftItem } from './gallery-model';
 
@@ -47,6 +48,8 @@ export interface GalleryCardProps {
   dragging: boolean;
   dropTarget: boolean;
   canDeleteFile: boolean;
+  /** 281913a: the API refused this file's role (MEDIA_KIND_NOT_ALLOWED), in its words. */
+  roleRefusal?: string | null;
   onChange(change: Partial<Omit<DraftItem, 'id'>>): void;
   onMove(to: number): void;
   onPreview(): void;
@@ -73,6 +76,7 @@ export function GalleryCard({
   dragging,
   dropTarget,
   canDeleteFile,
+  roleRefusal,
   onChange,
   onMove,
   onPreview,
@@ -109,10 +113,9 @@ export function GalleryCard({
           onClick={onPreview}
           className="block w-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimiser */}
-          <img
-            src={renditionUrl(item.media, 480)}
-            alt=""
+          <MediaThumb
+            media={item.media}
+            width={480}
             className={cn('aspect-[4/3] w-full bg-muted object-cover', trashed && 'grayscale')}
             loading="lazy"
             decoding="async"
@@ -151,6 +154,7 @@ export function GalleryCard({
         </span>
       </div>
       <div className="flex flex-col gap-2 p-3">
+        <FieldRefusal id={`gallery-role-${draft.id}-refusal`} message={roleRefusal} />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium" title={item.media.originalName}>
             {item.media.originalName}
@@ -197,7 +201,8 @@ export function GalleryCard({
               />
             </label>
             <div className="flex flex-wrap items-center gap-1">
-              {primary ? null : (
+              {/* 281913a: only an image can be the primary. */}
+              {primary || item.media.kind !== 'IMAGE' ? null : (
                 <Button
                   type="button"
                   size="sm"
@@ -213,7 +218,9 @@ export function GalleryCard({
                 type="button"
                 size="sm"
                 variant="ghost"
+                id={`gallery-details-${draft.id}`}
                 aria-label={`Edit details of image ${n}`}
+                aria-describedby={roleRefusal ? `gallery-role-${draft.id}-refusal` : undefined}
                 onClick={onDetails}
               >
                 <Pencil aria-hidden />

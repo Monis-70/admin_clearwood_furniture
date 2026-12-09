@@ -43,6 +43,8 @@ function Harness({
 
 const asset = (id: string, name: string) => ({
   id,
+  kind: 'IMAGE',
+  status: 'READY',
   url: `http://localhost/media/${name}`,
   variants: [],
   originalName: name,
@@ -116,6 +118,41 @@ const render = (
 };
 
 describe('ImageField', () => {
+  it('chooses from images only, and says a stored file that is not an image shows nothing (281913a)', async () => {
+    let asked: URLSearchParams | null = null;
+    server.use(
+      http.get(
+        `${API}/admin/media/med_doc`,
+        guarded(() =>
+          ok({
+            ...asset('med_doc', 'care-guide.pdf'),
+            kind: 'DOCUMENT',
+            mimeType: 'application/pdf',
+            width: null,
+            height: null,
+          }),
+        ),
+      ),
+      http.get(
+        `${API}/admin/media`,
+        guarded((_account, request) => {
+          asked = new URL(request.url).searchParams;
+          return ok([], 200, { page: 1, limit: 24, total: 0, totalPages: 0, hasNext: false });
+        }),
+      ),
+    );
+    const { container } = render('CATALOG_MANAGER', 'med_doc');
+    expect(
+      await screen.findByText('Not an image: customers see nothing here. Choose an image.'),
+    ).toBeVisible();
+    expect(screen.getByText('PDF document')).toBeVisible();
+    expect(container.querySelector('img')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /Choose from library/ }));
+    await screen.findByRole('dialog', { name: /^Choose the / });
+    await waitFor(() => expect(asked?.get('kind')).toBe('IMAGE'));
+  });
+
   it('uploads a JPEG, shows it, and stores only its media id', async () => {
     const { container } = render('CATALOG_MANAGER');
     expect(await screen.findByText('No image')).toBeInTheDocument();

@@ -206,10 +206,9 @@ export function createUploadQueue(options: UploadQueueOptions = {}): UploadQueue
           patch(item.id, { status: 'queued', loaded: 0 });
           pause(error.retryAfterSeconds);
         } else {
-          const presentation = describeError(error);
           patch(item.id, {
             status: 'failed',
-            error: { title: presentation.title, message: presentation.message },
+            error: uploadRefusal(item.file, error),
             retryable: retryableFailure(error),
           });
         }
@@ -379,6 +378,24 @@ export function describeTypes(mimeTypes: readonly string[]): string {
 }
 
 /**
+ * d073e84: an iPhone photo (HEIC or HEIF) is refused with 415; these words name the way out, for
+ * the API's refusal and for the same file stopped before it is sent.
+ */
+export const HEIC_WORDS =
+  "iPhone photos (HEIC) can't be uploaded yet. Save it as JPEG (on an iPhone: Settings → Camera → Formats → Most Compatible) and upload it again.";
+
+const HEIC = /\.(heic|heif)$/i;
+
+/** The words for a refused upload of this file: an iPhone photo's own, else the refusal's. */
+export function uploadRefusal(file: File, error: unknown): { title: string; message: string } {
+  if (HEIC.test(file.name) && isApiError(error) && error.status === 415) {
+    return { title: 'Not uploaded', message: HEIC_WORDS };
+  }
+  const { title, message } = describeError(error);
+  return { title, message };
+}
+
+/**
  * The API's limits applied before sending, so an obvious refusal costs no request. The API still
  * checks the real contents (magic bytes) and size, so this is a convenience, never the guard.
  */
@@ -388,6 +405,7 @@ export function fileProblem(
 ): string | null {
   if (file.size === 0) return 'The file is empty.';
   if (limits.allowedMime.length > 0 && !limits.allowedMime.includes(file.type)) {
+    if (HEIC.test(file.name)) return HEIC_WORDS;
     return `Not an accepted type (${file.type || 'unknown'}). Use ${describeTypes(limits.allowedMime)}.`;
   }
   const maxBytes = limits.maxUploadSizeMb * 1_048_576;
