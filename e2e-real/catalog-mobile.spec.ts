@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { RUN, expectAccessible, signInAsSuperAdmin } from './stack';
+import { RUN, expectAccessible, expectFitsWidth, signInAsSuperAdmin } from './stack';
 
 /**
  * The catalogue on a phone (Pixel 7) against the real local API: lists as cards, the product
@@ -85,8 +85,7 @@ test('the media picker opens and fits the screen @mobile', async ({ page }) => {
   await page.getByRole('button', { name: 'Select from media library' }).click();
   const picker = page.getByRole('dialog', { name: /^Select files for E2E Mobile/ });
   await expect(picker.getByRole('list', { name: 'Files' })).toBeVisible();
-  const box = await picker.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectFitsWidth(page, picker);
   await expectAccessible(page);
   await picker.getByRole('button', { name: 'Cancel' }).click();
   await expect(picker).toBeHidden();
@@ -120,8 +119,7 @@ test('low stock and the adjust dialog @mobile', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Adjust stock' });
   await dialog.getByLabel('Quantity').fill('2');
   await expect(dialog.getByText(/Stock goes from \d+ to \d+/)).toBeVisible();
-  const box = await dialog.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectFitsWidth(page, dialog);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expectNoSideScroll(page);

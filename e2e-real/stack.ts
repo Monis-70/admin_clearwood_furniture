@@ -52,6 +52,16 @@ export function appears(locator: Locator, timeout = 8_000): Promise<boolean> {
   );
 }
 
+/**
+ * The element fits the screen's width, to the pixel: a sheet measured as it slides in can be a hair
+ * wider than the phone (412.00003 px on 412) without anything scrolling sideways.
+ */
+export async function expectFitsWidth(page: Page, locator: Locator): Promise<void> {
+  const box = await locator.boundingBox();
+  expect(box, 'the element is on screen').not.toBeNull();
+  expect(Math.round(box!.width)).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
 /** Every API answer the page received, to assert there were no failures or duplicates. */
 export function trackApi(page: Page) {
   const calls: { method: string; path: string; status: number }[] = [];

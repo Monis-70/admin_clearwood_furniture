@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { expectAccessible, signInAsSuperAdmin } from './stack';
+import { expectAccessible, expectFitsWidth, signInAsSuperAdmin } from './stack';
 
 /**
  * The important workflows on a phone (Pixel 7) against the real local API: the drawer, dashboard
@@ -51,8 +51,7 @@ test('enquiries list and detail @mobile', async ({ page }) => {
   await cards.getByRole('button', { name: /DEV Meera Iyer/ }).click();
   const sheet = page.getByRole('dialog', { name: /DEV Meera Iyer/ });
   await expect(sheet.getByText(/teak veneer/)).toBeVisible();
-  const box = await sheet.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectFitsWidth(page, sheet);
   await expectAccessible(page);
 });
 

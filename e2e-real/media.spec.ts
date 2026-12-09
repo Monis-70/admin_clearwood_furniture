@@ -11,7 +11,7 @@ import {
   trashProduct,
   uniquePng,
 } from './catalog-helpers';
-import { RUN, expectAccessible, signInAsSuperAdmin } from './stack';
+import { RUN, expectAccessible, expectFitsWidth, signInAsSuperAdmin } from './stack';
 
 /**
  * Media & Gallery against the real local API: real uploads (one file per request, two at a
@@ -633,8 +633,7 @@ test('11. the gallery on a phone: upload, reorder, details sheet, preview @mobil
   await page.getByRole('button', { name: 'Move image 2 earlier' }).click();
   await page.getByRole('button', { name: 'Edit details of image 1' }).click();
   const sheet = page.getByRole('dialog', { name: 'Image 1 details' });
-  const box = await sheet.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectFitsWidth(page, sheet);
   await sheet.getByLabel('Alt text on this product').fill('E2E phone view');
   await sheet.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Save gallery' }).click();
@@ -647,8 +646,7 @@ test('11. the gallery on a phone: upload, reorder, details sheet, preview @mobil
   await page.getByRole('button', { name: 'Preview image 1' }).click();
   const preview = page.getByRole('dialog', { name: 'Image 1 of 2' });
   await expect(preview).toBeVisible();
-  const previewBox = await preview.boundingBox();
-  expect(previewBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectFitsWidth(page, preview);
   await preview.getByRole('button', { name: 'Next image' }).click();
   await expect(page.getByRole('dialog', { name: 'Image 2 of 2' })).toBeVisible();
   await page.keyboard.press('Escape');
