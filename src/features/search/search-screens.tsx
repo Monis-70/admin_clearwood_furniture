@@ -225,10 +225,10 @@ function Insights() {
             </CardHeader>
             <CardContent>
               <table className="w-full text-sm">
-                <caption className="sr-only">Searches per day</caption>
+                <caption className="sr-only">Searches per day (India time)</caption>
                 <thead>
                   <tr className="text-left text-muted-foreground">
-                    <th className="py-1 font-medium">Day</th>
+                    <th className="py-1 font-medium">Day (India time)</th>
                     <th className="py-1 text-right font-medium">Searches</th>
                     <th className="py-1 text-right font-medium">No result</th>
                   </tr>

@@ -389,8 +389,33 @@ const BY_CODE: Record<string, Rule> = {
     useServerMessage: true,
     action: 'fix-input',
     tone: 'warning',
+    fromDetails: (error) => {
+      const kind = invalidDateKind(error.details);
+      return kind === 'day' ? DAY_WORDS : kind === 'dateTime' ? DATE_TIME_WORDS : null;
+    },
   },
 };
+
+/** L5: a day that does not exist, in a list filter or a report (`2027-02-30`). */
+export const DAY_WORDS = 'Pick a date that exists.';
+/** L5: a date and time that does not exist, typed as a moment or a window edge. */
+export const DATE_TIME_WORDS = 'Pick a date and time that exist.';
+
+/**
+ * Which of the two a 422's first `invalid_date` issue is about: the admin sends days only in the
+ * query (filters, report ranges) and dates with a time only in the body (S4, backend 3b88cef).
+ */
+export function invalidDateKind(details: unknown): 'day' | 'dateTime' | null {
+  if (!Array.isArray(details)) return null;
+  const issue = details.find(
+    (item): item is { location?: unknown } =>
+      typeof item === 'object' &&
+      item !== null &&
+      (item as { code?: unknown }).code === 'invalid_date',
+  );
+  if (!issue) return null;
+  return issue.location === 'query' ? 'day' : 'dateTime';
+}
 
 const BY_STATUS: Record<number, Rule> = {
   400: { title: 'The request could not be processed', action: 'contact-admin' },

@@ -1,15 +1,22 @@
-/** An ISO instant to a `datetime-local` value in the admin's time zone ('' when unset). */
+import { istDateTimeLocal, istLocalToInstant } from '@/lib/format/datetime';
+
+/** An instant as a `datetime-local` value in India time, whatever the browser's zone ('' when unset). */
 export function dateTimeLocal(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return istDateTimeLocal(iso);
 }
 
-/** A `datetime-local` value to an ISO instant; null when empty or invalid. */
+/**
+ * A `datetime-local` value as a request sends it: as typed, India wall-clock time with no zone,
+ * which the API reads as IST (backend 0493f94, L5); null when empty or not a real date and time.
+ */
 export function fromDateTimeLocal(value: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  return value && istLocalToInstant(value) ? value : null;
+}
+
+/**
+ * A `datetime-local` value as the instant it names in India, for a value stored as it is sent
+ * (a block's config, read by the storefront, holds an ISO instant: `z.string().datetime()`).
+ */
+export function instantFromDateTimeLocal(value: string): string | null {
+  return (value && istLocalToInstant(value)?.toISOString()) || null;
 }

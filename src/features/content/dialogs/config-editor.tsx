@@ -24,7 +24,7 @@ import {
   type Choice,
 } from '../lookups';
 
-import { dateTimeLocal, fromDateTimeLocal } from './datetime';
+import { dateTimeLocal, instantFromDateTimeLocal } from './datetime';
 
 /*
  * A block's settings form, generated from its shared Zod config schema (the same registry the API
@@ -352,7 +352,7 @@ function Field({
             type="datetime-local"
             className="max-w-60"
             value={dateTimeLocal(value as string | undefined)}
-            onChange={(e) => onChange(fromDateTimeLocal(e.target.value))}
+            onChange={(e) => onChange(instantFromDateTimeLocal(e.target.value))}
           />
         </Labelled>
       );

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { productsRoutes } from '@/lib/api/routes/products';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatDateTime, istLocalToInstant } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
 import { PUBLICATION } from '../../model';
@@ -219,9 +219,10 @@ export function PublishingTab({ product }: { product: AdminProductDetailDto }) {
                 </div>
                 <Button
                   variant="outline"
-                  disabled={!ready || !publishAt}
+                  disabled={!ready || !istLocalToInstant(publishAt)}
                   loading={actions.publish.isPending}
-                  onClick={() => actions.publish.mutate(new Date(publishAt).toISOString())}
+                  // Sent as typed: India wall-clock time, which the API reads as IST (L5).
+                  onClick={() => actions.publish.mutate(publishAt)}
                 >
                   Schedule
                 </Button>

@@ -1,16 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import * as shared from '@shared/time';
 
 import {
   formatCount,
   formatDate,
   formatDateTime,
   formatDuration,
+  formatIstDate,
   formatNumber,
   formatRelative,
   greetingFor,
-  istDate,
-  istDayEnd,
-  istDayStart,
+  istDateString,
+  istDateTimeLocal,
+  istLocalToInstant,
 } from './datetime';
 
 describe('date formatting (IST)', () => {
@@ -72,11 +75,64 @@ describe('date formatting (IST)', () => {
     expect(greetingFor(new Date('2026-09-25T09:00:00.000Z'))).toBe('Good afternoon');
     expect(greetingFor(new Date('2026-09-25T13:00:00.000Z'))).toBe('Good evening');
   });
+});
 
-  it('works in IST calendar days: 01:30 IST is already the next day, which starts at 18:30 UTC', () => {
-    expect(istDate(Date.parse('2026-12-06T20:00:00.000Z'))).toBe('2026-12-07');
-    expect(istDate(Date.parse('2026-12-07T18:29:59.999Z'))).toBe('2026-12-07');
-    expect(istDayStart('2026-12-07')).toBe('2026-12-06T18:30:00.000Z');
-    expect(istDayEnd('2026-12-07')).toBe('2026-12-07T18:29:59.999Z');
+describe('India time, as shared/time.ts computes it, whatever the browser\u2019s zone', () => {
+  // A browser far from India: nothing below may depend on the machine's zone.
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'America/New_York';
+  });
+  afterAll(() => {
+    process.env.TZ = zone;
+  });
+
+  // Every half hour across the 00:00 / 05:30 IST day change, a month end and the year end.
+  const instants = [Date.UTC(2026, 11, 31, 12), Date.UTC(2027, 1, 27, 12)].flatMap((start) =>
+    Array.from({ length: 48 }, (_, step) => new Date(start + step * 30 * 60_000)),
+  );
+
+  it('gives the same IST day and document date as shared, for every instant', () => {
+    expect(new Date(Date.UTC(2026, 0, 1)).getTimezoneOffset()).toBe(300);
+    for (const instant of instants) {
+      expect(istDateString(instant)).toBe(shared.istDateString(instant));
+      expect(formatIstDate(instant)).toBe(shared.formatIstDate(instant));
+    }
+    // 00:30 IST on 1 January is already the new year in India.
+    expect(istDateString(Date.parse('2026-12-31T19:00:00.000Z'))).toBe('2027-01-01');
+    expect(formatIstDate('2026-12-31T19:00:00.000Z')).toBe('01/01/2027');
+  });
+
+  it('shows an instant in a datetime-local input as India wall-clock time', () => {
+    for (const instant of instants) {
+      const { year, month, day, hour, minute } = shared.istParts(instant);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      expect(istDateTimeLocal(instant)).toBe(
+        `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`,
+      );
+    }
+    expect(istDateTimeLocal('2027-04-01T04:30:00.000Z')).toBe('2027-04-01T10:00');
+    expect(istDateTimeLocal(null)).toBe('');
+  });
+
+  it('reads a typed date and time as shared does, and refuses one that does not exist', () => {
+    for (const typed of [
+      '2027-04-01T10:00',
+      '2027-04-01 10:00:30',
+      '2027-04-01T00:00:00.1234',
+      '2028-02-29T23:59',
+      '2027-02-29T10:00',
+      '2027-02-30T10:00',
+      '2027-03-31T24:00',
+      '2027-03-31T10:60',
+      '2027-04-01',
+      '2027-04-01T10:00Z',
+      '01/04/2027 10:00',
+    ]) {
+      expect(istLocalToInstant(typed)?.toISOString() ?? null, typed).toBe(
+        shared.istLocalToInstant(typed)?.toISOString() ?? null,
+      );
+    }
+    expect(istLocalToInstant('2027-04-01T10:00')?.toISOString()).toBe('2027-04-01T04:30:00.000Z');
   });
 });

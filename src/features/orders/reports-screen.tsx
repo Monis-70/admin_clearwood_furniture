@@ -15,8 +15,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
+import { isApiError } from '@/lib/api/errors';
 import { ordersRoutes } from '@/lib/api/routes/orders';
-import { formatNumber, istDate, istDayEnd, istDayStart } from '@/lib/format/datetime';
+import { formatNumber, istDateString } from '@/lib/format/datetime';
 import { useSession } from '@/lib/auth/session';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -76,9 +77,24 @@ const REPORTS: {
   },
 ];
 
-const today = () => istDate();
-const monthAgo = () => istDate(Date.now() - 30 * 86_400_000);
+const today = () => istDateString();
+const monthAgo = () => istDateString(Date.now() - 30 * 86_400_000);
 const DAY = 86_400_000;
+/** The cap's sentence (backend c2737cd: 366 calendar days at most), also for the API's own 422. */
+const REPORT_CAP = 'A report may cover at most 366 days.';
+
+/** The API refused the range as longer than its cap (its 422 issue on `to`). */
+function cappedByServer(error: unknown): boolean {
+  return (
+    isApiError(error) &&
+    error.status === 422 &&
+    Array.isArray(error.details) &&
+    error.details.some(
+      (issue: { path?: unknown; code?: unknown }) =>
+        issue?.path === 'to' && issue?.code === 'custom',
+    )
+  );
+}
 
 /** The totals each report kind returns (backend report.service), in words. */
 const TOTAL_LABELS: Readonly<Record<string, string>> = {
@@ -139,10 +155,11 @@ export function ReportsScreen() {
     setProblem(null);
     if (!from || !to) return (setProblem('Choose both dates.'), null);
     if (from > to) return (setProblem('"From" must not be after "To".'), null);
-    // 366 calendar days at most: the API refuses a span (first instant to last) over 366 × 24 h.
-    if (Date.parse(to) - Date.parse(from) > 365 * DAY)
-      return (setProblem('A report can cover at most 366 days.'), null);
-    return { kind, from: istDayStart(from), to: istDayEnd(to) };
+    // 366 calendar days at most: `to` is the last day, so 365 days lie between the two.
+    if (Date.parse(to) - Date.parse(from) > 365 * DAY) return (setProblem(REPORT_CAP), null);
+    // L5: the days as picked (`YYYY-MM-DD`); `to` is the last day wanted, which the API keeps
+    // whole in India time (a financial year is 2026-04-01 to 2027-03-31). Never a day added.
+    return { kind, from, to };
   };
   const csv = useMutation({
     mutationFn: async (query: { kind: string; from: string; to: string }) =>
@@ -171,7 +188,16 @@ export function ReportsScreen() {
           <CardDescription>{chosen?.description}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <FormAlert error={csv.error ?? totals.error} messages={problem ? [problem] : []} />
+          {(() => {
+            const refused = csv.error ?? totals.error;
+            const capped = cappedByServer(refused);
+            return (
+              <FormAlert
+                error={capped ? null : refused}
+                messages={problem ? [problem] : capped ? [REPORT_CAP] : []}
+              />
+            );
+          })()}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="report-kind">Report</Label>

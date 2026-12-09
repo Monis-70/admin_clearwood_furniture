@@ -34,7 +34,7 @@ export const CONDITION_FIELDS: Record<string, { label: string; kind: FieldKind }
   channel: { label: 'Channel', kind: 'channel' },
   pincode: { label: 'Delivery pincode', kind: 'text' },
   isFirstOrder: { label: 'First order', kind: 'boolean' },
-  weekday: { label: 'Day of the week', kind: 'weekday' },
+  weekday: { label: 'Day of the week (India time)', kind: 'weekday' },
 };
 
 export const OPERATOR_LABELS: Record<string, string> = {

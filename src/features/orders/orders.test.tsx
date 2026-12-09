@@ -1475,6 +1475,8 @@ describe('Orders', () => {
 
     const list = await screen.findByRole('list', { name: 'Order documents' });
     expect(within(list).getByText('Tax invoice')).toBeInTheDocument();
+    // Its date as the PDF prints it: the IST day, DD/MM/YYYY (backend b285be9).
+    expect(within(list).getByText('Dated 25/09/2026')).toBeInTheDocument();
     await user.click(within(list).getByRole('button', { name: /^Download\s*INV\/26\/0001$/ }));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     expect(callsTo(`${V1}/documents/INV%2F26%2F0001/download`, 'GET')).toHaveLength(1);
@@ -2277,7 +2279,7 @@ describe('Reports', () => {
     expect(asked!.get('format')).toBe('json');
   });
 
-  it('defaults to the last 30 IST days and sends IST day boundaries', async () => {
+  it('defaults to the last 30 IST days and sends the days as picked, `to` the last day', async () => {
     // 01:30 IST on 7 December is still 6 December in UTC.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-06T20:00:00.000Z'));
@@ -2299,14 +2301,50 @@ describe('Reports', () => {
     expect(screen.getByLabelText('From')).toHaveValue('2026-11-07');
     await user.click(screen.getByRole('button', { name: 'Show totals' }));
     await waitFor(() => expect(asked).not.toBeNull());
-    expect(asked!.get('from')).toBe('2026-11-06T18:30:00.000Z');
-    expect(asked!.get('to')).toBe('2026-12-07T18:29:59.999Z');
+    // L5: date-only days; the API keeps the whole of `to` in India time, so no day is added.
+    expect(asked!.get('from')).toBe('2026-11-07');
+    expect(asked!.get('to')).toBe('2026-12-07');
 
-    // 366 calendar days is the most the API accepts (its span limit is 366 × 24 h).
+    // A whole financial year is 365 days apart and fits.
     asked = null;
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-12-06' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-04-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2027-03-31' } });
     await user.click(screen.getByRole('button', { name: 'Show totals' }));
-    expect(await screen.findByText('A report can cover at most 366 days.')).toBeInTheDocument();
+    await waitFor(() => expect(asked).not.toBeNull());
+    expect([asked!.get('from'), asked!.get('to')]).toEqual(['2026-04-01', '2027-03-31']);
+
+    // 366 calendar days is the most the API accepts (1 April to 1 April); one more is refused.
+    asked = null;
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2027-04-02' } });
+    await user.click(screen.getByRole('button', { name: 'Show totals' }));
+    expect(await screen.findByText('A report may cover at most 366 days.')).toBeInTheDocument();
     expect(asked).toBeNull();
+  });
+
+  it("says the API's refusal of a day in words: one that does not exist, or a range over the cap", async () => {
+    let refusal: { path: string; code: string; message: string } = {
+      path: 'from',
+      code: 'invalid_date',
+      message: 'Invalid date',
+    };
+    server.use(
+      http.get(
+        `${API}/admin/reports`,
+        guarded(() =>
+          errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+            { location: 'query', ...refusal },
+          ]),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ReportsScreen />, 'ORDER_MANAGER', '/orders/reports');
+
+    await user.click(await screen.findByRole('button', { name: 'Show totals' }));
+    expect(await screen.findByText('Pick a date that exists.')).toBeInTheDocument();
+
+    refusal = { path: 'to', code: 'custom', message: 'a report may not span more than 366 days' };
+    await user.click(screen.getByRole('button', { name: 'Show totals' }));
+    expect(await screen.findByText('A report may cover at most 366 days.')).toBeInTheDocument();
   });
 });

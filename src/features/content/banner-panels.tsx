@@ -122,10 +122,10 @@ export function StatsDialog({ id, onClose }: { id: string; onClose(): void }) {
               <p className="text-sm text-muted-foreground">No views recorded yet.</p>
             ) : (
               <table className="w-full text-sm">
-                <caption className="sr-only">Views and clicks per day</caption>
+                <caption className="sr-only">Views and clicks per day (India time)</caption>
                 <thead>
                   <tr className="text-left text-muted-foreground">
-                    <th className="py-1 font-medium">Day</th>
+                    <th className="py-1 font-medium">Day (India time)</th>
                     <th className="py-1 text-right font-medium">Views</th>
                     <th className="py-1 text-right font-medium">Clicks</th>
                   </tr>

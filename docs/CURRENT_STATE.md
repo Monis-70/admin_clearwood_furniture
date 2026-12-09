@@ -520,15 +520,15 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `9a3745d`, `2ab0792` | done (A2) | the deprecated commit and evaluate-all routes: both buttons move to the job form |
 | · `b33179d`, `97a4ae4` | done (A2) | "Run retention purge now" (`system.setting.update`): deleted per table, `unfinished`, INCOMPLETE's `failed` |
 | · `4e35246`, `df5d019` | done (A2) | the reapers' messages word for word; an import error with row 0 has no row number |
-| A3 India time (L5) | pending | |
-| · `3b88cef` | pending | ISO only; a 422 for a date: "Pick a date and time that exist." |
-| · `0493f94` | pending | a datetime-local value is sent as typed (India wall-clock time); an end picked as a day includes it |
-| · `3ee962a` | pending | the IST range bounds: a 422's words |
-| · `ea03bcb` | pending | every list's day filter date-only, `to` the last day; "Pick a date that exists." |
-| · `c2737cd` | pending | reports date-only, `to` the last day; the 366-day cap's sentence |
-| · `b285be9` | pending | document dates through `formatIstDate` / `istDateString` |
-| · `4b99f4a` | pending | IST days labelled as dates in India time (search trend, banner stats, export file names) |
-| · `5f0a854` | pending | "Day of the week (India time)" |
+| A3 India time (L5) | done | this commit |
+| · `3b88cef` | done (A3) | ISO only; a 422 for a date: "Pick a date and time that exist." |
+| · `0493f94` | done (A3) | a datetime-local value is sent as typed (India wall-clock time); no admin input picks an end as a day |
+| · `3ee962a` | done (A3) | the IST range bounds: a 422's words |
+| · `ea03bcb` | done (A3) | the audit log's day filter date-only, `to` the last day; the other lists have no day filter in the admin; "Pick a date that exists." |
+| · `c2737cd` | done (A3) | reports date-only, `to` the last day; the 366-day cap's sentence |
+| · `b285be9` | done (A3) | document dates through `formatIstDate` / `istDateString` |
+| · `4b99f4a` | done (A3) | IST days labelled as dates in India time (search trend, banner stats, export file names) |
+| · `5f0a854` | done (A3) | "Day of the week (India time)" |
 | A4 refusals in place (L4) | pending | |
 | · `774208c` | pending | 503 words, the input kept; VALUE_TOO_LONG and DUPLICATE_RESOURCE on their field |
 | · `41f2e66` | pending | SLUG_TAKEN under the URL slug, in each record's words |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A3 |
+| next | Part A | A4 |

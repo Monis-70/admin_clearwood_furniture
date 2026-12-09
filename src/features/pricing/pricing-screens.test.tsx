@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
 import { productDetail } from '@/tests/fixtures/catalog';
@@ -10,10 +10,12 @@ import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 
+import { CouponDialog } from './coupon-dialogs';
 import { CouponsScreen } from './coupons-screen';
 import { CustomerGroupsScreen } from './customer-groups-screen';
 import { DiscountRulesScreen } from './discount-rules-screen';
 import { PriceRulesScreen } from './price-rules-screen';
+import type { CouponRow } from './promotions-api';
 import { SimulatorScreen } from './simulator-screen';
 
 const page = (items: unknown[]) =>
@@ -464,6 +466,85 @@ describe('CouponsScreen', () => {
       valueBp: 1000,
       appliesTo: null,
     });
+  });
+
+  it('keeps a window in India time: shown as stored, sent as typed, in any browser zone', async () => {
+    // A browser far from India: the window must not move with the machine's zone.
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    onTestFinished(() => {
+      process.env.TZ = zone;
+    });
+    const stored: CouponRow = {
+      id: 'cp_1',
+      code: 'DIWALI',
+      name: 'Diwali offer',
+      type: 'PERCENT',
+      valueBp: 1000,
+      valuePaise: null,
+      minSubtotalPaise: null,
+      maxDiscountPaise: null,
+      usageLimit: null,
+      perCustomerLimit: null,
+      usedCount: 0,
+      startsAt: '2027-04-01T04:30:00.000Z',
+      endsAt: null,
+      isActive: true,
+      isStackable: false,
+      isAutoApply: false,
+      firstOrderOnly: false,
+      appliesToJson: null,
+      description: null,
+      termsText: null,
+      version: 3,
+      createdAt: '2026-11-01T06:00:00.000Z',
+      updatedAt: '2026-11-01T06:00:00.000Z',
+    };
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      http.get(
+        `${API}/admin/catalog/categories/tree`,
+        guarded(() => ok([])),
+      ),
+      http.get(
+        `${API}/admin/pricing/customer-groups`,
+        guarded(() => page([])),
+      ),
+      http.patch(
+        `${API}/admin/pricing/coupons/:id`,
+        guarded(
+          async (_a, request) => {
+            sent = (await request.json()) as Record<string, unknown>;
+            return errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+              { location: 'body', path: 'endsAt', code: 'invalid_date', message: 'Invalid date' },
+            ]);
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    signInAs(account({ role: 'SUPER_ADMIN' }));
+    navigation.reset('/pricing/coupons');
+    renderWithProviders(
+      <AuthGate>
+        <CouponDialog coupon={stored} onClose={() => undefined} onSaved={() => undefined} />
+      </AuthGate>,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole('dialog', { name: 'Edit DIWALI' });
+
+    // 04:30 UTC is 10:00 in India, wherever the browser is.
+    expect(within(dialog).getByLabelText(/^Starts/)).toHaveValue('2027-04-01T10:00');
+    fireEvent.change(within(dialog).getByLabelText(/^Ends/), {
+      target: { value: '2027-04-30T23:30' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent).not.toBeNull());
+    // L5: as typed, India wall-clock time with no zone; never converted to UTC.
+    expect(sent).toMatchObject({ startsAt: '2027-04-01T10:00', endsAt: '2027-04-30T23:30' });
+    // The API's refusal of a date and time, in words, under its field.
+    expect(await within(dialog).findByText('Pick a date and time that exist.')).toBeVisible();
   });
 
   it('explains the missing permission to a role without coupons', async () => {

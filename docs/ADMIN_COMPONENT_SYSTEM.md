@@ -141,8 +141,10 @@ Colour pairs were measured with the WCAG 2.x formula (script kept with the analy
   (it is written that way), with a friendlier override for known codes.
 - Dates: "25 Sep 2026, 15:07 IST" (months always in three letters, from a fixed list; a no-break
   space keeps "IST" with its time, UX-74); relative time ("3 days ago") only as a secondary hint
-  beside the date, never on its own: list columns use `When`. Ranges are IST calendar days
-  (`istDayStart`, `istDayEnd`).
+  beside the date, never on its own: list columns use `When`. Ranges are IST calendar days, sent
+  as picked (`YYYY-MM-DD`, `to` the last day); a typed date and time is India wall-clock time, sent
+  as typed (`istDateTimeLocal`, `istLocalToInstant`); a document's date reads as printed,
+  "Dated 25/09/2026" (`formatIstDate`).
 - Money: `formatINR(paise)` writes whole rupees without paise and the rest with two decimals
   ("₹9,999", "₹1,23,456", "₹43,967.83"); `decimals: 'always'` where columns must align. Lists use
   `formatRupees`, which follows the same rule. Percentages from basis points.

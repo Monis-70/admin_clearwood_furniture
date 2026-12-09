@@ -1,5 +1,6 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 
+import { DATE_TIME_WORDS, DAY_WORDS } from '@/lib/api/error-messages';
 import { isApiError } from '@/lib/api/errors';
 
 export interface MappedServerErrors {
@@ -19,6 +20,7 @@ export interface MapOptions {
 interface IssueLike {
   location?: unknown;
   path?: unknown;
+  code?: unknown;
   message?: unknown;
 }
 
@@ -46,8 +48,16 @@ export function mapServerErrors(
   const details = error.details;
   if (Array.isArray(details)) {
     for (const raw of details as IssueLike[]) {
-      const message = typeof raw.message === 'string' ? capitalise(raw.message) : error.message;
       const location = typeof raw.location === 'string' ? raw.location : 'body';
+      // L5: a date that does not exist, in words (a body date carries a time; a query one is a day).
+      const message =
+        raw.code === 'invalid_date'
+          ? location === 'query'
+            ? DAY_WORDS
+            : DATE_TIME_WORDS
+          : typeof raw.message === 'string'
+            ? capitalise(raw.message)
+            : error.message;
       const path =
         typeof raw.path === 'string' ? raw.path : Array.isArray(raw.path) ? raw.path.join('.') : '';
       put(location === 'body' && path ? alias(path) : null, message);

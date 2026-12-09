@@ -2,19 +2,73 @@ const IST = 'Asia/Kolkata';
 /** IST is UTC+05:30 all year (India has no daylight saving). */
 const IST_OFFSET_MS = 330 * 60_000;
 
-/** The IST calendar date ("2026-12-07") of an instant: the day an operator in India means. */
-export function istDate(at: Date | number = Date.now()): string {
-  return new Date(Number(at) + IST_OFFSET_MS).toISOString().slice(0, 10);
+/*
+ * India time as `shared/time.ts` (S4) computes it. Its functions are copied here, not imported:
+ * that module builds its zod schemas as it loads, so importing it ships zod with every page that
+ * shows a date. A test holds each copy equal to shared's (as PAGINATION.MAX_LIMIT is held).
+ */
+
+const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
+
+/** The instant moved onto IST wall-clock time, so its UTC fields read as IST. */
+const onIstWallClock = (at: Date | number): Date => new Date(Number(at) + IST_OFFSET_MS);
+
+/** The IST calendar day `YYYY-MM-DD` of an instant (shared `istDateString`): the day meant in India. */
+export function istDateString(at: Date | number = Date.now()): string {
+  const wall = onIstWallClock(at);
+  return `${pad(wall.getUTCFullYear(), 4)}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`;
 }
 
-/** The instant an IST calendar date ("2026-12-07") starts, for `from` filters read as instants. */
-export function istDayStart(date: string): string {
-  return new Date(`${date}T00:00:00.000+05:30`).toISOString();
+/** The IST calendar day as Indian documents print it, `DD/MM/YYYY` (shared `formatIstDate`). */
+export function formatIstDate(
+  value: string | number | Date | null | undefined,
+  empty = '—',
+): string {
+  const date = toDate(value);
+  if (!date) return empty;
+  const wall = onIstWallClock(date);
+  return `${pad(wall.getUTCDate())}/${pad(wall.getUTCMonth() + 1)}/${pad(wall.getUTCFullYear(), 4)}`;
 }
 
-/** The last instant of an IST calendar date, for `to` filters read as instants. */
-export function istDayEnd(date: string): string {
-  return new Date(`${date}T23:59:59.999+05:30`).toISOString();
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
+
+/**
+ * A date and time written in India without a zone (a `datetime-local` value, `2027-04-01T10:00`) as
+ * the instant it names; null for anything else, or a day or time that does not exist (shared
+ * `istLocalToInstant`).
+ */
+export function istLocalToInstant(value: string): Date | null {
+  const match = LOCAL_DATE_TIME.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const second = Number(match[6] ?? '0');
+  const millisecond = Number((match[7] ?? '0').slice(0, 3).padEnd(3, '0'));
+  const midnight = new Date(0);
+  midnight.setUTCFullYear(year, month - 1, day);
+  const exists =
+    midnight.getUTCFullYear() === year &&
+    midnight.getUTCMonth() === month - 1 &&
+    midnight.getUTCDate() === day;
+  if (!exists || hour > 23 || minute > 59 || second > 59) return null;
+  const wall = midnight.getTime() + ((hour * 60 + minute) * 60 + second) * 1_000 + millisecond;
+  return new Date(wall - IST_OFFSET_MS);
+}
+
+/**
+ * An instant as a `datetime-local` value in India time (`2027-04-01T10:00`), whatever zone the
+ * browser is in; '' when unset.
+ */
+export function istDateTimeLocal(value: string | number | Date | null | undefined): string {
+  const date = toDate(value);
+  if (!date) return '';
+  const wall = onIstWallClock(date);
+  return `${istDateString(date)}T${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
 }
 
 const dateTime = new Intl.DateTimeFormat('en-IN', {

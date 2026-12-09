@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { hasCode } from '@/lib/api/errors';
+import { istDateTimeLocal, istLocalToInstant } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { applyServerErrors } from '@/lib/validation/server-errors';
@@ -99,22 +100,22 @@ export const intInput = (value: number | null | undefined): string =>
   value === null || value === undefined ? '' : String(value);
 export const textInput = (value: string | null | undefined): string => value ?? '';
 
-/** A `datetime-local` value (the admin's own clock) to an ISO instant; '' means not set. */
+/**
+ * A `datetime-local` value, sent as typed: India wall-clock time with no zone, which the API reads
+ * as IST (backend 0493f94, L5). Never converted to UTC. '' means not set.
+ */
 export const optionalDateTime = () =>
   z
     .string()
     .refine(
-      (value) => value === '' || !Number.isNaN(Date.parse(value)),
-      'Enter a valid date and time',
+      (value) => value === '' || istLocalToInstant(value) !== null,
+      'Pick a date and time that exist.',
     )
-    .transform((value) => (value === '' ? null : new Date(value).toISOString()));
+    .transform((value) => (value === '' ? null : value));
 
-/** An ISO instant to the `datetime-local` format in the admin's time zone. */
+/** An instant as the `datetime-local` value in India time, whatever the browser's zone. */
 export function dateTimeInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return istDateTimeLocal(iso);
 }
 
 /* ------------------------------------------------------------ form controls */

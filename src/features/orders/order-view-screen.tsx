@@ -30,7 +30,7 @@ import { Button } from '@/components/ui/button';
 import { EntityHistory } from '@/features/audit/entity-history';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { ordersRoutes } from '@/lib/api/routes/orders';
-import { formatDateTime } from '@/lib/format/datetime';
+import { formatDateTime, formatIstDate } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { useDocumentTitle } from '@/lib/use-document-title';
@@ -554,7 +554,8 @@ function Documents({ order }: { order: AdminOrderDetailDto }) {
             <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
               <span className="font-medium">{DOCUMENT_LABELS[d.type] ?? d.type}</span>
               <span className="font-mono text-xs">{d.documentNumber ?? '—'}</span>
-              <span className="text-muted-foreground">{formatDateTime(d.issuedAt)}</span>
+              {/* The date the document prints (DD/MM/YYYY, its IST day: backend b285be9). */}
+              <span className="text-muted-foreground">Dated {formatIstDate(d.issuedAt)}</span>
               {d.documentNumber ? (
                 <Button
                   size="sm"

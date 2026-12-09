@@ -60,7 +60,8 @@ export function cartInput(cart: SampleCart) {
     ...(cart.customerGroupId ? { customerGroupId: cart.customerGroupId } : {}),
     ...(cart.couponCode?.trim() ? { couponCode: cart.couponCode.trim() } : {}),
     ...(cart.shippingMethod ? { shippingMethod: cart.shippingMethod as 'STANDARD' } : {}),
-    ...(cart.now ? { now: new Date(cart.now).toISOString() } : {}),
+    // "Price as of" is sent as typed: India wall-clock time, which the API reads as IST (L5).
+    ...(cart.now ? { now: cart.now } : {}),
     includeTrace: true,
   };
 }

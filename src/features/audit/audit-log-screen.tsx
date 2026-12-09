@@ -19,7 +19,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { auditRoutes } from '@/lib/api/routes/audit';
-import { istDayEnd, istDayStart } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -52,14 +51,6 @@ const ENTITY_OPTIONS = Object.entries(AUDIT_ENTITY_LABELS).map(([value, label]) 
   label,
 }));
 
-/** Day boundaries in IST (the dates the list shows), sent as instants. */
-function dayStart(value: string | undefined): string | undefined {
-  return value ? istDayStart(value) : undefined;
-}
-function dayEnd(value: string | undefined): string | undefined {
-  return value ? istDayEnd(value) : undefined;
-}
-
 const AuditEntrySheet = dynamic(
   () => import('./audit-entry-sheet').then((m) => m.AuditEntrySheet),
   { ssr: false },
@@ -86,8 +77,10 @@ function AuditLogList() {
     entity: f.entity,
     entityId: f.entityId,
     actorId: f.actorId,
-    from: dayStart(f.from),
-    to: dayEnd(f.to),
+    // L5: the days as picked (`YYYY-MM-DD`); `to` is the last day wanted, which the API keeps
+    // whole in India time. Never an instant, never a day added.
+    from: f.from,
+    to: f.to,
   };
   const rows = useQuery({
     queryKey: auditKeys.list(query),

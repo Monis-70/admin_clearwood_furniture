@@ -10,6 +10,7 @@ import type { PriceAdjustmentCreateInput } from '@shared/schemas/catalogAdmin';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
+import { istLocalToInstant } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -228,8 +229,8 @@ function RuleFields({ rule }: { rule: PriceAdjustmentRow | null }) {
         ...toStoredValue(type, values.direction, values.amount),
         minQty: /^\d+$/.test(values.minQty ?? '') ? Number(values.minQty) : null,
         maxQty: /^\d+$/.test(values.maxQty ?? '') ? Number(values.maxQty) : null,
-        startsAt: values.startsAt ? new Date(values.startsAt).toISOString() : null,
-        endsAt: values.endsAt ? new Date(values.endsAt).toISOString() : null,
+        startsAt: istLocalToInstant(values.startsAt ?? '')?.toISOString() ?? null,
+        endsAt: istLocalToInstant(values.endsAt ?? '')?.toISOString() ?? null,
         isActive: values.isActive,
       })
     : null;
