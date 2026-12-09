@@ -564,7 +564,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E | |
 | B4 catalogue, pricing, media, CMS, search | waiting for backend Parts F and G | |
 | B5 audit, lists, exports | waiting for backend Part H | |
-| C1 e2e:real at every push | pending | |
+| C1 e2e:real at every push | in progress | `e2e-real/jobs.spec.ts`: the job form, a search rebuild (the brands, incremental) queued and finished, read every 2 s and not after it ends, then on Background jobs (A2); Push A runs it |
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
