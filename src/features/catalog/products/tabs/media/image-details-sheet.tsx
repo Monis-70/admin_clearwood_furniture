@@ -102,7 +102,7 @@ export function ImageDetailsSheet({
                   type="number"
                   min={0}
                   max={100}
-                  className="h-8 w-20"
+                  className="h-11 w-20 lg:h-8"
                   disabled={!canEditFile}
                   value={focal ? Math.round(focal.x / 100) : ''}
                   onChange={(event) => {
@@ -118,7 +118,7 @@ export function ImageDetailsSheet({
                   type="number"
                   min={0}
                   max={100}
-                  className="h-8 w-20"
+                  className="h-11 w-20 lg:h-8"
                   disabled={!canEditFile}
                   value={focal ? Math.round(focal.y / 100) : ''}
                   onChange={(event) => {

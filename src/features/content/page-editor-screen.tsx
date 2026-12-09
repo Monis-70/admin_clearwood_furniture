@@ -380,6 +380,11 @@ function summary(block: PageBlock): string {
   return parts.join(' · ');
 }
 
+/** A date and time that never breaks across lines ("10 Dec 2026, 00:00 IST"). */
+function unbrokenDateTime(iso: string): string {
+  return formatDateTime(iso).replace(/ /g, '\u00a0');
+}
+
 function Blocks({ page, onPage }: { page: CmsPage; onPage(page: CmsPage): void }) {
   const { canCall } = usePermissions();
   const [adding, setAdding] = useState(false);
@@ -428,8 +433,10 @@ function Blocks({ page, onPage }: { page: CmsPage; onPage(page: CmsPage): void }
                 </Badge>
               ) : null}
               {block.startsAt || block.endsAt ? (
-                <Badge tone="info">
-                  {windowLabel(block.startsAt, block.endsAt, formatDateTime)}
+                // Two dates with times outgrow a phone's row: the window wraps between its dates,
+                // never inside one.
+                <Badge tone="info" className="whitespace-normal">
+                  {windowLabel(block.startsAt, block.endsAt, unbrokenDateTime)}
                 </Badge>
               ) : null}
             </span>

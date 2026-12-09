@@ -25,9 +25,9 @@ export function distinctNames(names: readonly string[]): string[] {
 }
 
 /**
- * An ordered list the admin rearranges with Move up / Move down (and, in a list longer than three,
- * Move to the top / bottom: UX-60), then saves in one request. Nothing changes on the storefront
- * until "Save order". Every button names its item ("Move Hero slider up").
+ * An ordered list the admin rearranges with Move up / Move down (and, in a list longer than three on
+ * a wide screen, Move to the top / bottom: UX-60), then saves in one request. Nothing changes on the
+ * storefront until "Save order". Every button names its item ("Move Hero slider up").
  */
 export function ReorderList<T extends { id: string }>({
   items,
@@ -37,6 +37,7 @@ export function ReorderList<T extends { id: string }>({
   onSave,
   canReorder,
   actions,
+  nested,
   empty,
 }: {
   items: readonly T[];
@@ -47,6 +48,12 @@ export function ReorderList<T extends { id: string }>({
   onSave(ids: string[]): Promise<void>;
   canReorder: boolean;
   actions?(item: T): ReactNode;
+  /**
+   * A list inside the item (a menu's sub-items). On a wide screen it sits under the item's text
+   * between the item's controls; on a phone it takes the row's full width, so a three-level menu
+   * keeps its 44 px controls inside the screen.
+   */
+  nested?(item: T): ReactNode;
   empty?: ReactNode;
 }) {
   const incoming = items.map((i) => i.id).join('|');
@@ -73,60 +80,86 @@ export function ReorderList<T extends { id: string }>({
     <div className="flex flex-col gap-2">
       <FormAlert error={error} />
       <ol className="flex flex-col divide-y rounded-md border bg-card" aria-label={label}>
-        {shown.map((item, index) => (
-          <li key={item.id} className="flex items-center gap-2 px-3 py-2">
-            {canReorder ? (
-              <span className={cn('grid', long ? 'grid-cols-2' : 'grid-cols-1')}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                  aria-label={`Move ${names[index]} up`}
+        {shown.map((item, index) => {
+          const inside = nested?.(item);
+          return (
+            <li
+              key={item.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-y-2 px-3 py-2"
+            >
+              {canReorder ? (
+                <span
+                  className={cn(
+                    'col-start-1 row-start-1 mr-2 grid',
+                    long ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1',
+                    inside ? 'lg:row-span-2' : null,
+                  )}
                 >
-                  <ArrowUp aria-hidden />
-                </Button>
-                {long ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
                     disabled={index === 0}
-                    onClick={() => moveTo(index, 0)}
-                    aria-label={`Move ${names[index]} to the top`}
+                    onClick={() => move(index, -1)}
+                    aria-label={`Move ${names[index]} up`}
                   >
-                    <ArrowUpToLine aria-hidden />
+                    <ArrowUp aria-hidden />
                   </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={index === shown.length - 1}
-                  onClick={() => move(index, 1)}
-                  aria-label={`Move ${names[index]} down`}
-                >
-                  <ArrowDown aria-hidden />
-                </Button>
-                {long ? (
+                  {long ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="hidden lg:inline-flex"
+                      disabled={index === 0}
+                      onClick={() => moveTo(index, 0)}
+                      aria-label={`Move ${names[index]} to the top`}
+                    >
+                      <ArrowUpToLine aria-hidden />
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
                     disabled={index === shown.length - 1}
-                    onClick={() => moveTo(index, order.length - 1)}
-                    aria-label={`Move ${names[index]} to the bottom`}
+                    onClick={() => move(index, 1)}
+                    aria-label={`Move ${names[index]} down`}
                   >
-                    <ArrowDownToLine aria-hidden />
+                    <ArrowDown aria-hidden />
                   </Button>
-                ) : null}
-              </span>
-            ) : null}
-            <div className="min-w-0 flex-1">{render(item)}</div>
-            {actions?.(item)}
-          </li>
-        ))}
+                  {long ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="hidden lg:inline-flex"
+                      disabled={index === shown.length - 1}
+                      onClick={() => moveTo(index, order.length - 1)}
+                      aria-label={`Move ${names[index]} to the bottom`}
+                    >
+                      <ArrowDownToLine aria-hidden />
+                    </Button>
+                  ) : null}
+                </span>
+              ) : null}
+              <div className="col-start-2 row-start-1 min-w-0">{render(item)}</div>
+              {actions ? (
+                <div
+                  className={cn(
+                    'col-start-3 row-start-1 ml-2 flex empty:hidden',
+                    inside ? 'lg:row-span-2' : null,
+                  )}
+                >
+                  {actions(item)}
+                </div>
+              ) : null}
+              {inside ? (
+                <div className="col-span-3 row-start-2 lg:col-span-1 lg:col-start-2">{inside}</div>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
       {canReorder && dirty ? (
         <div className={cn('flex items-center justify-end gap-2')}>

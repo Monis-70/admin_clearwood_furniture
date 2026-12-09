@@ -72,7 +72,7 @@ export function TabNav<T extends string>({
               aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
               className={cn(
-                '-mb-px border-b-2 px-3 py-2 text-sm',
+                '-mb-px min-h-11 border-b-2 px-3 py-2 text-sm lg:min-h-0',
                 selected
                   ? 'border-primary font-medium text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',

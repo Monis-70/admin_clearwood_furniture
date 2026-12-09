@@ -167,22 +167,22 @@ function Menu({ menuKey }: { menuKey: string }) {
         refresh();
       }}
       render={(node) => (
-        <div className="flex flex-col gap-2">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{node.label}</span>
-            <Badge tone="outline">{ITEM_TYPE_LABELS[node.type] ?? node.type}</Badge>
-            {node.url ? (
-              <span className="font-mono text-xs break-all text-muted-foreground">{node.url}</span>
-            ) : null}
-            {node.leadFormKey ? (
-              <span className="font-mono text-xs text-muted-foreground">{node.leadFormKey}</span>
-            ) : null}
-            {node.badgeText ? <Badge tone="info">{node.badgeText}</Badge> : null}
-            {node.isActive ? null : <Badge tone="neutral">Hidden</Badge>}
-          </span>
-          {node.children.length > 0 ? renderLevel(node.children, `Inside ${node.label}`) : null}
-        </div>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{node.label}</span>
+          <Badge tone="outline">{ITEM_TYPE_LABELS[node.type] ?? node.type}</Badge>
+          {node.url ? (
+            <span className="font-mono text-xs break-all text-muted-foreground">{node.url}</span>
+          ) : null}
+          {node.leadFormKey ? (
+            <span className="font-mono text-xs text-muted-foreground">{node.leadFormKey}</span>
+          ) : null}
+          {node.badgeText ? <Badge tone="info">{node.badgeText}</Badge> : null}
+          {node.isActive ? null : <Badge tone="neutral">Hidden</Badge>}
+        </span>
       )}
+      nested={(node) =>
+        node.children.length > 0 ? renderLevel(node.children, `Inside ${node.label}`) : null
+      }
       actions={(node) => (
         <RowActions
           label={node.label}

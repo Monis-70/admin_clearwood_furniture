@@ -19,7 +19,11 @@ function NativeSelect({ className, size = 'default', children, ...props }: Nativ
     <div className={cn('relative', className)}>
       <select
         data-slot="native-select"
-        className={cn(fieldBase, 'appearance-none pr-8', size === 'sm' ? 'h-8 text-sm' : 'h-9')}
+        className={cn(
+          fieldBase,
+          'appearance-none pr-8',
+          size === 'sm' ? 'h-11 text-sm lg:h-8' : 'h-11 lg:h-9',
+        )}
         {...props}
       >
         {children}

@@ -192,7 +192,7 @@ export function GalleryCard({
                 maxLength={300}
                 value={draft.altText}
                 onChange={(event) => onChange({ altText: event.target.value })}
-                className="h-8 text-sm font-normal"
+                className="h-11 text-sm font-normal lg:h-8"
               />
             </label>
             <div className="flex flex-wrap items-center gap-1">

@@ -72,7 +72,7 @@ export function GroupsDialog({ onClose }: { onClose(): void }) {
                 <Input
                   aria-label={`Name of ${group.name}`}
                   defaultValue={group.name}
-                  className="h-8"
+                  className="h-11 lg:h-8"
                   onBlur={(event) => {
                     const value = event.target.value.trim();
                     if (value.length >= 2 && value !== group.name)

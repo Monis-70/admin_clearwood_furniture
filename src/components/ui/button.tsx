@@ -20,12 +20,13 @@ const buttonVariants = cva(
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
         link: 'h-auto p-0 text-primary underline-offset-4 hover:underline',
       },
+      // UX-85 (L8): below 1024 px every control is at least 44 px; wider screens keep the density.
       size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
-        sm: 'h-8 gap-1.5 px-3 text-[13px] has-[>svg]:px-2.5',
-        lg: 'h-10 px-6 has-[>svg]:px-4',
-        icon: 'size-9',
-        'icon-sm': 'size-8',
+        default: 'h-11 px-4 py-2 has-[>svg]:px-3 lg:h-9',
+        sm: 'h-11 gap-1.5 px-3 text-[13px] has-[>svg]:px-2.5 lg:h-8',
+        lg: 'h-11 px-6 has-[>svg]:px-4 lg:h-10',
+        icon: 'size-11 lg:size-9',
+        'icon-sm': 'size-11 lg:size-8',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

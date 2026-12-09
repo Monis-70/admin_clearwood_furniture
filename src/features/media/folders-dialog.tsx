@@ -62,7 +62,7 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
               <Input
                 aria-label={`Name of ${folder.name}`}
                 defaultValue={folder.name}
-                className="h-8"
+                className="h-11 lg:h-8"
                 maxLength={80}
                 onBlur={(event) => {
                   const value = event.target.value.trim();

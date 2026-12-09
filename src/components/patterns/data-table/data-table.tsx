@@ -132,18 +132,21 @@ function SelectBox({
   disabled?: boolean;
   onChange(checked: boolean): void;
 }) {
+  // UX-85: the label is the 44 px touch area around the 16 px box below 1024 px.
   return (
-    <input
-      type="checkbox"
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
-      ref={(node) => {
-        if (node) node.indeterminate = indeterminate;
-      }}
-      onChange={(event) => onChange(event.target.checked)}
-      className="size-4 cursor-pointer rounded-[4px] accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    />
+    <label className="relative inline-flex cursor-pointer items-center justify-center after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 lg:after:hidden">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        ref={(node) => {
+          if (node) node.indeterminate = indeterminate;
+        }}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-4 cursor-pointer rounded-[4px] accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+      />
+    </label>
   );
 }
 
