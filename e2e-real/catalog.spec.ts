@@ -379,15 +379,15 @@ test('media: upload, attach from the library, reorder, make primary, remove', as
   await expect(uploads.getByText('1 uploaded successfully')).toBeVisible();
   await expect(uploads.getByText(JOINS)).toBeVisible();
 
-  // And the image that is already in the library.
+  // And the image that is already in the library (A6: the gallery's picker lists every kind).
   await page.getByRole('button', { name: 'Select from media library' }).click();
-  const picker = page.getByRole('dialog', { name: /^Select images for E2E Media/ });
-  await picker.getByRole('searchbox', { name: /Search images/ }).fill(`e2e-${RUN}-library`);
-  const choices = picker.getByRole('list', { name: 'Images' }).getByRole('button');
+  const picker = page.getByRole('dialog', { name: /^Select files for E2E Media/ });
+  await picker.getByRole('searchbox', { name: /Search files/ }).fill(`e2e-${RUN}-library`);
+  const choices = picker.getByRole('list', { name: 'Files' }).getByRole('button');
   await expect(choices).toHaveCount(1);
   await choices.first().click();
   await expect(picker.getByText('1 selected')).toBeVisible();
-  await picker.getByRole('button', { name: 'Use 1 image' }).click();
+  await picker.getByRole('button', { name: 'Use 1 file' }).click();
   await expect(page.getByText('1 image added: save the gallery to keep it.')).toBeVisible();
 
   const gallery = page.getByRole('list', { name: 'Product images in display order' });

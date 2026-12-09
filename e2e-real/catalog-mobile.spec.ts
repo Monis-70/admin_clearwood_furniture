@@ -83,8 +83,8 @@ test('the media picker opens and fits the screen @mobile', async ({ page }) => {
   await signInAsSuperAdmin(page);
   await page.goto(`/catalog/products/edit?id=${draftId}&tab=media`);
   await page.getByRole('button', { name: 'Select from media library' }).click();
-  const picker = page.getByRole('dialog', { name: /^Select images for E2E Mobile/ });
-  await expect(picker.getByRole('list', { name: 'Images' })).toBeVisible();
+  const picker = page.getByRole('dialog', { name: /^Select files for E2E Mobile/ });
+  await expect(picker.getByRole('list', { name: 'Files' })).toBeVisible();
   const box = await picker.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expectAccessible(page);

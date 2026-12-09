@@ -288,12 +288,13 @@ test('5. attach an existing library image: linked, never copied', async ({ page 
   const id = await newProduct(page, 'c', 'Library');
   await openMedia(page, id);
   await page.getByRole('button', { name: 'Select from media library' }).click();
-  const picker = page.getByRole('dialog', { name: /^Select images for E2E Library/ });
-  await picker.getByRole('searchbox', { name: /Search images/ }).fill(`e2e-${RUN}-a1`);
-  const choices = picker.getByRole('list', { name: 'Images' }).getByRole('button');
+  // A6: the gallery's picker lists every kind, in "file" words.
+  const picker = page.getByRole('dialog', { name: /^Select files for E2E Library/ });
+  await picker.getByRole('searchbox', { name: /Search files/ }).fill(`e2e-${RUN}-a1`);
+  const choices = picker.getByRole('list', { name: 'Files' }).getByRole('button');
   await expect(choices).toHaveCount(1);
   await choices.first().click();
-  await picker.getByRole('button', { name: 'Use 1 image' }).click();
+  await picker.getByRole('button', { name: 'Use 1 file' }).click();
   await expect(page.getByText('1 image added: save the gallery to keep it.')).toBeVisible();
   await expect(galleryList(page).getByRole('listitem')).toHaveCount(1);
   await saveGallery(page);
@@ -591,9 +592,9 @@ test('product images need 1024 px on the shortest side: checked before sending a
 
   // The picker shows it, but as not selectable.
   await page.getByRole('button', { name: 'Select from media library' }).click();
-  const picker = page.getByRole('dialog', { name: /^Select images for / });
-  await picker.getByRole('searchbox', { name: /Search images/ }).fill(`e2e-${RUN}-icon`);
-  const choice = picker.getByRole('list', { name: 'Images' }).getByRole('button');
+  const picker = page.getByRole('dialog', { name: /^Select files for / });
+  await picker.getByRole('searchbox', { name: /Search files/ }).fill(`e2e-${RUN}-icon`);
+  const choice = picker.getByRole('list', { name: 'Files' }).getByRole('button');
   await expect(choice).toHaveCount(1);
   await expect(choice).toBeDisabled();
   await expect(choice).toContainText('Too small (640 × 640)');
