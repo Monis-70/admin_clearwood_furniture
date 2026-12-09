@@ -191,7 +191,9 @@ The sweep (§6) keeps these results from regressing.
   jobs, roles, the account (the whole page, for its sessions), the notification log and index
   maintenance. The images
   are Windows renderings (`*-win32.png`); another platform needs its own set. Accept a change only
-  after looking at it: `npx playwright test e2e/visual.spec.ts --update-snapshots`.
+  after looking at it: `npx playwright test e2e/visual.spec.ts -g "<screen> at" --update-snapshots=all`
+  (the bare flag rewrites only images that fail, so a change under the 1 % tolerance would keep the
+  old image).
 - **Workflows** (`e2e/workflows.spec.ts`), every action one counted step, asserted:
 
   | Workflow | Steps before | After | Note |
