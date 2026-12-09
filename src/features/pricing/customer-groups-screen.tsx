@@ -19,13 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -38,9 +31,11 @@ import { customerGroupsApi, promotionsKeys, type CustomerGroupRow } from './prom
 const GroupDialog = dynamic(() => import('./customer-group-dialogs').then((m) => m.GroupDialog), {
   ssr: false,
 });
-const Members = dynamic(() => import('./customer-group-dialogs').then((m) => m.Members), {
-  ssr: false,
-});
+// L11: the members sheet (and the dialog machinery under it) loads when a group is opened.
+const CustomerGroupSheet = dynamic(
+  () => import('./customer-group-sheet').then((m) => m.CustomerGroupSheet),
+  { ssr: false },
+);
 
 export function CustomerGroupsScreen() {
   const { canCall } = usePermissions();
@@ -202,15 +197,12 @@ function CustomerGroups() {
         />
       ) : null}
       {params.filters.id ? (
-        <Sheet open onOpenChange={(o) => (o ? undefined : params.setFilter('id', null))}>
-          <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
-            <SheetHeader className="p-0 pr-10">
-              <SheetTitle>{open?.name ?? 'Customer group'}</SheetTitle>
-              <SheetDescription>Members of this group</SheetDescription>
-            </SheetHeader>
-            <Members id={params.filters.id} canManage={canManage} />
-          </SheetContent>
-        </Sheet>
+        <CustomerGroupSheet
+          id={params.filters.id}
+          title={open?.name ?? 'Customer group'}
+          canManage={canManage}
+          onClose={() => params.setFilter('id', null)}
+        />
       ) : null}
     </>
   );

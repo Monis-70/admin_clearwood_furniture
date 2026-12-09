@@ -12,6 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'out');
 const JS_BUDGET_KB = 280;
 const CSS_BUDGET_KB = 40;
+// L11 (pass 6): every page stays at least 20 KB under the JS budget (at most 260 KB), so the work
+// still to come has room; a page past it fails like one over the budget.
+const HEADROOM_KB = 20;
 
 if (!fs.existsSync(OUT)) {
   console.error('No out/ directory: run `npm run build` first.');
@@ -91,6 +94,13 @@ if (over.length > 0) {
   );
   process.exit(1);
 }
+const crowded = rows.filter((row) => row.jsKb > JS_BUDGET_KB - HEADROOM_KB);
+if (crowded.length > 0) {
+  console.error(
+    `\nLess than ${HEADROOM_KB} KB under the JS budget (over ${JS_BUDGET_KB - HEADROOM_KB} KB, L11): ${crowded.map((r) => `${r.route} ${r.jsKb.toFixed(1)} KB`).join(', ')}`,
+  );
+  process.exit(1);
+}
 console.log(
-  `\nAll pages within budget (JS ≤ ${JS_BUDGET_KB} KB, CSS ≤ ${CSS_BUDGET_KB} KB gzip per page).`,
+  `\nAll pages within budget (JS ≤ ${JS_BUDGET_KB} KB, CSS ≤ ${CSS_BUDGET_KB} KB gzip per page), each at least ${HEADROOM_KB} KB under it (JS ≤ ${JS_BUDGET_KB - HEADROOM_KB} KB).`,
 );

@@ -19,13 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { formatDate } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
@@ -40,7 +33,8 @@ const PriceListDialog = dynamic(
   () => import('./price-list-dialogs').then((m) => m.PriceListDialog),
   { ssr: false },
 );
-const PriceListItems = dynamic(() => import('./price-list-dialogs').then((m) => m.PriceListItems), {
+// L11: the prices sheet (and the dialog machinery under it) loads when a list is opened.
+const PriceListSheet = dynamic(() => import('./price-list-sheet').then((m) => m.PriceListSheet), {
   ssr: false,
 });
 
@@ -223,17 +217,12 @@ function PriceLists() {
         />
       ) : null}
       {params.filters.id ? (
-        <Sheet open onOpenChange={(o) => (o ? undefined : params.setFilter('id', null))}>
-          <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-2xl sm:p-6">
-            <SheetHeader className="p-0 pr-10">
-              <SheetTitle>{open?.name ?? 'Price list'}</SheetTitle>
-              <SheetDescription>
-                {open ? `${open.code} · ${windowText(open)}` : 'Prices in this list'}
-              </SheetDescription>
-            </SheetHeader>
-            <PriceListItems id={params.filters.id} />
-          </SheetContent>
-        </Sheet>
+        <PriceListSheet
+          id={params.filters.id}
+          title={open?.name ?? 'Price list'}
+          description={open ? `${open.code} · ${windowText(open)}` : 'Prices in this list'}
+          onClose={() => params.setFilter('id', null)}
+        />
       ) : null}
     </>
   );

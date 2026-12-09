@@ -135,7 +135,7 @@ server {
 | coverage | `coverage:check` (classification ↔ inventory ↔ endpoint registry, guards, CSRF, idempotency, no on-hold calls), `coverage:doc -- --check` and `matrix:doc -- --check` |
 | static | `typecheck`, `lint` (0 warnings), `format:check` |
 | test | `test` (Vitest unit + component with MSW + axe) |
-| build | `build` (export) then `bundle:report` (JS ≤ 280 KB, CSS ≤ 40 KB gzip per page) |
+| build | `build` (export) then `bundle:report` (JS ≤ 280 KB, CSS ≤ 40 KB gzip per page; every page's JS at least 20 KB under its budget, so ≤ 260 KB) |
 | e2e | `e2e` (Playwright + axe with colour contrast against the export and a fake API); later also against a local seeded backend (never production) |
 | deploy | manual approval, environment-scoped; **not enabled until go-live is authorised** |
 
