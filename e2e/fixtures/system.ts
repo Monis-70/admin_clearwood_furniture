@@ -2837,6 +2837,7 @@ function searchJobs(): SearchIndexJobDto[] {
     started: When | null,
     minutes: number | null,
     errors: string[] = [],
+    queued: When | null = started,
   ): SearchIndexJobDto => ({
     id,
     status,
@@ -2848,10 +2849,41 @@ function searchJobs(): SearchIndexJobDto[] {
     startedAt: started ? at(started) : null,
     finishedAt: started && minutes !== null ? after(started, minutes) : null,
     errors,
+    // A-132: the job form's fields, the same job as GET /admin/jobs/{id} (backend toJobDto).
+    kind: 'search.reindex',
+    queuedAt: queued ? at(queued) : at([0, 0, 0]),
+    progress: status === 'PENDING' ? null : { processed: counts.processed, total: counts.total },
+    result:
+      status === 'COMPLETED' || status === 'FAILED'
+        ? {
+            total: counts.total,
+            processed: counts.processed,
+            written: counts.processed - (counts.failed ?? 0),
+            failed: counts.failed ?? 0,
+            errors,
+          }
+        : null,
+    error:
+      status === 'FAILED'
+        ? {
+            code: 'REINDEX_INCOMPLETE',
+            message: `${counts.failed ?? 0} of ${counts.total} products could not be indexed; the result names them.`,
+          }
+        : null,
   });
   const everything = PRODUCTS.length + CATEGORIES.length + 9 + BRANDS.length + 12 + 18;
   return [
-    job('sij_8q2k6m', 'PENDING', 'COLLECTION', false, { total: 9, processed: 0 }, null, null),
+    job(
+      'sij_8q2k6m',
+      'PENDING',
+      'COLLECTION',
+      false,
+      { total: 9, processed: 0 },
+      null,
+      null,
+      [],
+      [0, 0, 1],
+    ),
     job(
       'sij_8q2k5d',
       'RUNNING',
@@ -2988,7 +3020,7 @@ const AUDIT_SORTS: Readonly<Record<string, (row: AuditLogDto) => SortValue>> = {
 };
 
 /** The fixture world for the users, roles, audit, media, search, maintenance and auth (sessions) modules. */
-export function registerSystem(api: FakeApi): void {
+export function registerSystem(api: FakeApi): { rebuilds: SearchIndexJobDto[] } {
   const world = createWorld();
 
   /* /account */
@@ -3101,4 +3133,5 @@ export function registerSystem(api: FakeApi): void {
     return { data: view };
   });
   api.serve(endpoints.search.storefrontSearch, (call) => storefrontSearch(world, call));
+  return { rebuilds: world.jobs };
 }

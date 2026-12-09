@@ -141,7 +141,6 @@ const REPLANNED: Readonly<Record<string, { status: CoverageStatus; screen?: stri
       'GET /catalog/export/{entity}',
       'GET /catalog/import/templates/{entity}',
       'POST /catalog/import/{entity}',
-      'POST /catalog/import/jobs/{id}/commit',
       'GET /catalog/import/jobs',
       'GET /catalog/import/jobs/{id}',
     ].map((key) => [key, { status: 'P2' as const }]),
@@ -206,8 +205,10 @@ export const SCREENLESS_REASONS: Readonly<
     reEnableWhen: 'SMTP is configured',
   },
   internal: {
-    reason: 'no completion endpoint registers or processes a presigned upload',
-    reEnableWhen: 'the API offers a completion endpoint that validates and processes the object',
+    reason:
+      'never called by the UI: a presigned upload has no completion endpoint, and three routes are replaced by the job form (A-132), two of them deprecated (each row says which)',
+    reEnableWhen:
+      'the API offers an upload completion endpoint; the replaced routes stay unused (the deprecated two go after backend Phase 8)',
   },
 };
 
@@ -1450,12 +1451,12 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'POST /collections/evaluate-all',
       'Re-evaluate every AUTOMATIC collection',
-      '/system/status (Maintenance)',
-      'Refresh all automatic collections',
+      '(not used)',
+      '—',
       'A',
       '-',
-      'P6',
-      'The reconciler also does this on schedule',
+      'internal',
+      'Deprecated (backend 2ab0792), removed after Phase 8: "Refresh all automatic collections" on /catalog/collections runs it as a job (POST /jobs, kind collections.evaluate-all); the reconciler also does it on schedule',
     ],
   ]),
   ...section('Pricing · Price rules', [
@@ -1939,12 +1940,12 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'POST /catalog/import/jobs/{id}/commit',
       'Commit a validated job (re-attach the same file)',
-      '/catalog/import-export?job=',
-      'Import now',
+      '(not used)',
+      '—',
       'A',
       'X',
-      'P6',
-      'Re-attach exactly the validated file: the server compares its sha256 and answers 409 IMPORT_FILE_MISMATCH otherwise (jobs validated before that check existed must be validated again)',
+      'internal',
+      'Deprecated (backend 9a3745d), removed after Phase 8: an import is applied as a job (POST /jobs, kind catalog.import.commit), which commits the file the check kept, nothing attached again',
     ],
     [
       'GET /catalog/import/jobs',
@@ -2007,12 +2008,12 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
     [
       'POST /search/reindex',
       'Start a (partial or full) reindex job',
-      '/search/index',
-      'Rebuild index',
+      '(not used)',
+      '—',
       'A',
       '-',
-      'P6',
-      '202 + job; poll the job while visible',
+      'internal',
+      'Still mounted: it queues the same search.reindex job (backend 4ac4117). The admin starts every kind one way, POST /jobs (L3); GET /search/jobs and /search/jobs/{id} read the same job',
     ],
     ['GET /search/jobs', 'Recent reindex jobs', '/search/index', 'Jobs table', 'L', '-', 'P6'],
     ['GET /search/jobs/{id}', 'Reindex job progress', '/search/index', 'Progress', 'G', '-', 'P6'],
@@ -2035,38 +2036,38 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P6',
     ],
   ]),
-  // Backend Phases 4–5 (6005bec, 4ac4117, 53fbe47, b33179d): one job runner for long work. Pinned in
-  // pass 5's second re-pin; no screen uses it yet: the final pass shows job progress (ADM-35, ADM-52).
+  // Backend Phases 4–5 (6005bec, 4ac4117, 53fbe47, b33179d): one job runner for long work. Pass 6
+  // (L3) starts every kind here, polls its job every 2 s while queued or running, and lists them.
   ...section('System · Background jobs', [
     [
       'GET /jobs',
-      'Recent background jobs',
-      '(not built)',
-      '—',
+      'Recent background jobs (only the kinds the admin holds)',
+      '/system/jobs, /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance)',
+      'Background jobs list; a screen finding its own job after a reload (status=QUEUED/RUNNING)',
       'L',
       '-',
-      'P10',
-      'final pass: job progress (ADM-52)',
+      'P6',
+      'Newest first; a kind the admin does not hold is 403, so only held kinds are offered',
     ],
     [
       'POST /jobs',
-      'Start a background job (import commit, reindex, retention purge)',
-      '(not built)',
-      '—',
+      'Start a background job (reindex, import commit, collections refresh, retention purge)',
+      '/search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance)',
+      'Rebuild, Apply N rows, Refresh all automatic collections, Run retention purge now',
       'A',
-      '-',
-      'P10',
-      'final pass: reindex and import as jobs (ADM-35, ADM-52)',
+      'X',
+      'P6',
+      '202; a new Idempotency-Key per click; a 202 naming work already queued or running is that job; 409 JOB_QUEUE_CONFLICT, IMPORT_FILE_MISSING (back to checking the file), IMPORT_NOT_VALIDATED',
     ],
     [
       'GET /jobs/{id}',
       "One job's progress",
-      '(not built)',
-      '—',
+      '/search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance)',
+      'Progress, result, "Start it again"',
       'G',
       '-',
-      'P10',
-      'final pass: polled every 2 s with a stop condition',
+      'P6',
+      'Polled every 2 s while QUEUED or RUNNING; stops when it ends, on an error, or when the screen closes',
     ],
   ]),
   ...section('Content · Pages', [

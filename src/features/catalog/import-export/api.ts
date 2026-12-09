@@ -18,12 +18,6 @@ export const importApi = {
     return (await apiRequest(importExportRoutes.upload, { params: { entity }, form }))
       .data as ImportJobDto;
   },
-  async commit(id: string, file: File, idempotencyKey: string) {
-    const form = new FormData();
-    form.append('files', file);
-    return (await apiRequest(importExportRoutes.commit, { params: { id }, form, idempotencyKey }))
-      .data as ImportJobDto;
-  },
   jobs(page: number, signal?: AbortSignal): Promise<Page<ImportJobDto>> {
     return apiPage(importExportRoutes.jobs, {
       query: { page, limit: 20, order: 'desc' },

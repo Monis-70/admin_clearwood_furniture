@@ -1,9 +1,5 @@
 import type { SynonymCreateInput, SynonymUpdateInput } from '@shared/schemas/storefront';
-import type {
-  CollectionEvaluationDto,
-  SearchAnalyticsDto,
-  SearchIndexJobDto,
-} from '@shared/types/storefront';
+import type { SearchAnalyticsDto, SearchIndexJobDto } from '@shared/types/storefront';
 import type { MediaGarbageReportDto } from '@shared/types/media';
 
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
@@ -61,13 +57,6 @@ export const searchApi = {
     return (await apiRequest(searchRoutes.job, { params: { id }, signal }))
       .data as SearchIndexJobDto;
   },
-  async reindex(input: { entityType?: string; full: boolean }) {
-    return (
-      await apiRequest(searchRoutes.reindex, {
-        query: { ...(input.entityType ? { entityType: input.entityType } : {}), full: input.full },
-      })
-    ).data as SearchIndexJobDto;
-  },
   async recomputePopularity() {
     return (await apiRequest(searchRoutes.recomputePopularity)).data as { updated: number };
   },
@@ -78,10 +67,6 @@ export const searchApi = {
 };
 
 export const maintenanceApi = {
-  async evaluateAllCollections() {
-    return (await apiRequest(maintenanceRoutes.evaluateAllCollections))
-      .data as CollectionEvaluationDto[];
-  },
   async storageReport(signal?: AbortSignal) {
     return (await apiRequest(maintenanceRoutes.storageReport, { signal }))
       .data as MediaGarbageReportDto;

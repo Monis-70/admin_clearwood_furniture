@@ -1,9 +1,11 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, MoreHorizontal, Plus } from 'lucide-react';
+import { Layers, MoreHorizontal, Plus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+
+import type { JobStatusDto } from '@shared/types/jobs';
 
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table/data-table';
 import { FilterSelect } from '@/components/patterns/data-table/filter-select';
@@ -24,11 +26,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
-import { formatNumber } from '@/lib/format/datetime';
+import { formatCount, formatNumber } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
+import { JobProgress } from '../../jobs/job-progress';
+import { evaluateAllResult, evaluateAllSentence, isActiveJob, mayRunKind } from '../../jobs/model';
+import { useJob } from '../../jobs/use-job';
 import { catalogKeys } from '../api';
 
 import { collectionKeys, collectionsApi, type CollectionDetail } from './api';
@@ -46,7 +51,7 @@ export function CollectionsScreen() {
 }
 
 function CollectionsList() {
-  const { canCall } = usePermissions();
+  const { canCall, permissions } = usePermissions();
   const queryClient = useQueryClient();
   const params = useListParams<(typeof FILTERS)[number]>({
     filters: FILTERS,
@@ -54,6 +59,8 @@ function CollectionsList() {
     defaultOrder: 'asc',
   });
   const [removing, setRemoving] = useState<CollectionDetail | null>(null);
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const canEvaluate = mayRunKind('collections.evaluate-all', permissions);
   const query = {
     page: params.page,
     limit: params.limit,
@@ -70,6 +77,17 @@ function CollectionsList() {
     void queryClient.invalidateQueries({ queryKey: collectionKeys.all });
     void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
   };
+  const evaluate = useJob({
+    kind: 'collections.evaluate-all',
+    enabled: canEvaluate,
+    onEnd: (job) => {
+      refresh();
+      const result = evaluateAllResult(job);
+      if (job.status === 'SUCCEEDED' && result) {
+        notifySuccess(`${formatCount(result.evaluated.length, 'collection')} refreshed`);
+      }
+    },
+  });
 
   const columns: DataTableColumn<CollectionDetail>[] = [
     {
@@ -203,16 +221,44 @@ function CollectionsList() {
         title="Collections"
         description="Hand-picked and rule-based groups of products shown on the storefront, such as New Arrivals."
         actions={
-          canCall(collectionsRoutes.create) ? (
-            <Button asChild>
-              <Link href="/catalog/collections/new">
-                <Plus aria-hidden />
-                New collection
-              </Link>
-            </Button>
-          ) : undefined
+          <>
+            {canCall(collectionsRoutes.create) ? (
+              <Button asChild>
+                <Link href="/catalog/collections/new">
+                  <Plus aria-hidden />
+                  New collection
+                </Link>
+              </Button>
+            ) : null}
+            {canEvaluate ? (
+              <Button
+                variant="outline"
+                disabled={evaluate.job ? isActiveJob(evaluate.job) : false}
+                onClick={() => setRefreshingAll(true)}
+              >
+                <RefreshCw aria-hidden />
+                Refresh all automatic collections
+              </Button>
+            ) : null}
+          </>
         }
       />
+      {evaluate.job ? (
+        <div className="mb-4">
+          <JobProgress
+            job={evaluate.job}
+            starting={evaluate.starting}
+            onStartAgain={() =>
+              void evaluate
+                .start({})
+                .catch((error: unknown) => notifyError(error, 'The refresh could not start'))
+            }
+            onDismiss={evaluate.dismiss}
+          >
+            <EvaluateAllOutcome job={evaluate.job} names={rows.data?.items ?? []} />
+          </JobProgress>
+        </div>
+      ) : null}
       <DataTable
         label="Collections"
         columns={columns}
@@ -254,6 +300,43 @@ function CollectionsList() {
           }}
         />
       ) : null}
+      {refreshingAll ? (
+        <LazyConfirmDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setRefreshingAll(false))}
+          title="Refresh every automatic collection now?"
+          description="Products join or leave collections according to their rules, and storefront lists change as each one is refreshed. The server does it in the background; you can leave this page."
+          confirmLabel="Refresh collections"
+          level="standard"
+          onConfirm={async () => {
+            await evaluate.start({});
+          }}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** What a refresh of every automatic collection did; those it could not refresh, by name. */
+function EvaluateAllOutcome({ job, names }: { job: JobStatusDto; names: CollectionDetail[] }) {
+  const result = evaluateAllResult(job);
+  if (!result) return null;
+  const nameOf = (id: string) => names.find((collection) => collection.id === id)?.name ?? id;
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p>{evaluateAllSentence(result)}.</p>
+      {result.failed.length > 0 ? (
+        <ul className="list-disc pl-5">
+          {result.failed.map((failure) => (
+            <li key={failure.collectionId}>
+              <Link href={collectionHref(failure.collectionId)} className="font-medium underline">
+                {nameOf(failure.collectionId)}
+              </Link>
+              : {failure.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

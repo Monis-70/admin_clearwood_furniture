@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
+import { resetJobsForTests } from '@/features/jobs/use-job';
 import { resetSessionRenewalForTests } from '@/lib/api/session-renewal';
 
 import { resetAdminData } from './msw/admin-data';
@@ -41,6 +42,7 @@ beforeEach(() => {
   resetBackend();
   resetAdminData();
   resetSessionRenewalForTests();
+  resetJobsForTests();
   navigation.reset();
   window.localStorage.clear();
 });

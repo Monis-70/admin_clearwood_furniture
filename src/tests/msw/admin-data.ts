@@ -589,6 +589,11 @@ export const adminDataHandlers = [
     `${API}/admin/orders`,
     route(['order.order.read'], (request) => paged(request, [])),
   ),
+  // Background jobs (A-132): none queued or running unless a test says so.
+  http.get(
+    `${API}/admin/jobs`,
+    route([], (request) => paged(request, [])),
+  ),
   http.get(
     `${API}/admin/ndr`,
     route(['order.order.read'], (request) => paged(request, [])),

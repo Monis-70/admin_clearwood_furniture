@@ -26,7 +26,7 @@ Keys: `[module, entity, scope, params?]` built by per-module factories, e.g.
 | Details | product, page, collection, enquiry | 60 s | replaced from mutation responses |
 | Live figures | an order's shipments, one shipment (`cachePolicy.live`) | 0, read again on every view | a parcel's cash on delivery moves when another parcel of the order changes (A-007): the amount is shown only from a successful read made while it is on screen, never from the cache, a failed read or a write's response |
 | Heavy/diagnostic | search analytics, cart stats, low stock, storage check | 5 min / manual | storage check never automatic |
-| Job progress | reindex job | poll 5 s → 15 s backoff while visible; stop on COMPLETED/FAILED | only justified polling |
+| Job progress | a job the admin started or found (`GET /admin/jobs/{id}`), the Background jobs list | 2 s while QUEUED or RUNNING (the list 5 s while a row is active); never in a hidden tab | stops when the job ends, on a read error, or when its screen closes (L3) |
 
 Global defaults (implemented in `src/lib/query/query-client.ts` and `policies.ts`):
 `refetchOnWindowFocus: true` (it only refetches data that is already stale, so a list older than

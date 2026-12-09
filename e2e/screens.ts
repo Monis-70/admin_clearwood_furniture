@@ -98,6 +98,7 @@ export const SCREENS: readonly ScreenDef[] = [
   { route: '/system/users', label: 'Admin users', group: 'Settings' },
   { route: '/system/roles', label: 'Roles & permissions', group: 'Settings' },
   { route: '/system/audit-log', label: 'Audit log', group: 'Settings' },
+  { route: '/system/jobs', label: 'Background jobs', group: 'Settings' },
   { route: '/system/status', label: 'Status & integrations', group: 'Settings' },
   { route: '/account', label: 'My account', group: 'Account' },
   { route: '/login', label: 'Sign in', group: 'Account', signedOut: true },

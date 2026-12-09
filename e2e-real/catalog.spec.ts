@@ -488,7 +488,9 @@ test('pricing: create a rule, refuse a bad value, switch it off, delete it', asy
   await trashProduct(page, id);
 });
 
-test('import: check a file, show row errors, refuse a changed file, apply', async ({ page }) => {
+test('import: check a file, show row errors, apply it as a job after a reload', async ({
+  page,
+}) => {
   await signInAsSuperAdmin(page);
   const sku = `E2E-IMP-${RUN.toUpperCase()}`;
   const header =
@@ -515,16 +517,14 @@ test('import: check a file, show row errors, refuse a changed file, apply', asyn
   await expect(check.getByText('Checked: ready to apply')).toBeVisible();
   await expectAccessible(page);
 
-  // After a reload the file must be attached again, and it must be the same bytes.
+  // A-132: the server keeps the checked file, so after a reload the apply needs nothing attached;
+  // it runs as a job (the API's own runner locally: JOBS_IN_PROCESS=true) and the screen follows it.
   await page.reload();
   await expect(check.getByText('Checked: ready to apply')).toBeVisible();
-  const attach = check.getByLabel('Attach the same file again to apply it');
-  await attach.setInputFiles(file('good.csv', row('999.00', `E2E Changed ${RUN}`)));
+  await expect(check.getByLabel('Attach the same file again to apply it')).toHaveCount(0);
   await check.getByRole('button', { name: 'Apply 1 row' }).click();
-  await expect(check.getByRole('alert')).toContainText('This is not the file that was validated');
-  await attach.setInputFiles(file('good.csv', row('999.00')));
-  await check.getByRole('button', { name: 'Apply 1 row' }).click();
-  await expect(toast(page, 'Import applied')).toBeVisible();
+  await expect(check.getByRole('group', { name: 'Import' })).toBeVisible();
+  await expect(toast(page, 'Import applied')).toBeVisible({ timeout: 30_000 });
   await expect(check.getByRole('link', { name: 'See it in the audit log' })).toBeVisible();
 
   await page.goto(`/catalog/products?q=${sku}`);

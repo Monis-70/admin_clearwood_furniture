@@ -12,9 +12,9 @@ Implemented through phase **P9**.
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 297 | 6 | 303 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 3 | 0 | 3 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 0 | 0 | 0 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
-| Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 1 | 0 | 1 |
+| Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 4 | 0 | 4 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
 | **Total** | | **328** | **125** | **453** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
@@ -27,7 +27,7 @@ Implemented through phase **P9**.
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
 | Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
-| Catalog · Collections | 12 | 12 | 0 | 0 | 0 | 5 |
+| Catalog · Collections | 12 | 11 | 0 | 0 | 1 | 5 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
 | Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 4 |
@@ -41,30 +41,22 @@ Implemented through phase **P9**.
 | Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
 | Pricing · Delivery charges | 13 | 13 | 0 | 0 | 0 | 13 |
 | System · Admin users & roles | 13 | 13 | 0 | 0 | 0 | 7 |
-| Search | 10 | 10 | 0 | 0 | 0 | 5 |
+| Search | 10 | 9 | 0 | 0 | 1 | 5 |
 | Carts & wishlists | 6 | 6 | 0 | 0 | 0 | 1 |
-| Catalog · Import & export | 6 | 6 | 0 | 0 | 0 | 3 |
+| Catalog · Import & export | 6 | 5 | 0 | 0 | 1 | 3 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Customers | 3 | 3 | 0 | 0 | 0 | 0 |
 | Orders (limited verification) | 29 | 24 | 0 | 5 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
-| System · Background jobs | 3 | 0 | 3 | 0 | 0 | 0 |
+| System · Background jobs | 3 | 3 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
 | Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (3 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (0 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
-
-### System · Background jobs (3)
-
-| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
-| --- | --- | --- | --- | --- | --- | --- |
-| P10 | GET | `/jobs` | Recent background jobs | (not built) → — | own session | — |
-| P10 | GET | `/jobs/{id}` | One job's progress | (not built) → — | own session | — |
-| P10 | POST | `/jobs` | Start a background job (import commit, reindex, retention purge) | (not built) → — | in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge) | — |
 
 ## 4. Permission matrix
 
@@ -87,7 +79,7 @@ and the password-reset pair, which is on hold).
 | `catalog.attribute.delete` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.product.read` | ✓ | ✓ | ✓ | ✓ | ✓ | 8 | 8 | 0 | 0 |
 | `catalog.product.create` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
-| `catalog.product.update` | ✓ | ✓ | ✓ |  |  | 21 | 21 | 0 | 0 |
+| `catalog.product.update` | ✓ | ✓ | ✓ |  |  | 21 | 20 | 0 | 1 |
 | `catalog.product.delete` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.product.publish` | ✓ | ✓ | ✓ |  |  | 2 | 2 | 0 | 0 |
 | `catalog.product.import` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
@@ -98,7 +90,7 @@ and the password-reset pair, which is on hold).
 | `catalog.variant.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
 | `catalog.collection.read` | ✓ | ✓ | ✓ |  |  | 3 | 3 | 0 | 0 |
 | `catalog.collection.create` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
-| `catalog.collection.update` | ✓ | ✓ | ✓ |  |  | 7 | 7 | 0 | 0 |
+| `catalog.collection.update` | ✓ | ✓ | ✓ |  |  | 7 | 6 | 0 | 1 |
 | `catalog.collection.delete` | ✓ | ✓ | ✓ |  |  | 1 | 1 | 0 | 0 |
 | `catalog.inventory.read` | ✓ | ✓ | ✓ | ✓ |  | 3 | 3 | 0 | 0 |
 | `catalog.inventory.update` | ✓ | ✓ | ✓ | ✓ |  | 2 | 2 | 0 | 0 |
@@ -173,7 +165,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | Idempotency-Key honoured | 22 | 215 |
 | Rate limited | 18 | 215 |
 | Versioned update (409 on a stale version) | 26 | 215 |
-| Destructive: reversible / irreversible | 21 / 44 | 215 |
+| Destructive: reversible / irreversible | 21 / 45 | 215 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -341,7 +333,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/catalog/collections/{id}/products/reorder` | R | - | `catalog.collection.update` | yes | params: idParamSchema; body: reorderSchema | — | — | UI required: built |
 | POST | `/catalog/collections/{id}/restore` | A | - | `catalog.collection.update` | yes | params: idParamSchema | — | — | UI required: built |
 | POST | `/catalog/import/{entity}` | UP | - | in the controller, per entity (`assertImportAllowed`: `IMPORT_PERMISSIONS`, e.g. `catalog.product.import`) | yes | params: importEntityParamSchema | — | catalog-import | UI required: built |
-| POST | `/catalog/import/jobs/{id}/commit` | A | X | in the controller, before the job is read (`assertAnyImportAllowed`), then per entity | yes | params: idParamSchema | yes | catalog-import | UI required: built |
+| POST | `/catalog/import/jobs/{id}/commit` | A | X | in the controller, before the job is read (`assertAnyImportAllowed`), then per entity | yes | params: idParamSchema | yes | catalog-import | Internal / system |
 | POST | `/catalog/inventory/bulk-adjust` | A | - | `catalog.inventory.update` | yes | body: inventoryBulkAdjustSchema | yes | inventory-bulk | UI required: built |
 | POST | `/catalog/price-adjustments` | C | - | `pricing.adjustment.create` | yes | body: priceAdjustmentCreateSchema | — | — | UI required: built |
 | POST | `/catalog/products` | C | - | `catalog.product.create` | yes | body: productCreateSchema | yes | — | UI required: built |
@@ -379,10 +371,10 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/cms/testimonials` | C | - | `cms.page.create` | yes | body: testimonialCreateSchema | — | — | UI required: built |
 | POST | `/cms/testimonials/reorder` | R | - | `cms.page.update` | yes | body: cmsReorderSchema | — | — | UI required: built |
 | POST | `/collections/{id}/evaluate` | A | - | `catalog.collection.update` | yes | params: idParamSchema | — | — | UI required: built |
-| POST | `/collections/evaluate-all` | A | - | `catalog.collection.update` | yes | — | — | — | UI required: built |
+| POST | `/collections/evaluate-all` | A | - | `catalog.collection.update` | yes | — | — | — | Internal / system |
 | POST | `/collections/rules/preview` | P | - | `catalog.collection.update` | yes | body: collectionRulePreviewSchema | — | — | UI required: built |
 | POST | `/customers/{id}/status` | U | R | `order.customer.block` | yes | params: idParamSchema; body: customerStatusChangeSchema | — | — | UI required: built |
-| POST | `/jobs` | A | - | in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge) | yes | body: adminJobCreateSchema | yes | admin-jobs | UI required: final UI phase |
+| POST | `/jobs` | A | X | in the job service, per kind (`adminJobKinds.ts` `required`: `catalog.product.update` to reindex, `catalog.product.import` and the import’s own to commit an import, `catalog.collection.update` to evaluate collections, `system.setting.update` to purge) | yes | body: adminJobCreateSchema | yes | admin-jobs | UI required: built |
 | POST | `/media-folders` | C | - | `media.asset.update` | yes | body: mediaFolderCreateSchema | — | — | UI required: built |
 | POST | `/media/{id}/replace` | UP | - | `media.asset.update` | yes | params: idParamSchema | — | media-replace | UI required: built |
 | POST | `/media/{id}/reprocess` | A | - | `media.asset.update` | yes | params: idParamSchema | — | — | UI required: built |
@@ -431,7 +423,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/reversals/{id}/retry` | A | - | `payment.split.update` | yes | params: idParamSchema | yes | — | On hold (integration) |
 | POST | `/roles` | C | - | `system.role.create` | yes | body: roleCreateSchema | — | — | UI required: built |
 | POST | `/search/popularity/recompute` | A | - | `catalog.product.update` | yes | — | — | — | UI required: built |
-| POST | `/search/reindex` | A | - | `catalog.product.update` | yes | query: reindexQuerySchema | — | — | UI required: built |
+| POST | `/search/reindex` | A | - | `catalog.product.update` | yes | query: reindexQuerySchema | — | — | Internal / system |
 | POST | `/search/synonyms` | C | - | `catalog.product.update` | yes | body: synonymCreateSchema | — | — | UI required: built |
 | POST | `/seo/sitemap/rebuild` | A | - | `cms.page.update` | yes | — | — | — | UI required: built |
 | POST | `/shipments/{shipmentNumber}/awb` | A | - | `order.order.fulfil` | yes | params: shipmentNumberParamSchema; body: assignAwbSchema | yes | — | UI required: built |

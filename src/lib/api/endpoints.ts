@@ -26,6 +26,7 @@ import { paymentsRoutes } from './routes/payments';
 import { refundsRoutes } from './routes/refunds';
 import { shipmentsRoutes } from './routes/shipments';
 import { systemRoutes } from './routes/system';
+import { jobsRoutes } from './routes/jobs';
 
 /**
  * The single registry of API operations the admin calls. Paths are written once, here; feature
@@ -65,4 +66,5 @@ export const endpoints = {
   refunds: refundsRoutes,
   shipments: shipmentsRoutes,
   system: systemRoutes,
+  jobs: jobsRoutes,
 } as const;

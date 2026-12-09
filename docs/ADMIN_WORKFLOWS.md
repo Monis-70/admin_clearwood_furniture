@@ -151,14 +151,17 @@ against the real local API (`e2e-real/catalog*.spec.ts`).
   products**, UX-49; the list is the collection's stored order, products keep their place and new
   ones go to the end) or
   rule-based (rule builder, preview, re-evaluate; its products are listed read-only, a page at a
-  time); workbench with Delete….
+  time); workbench with Delete…. The list's **Refresh all automatic collections** (pass 6, L3) runs
+  as a background job with its progress on the list and names the collections it could not refresh.
 - **Media**: library (upload queue with per-file progress, folders, filters, selection → Move to
   trash…) and the product **Media & Gallery** section (C6).
 - **Price rules** (E1) and **Tax & GST** classes (E8) are built; opening "New price rule" from a
   product's rules targets that product. Other pricing areas stay for Phase 5.
 - **Import & export** (F): Download (export or empty template), Import (**Check file** → rows with
-  errors or "Checked: ready to apply" → **Apply N rows**; after a reload the same file must be
-  attached again; a different file is refused with the API's message). No polling.
+  errors or "Checked: ready to apply" → **Apply N rows**). Since pass 6 (L3) the apply is a
+  background job: the server applies the file it checked (nothing is attached again, also after a
+  reload) and the check shows the job's progress; "The validated file is no longer kept" sends the
+  admin back to **Check file**. An error about the whole file (row 0) has no row number.
 - Not built in Phase 2: merchandising (C9, Phase 4), catalog settings (C10), related products,
   tier prices and "Explain price".
 
@@ -450,9 +453,12 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   Each zero-result query offers **Create synonym** (pre-filled).
 - **G2 Synonyms** — term + synonyms list; create/edit/delete; optional live test with the public
   search endpoint.
-- **G3 Index** — **Rebuild index** (entity type or all; full or incremental) →
-  `POST /search/reindex` → job progress polled via `GET /search/jobs/{id}` while the page is visible;
-  job history; **Recompute popularity**.
+- **G3 Index** — **Rebuild** (entity type or all; full or incremental) → `POST /jobs`
+  (kind `search.reindex`, a new Idempotency-Key per click) → "Rebuild queued", then the job's
+  progress in the card, read every 2 s while it is queued or running ("Waiting to start",
+  "Indexing N of M", "Search index rebuilt", or the server's sentence with **Rebuild again**);
+  the recent rebuilds list shows when each was queued; **Recompute popularity**. Workflow counted:
+  "Rebuild the search index as a job".
 
 ---
 
@@ -623,5 +629,10 @@ appear. The local stack keeps it on, because the real-stack specs place orders t
 
 - API health (`/health`, `/ready` incl. `degraded` when Redis is down), version and active drivers
   (`/api/v1/version`), the on-hold integrations table, and maintenance actions shown only with the
-  permission: **Storage check** (`GET /media/gc`, read-only report), **Refresh all automatic
-  collections** (`POST /collections/evaluate-all`), **Recompute search popularity**.
+  permission: **Storage check** (`GET /media/gc`, read-only report) and, since pass 6, **Run
+  retention purge now** (`system.setting.update`; a job: what it deleted per table, "More expired
+  records remain; the hourly purge continues." when it ran out of time). **Refresh all automatic
+  collections** moved to the Collections list as a job (L3).
+- **Background jobs** (`/system/jobs`, pass 6 L3): every job of the kinds the admin holds, newest
+  first, with when it was queued, its progress and its outcome; filters by kind (held kinds only)
+  and status; read again every 5 s while a row is queued or running.

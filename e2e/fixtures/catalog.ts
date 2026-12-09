@@ -5375,7 +5375,10 @@ function reorderCollectionProducts(world: World, id: string, body: unknown): Fak
 
 /* ------------------------------------------------------------------ the API */
 
-export function registerCatalog(api: FakeApi): void {
+export function registerCatalog(api: FakeApi): {
+  imports: ImportJobDto[];
+  collections: CollectionDetail[];
+} {
   const world = buildWorld();
   const product = (id: string) => findById(world.products, id);
   const category = (id: string) => findById(world.categories, id);
@@ -5701,4 +5704,5 @@ export function registerCatalog(api: FakeApi): void {
   api.serve(endpoints.collections.reorderProducts, ({ params, body }) =>
     reorderCollectionProducts(world, params.id, body),
   );
+  return { imports: world.jobs, collections: world.collections };
 }

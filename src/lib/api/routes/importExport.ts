@@ -15,9 +15,4 @@ export const importExportRoutes = {
   job: endpoint('GET', '/admin/catalog/import/jobs/{id}', {
     access: requires('catalog.product.import'),
   }),
-  commit: endpoint('POST', '/admin/catalog/import/jobs/{id}/commit', {
-    access: SESSION,
-    idempotent: true,
-    long: true,
-  }),
 } as const;

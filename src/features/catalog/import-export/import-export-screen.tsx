@@ -3,9 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileUp, History } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import type { ImportEntity, Permission } from '@shared/enums';
+import type { ImportEntity } from '@shared/enums';
 import type { ImportJobDto } from '@shared/types/catalogAdmin';
 
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table/data-table';
@@ -18,55 +18,26 @@ import {
   PermissionNotice,
   SectionLoader,
 } from '@/components/patterns/states';
-import { StatusBadge, type StatusRegistry } from '@/components/patterns/status-badge';
+import { StatusBadge } from '@/components/patterns/status-badge';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { isApiError } from '@/lib/api/errors';
 import { importExportRoutes } from '@/lib/api/routes/importExport';
-import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatCount, formatDateTime, formatNumber } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
+import { JobProgress } from '../../jobs/job-progress';
+import { importResult, isActiveJob } from '../../jobs/model';
+import { useJob } from '../../jobs/use-job';
 import { catalogKeys } from '../api';
 
 import { importApi, importKeys } from './api';
-
-export const ENTITY_LABELS: Record<ImportEntity, string> = {
-  PRODUCT: 'Products',
-  VARIANT: 'Variants',
-  CATEGORY: 'Categories',
-  ATTRIBUTE_VALUE: 'Attribute values',
-  PRICE_ADJUSTMENT: 'Price rules',
-  INVENTORY: 'Stock levels',
-};
-
-/**
- * What the API's import route checks for each entity (import.service IMPORT_PERMISSIONS). Used
- * only to hide choices the admin cannot use; the server still decides.
- */
-export const IMPORT_PERMISSIONS: Record<ImportEntity, Permission[]> = {
-  PRODUCT: ['catalog.product.import'],
-  VARIANT: ['catalog.product.import', 'catalog.variant.update'],
-  CATEGORY: ['catalog.product.import', 'catalog.category.update'],
-  ATTRIBUTE_VALUE: ['catalog.product.import', 'catalog.attribute.update'],
-  PRICE_ADJUSTMENT: ['pricing.adjustment.create', 'pricing.adjustment.update'],
-  INVENTORY: ['catalog.inventory.update'],
-};
-
-export const IMPORT_STATUS: StatusRegistry<string> = {
-  PENDING: { label: 'Waiting', tone: 'neutral' },
-  VALIDATING: { label: 'Checking', tone: 'info' },
-  VALIDATED: { label: 'Checked: ready to apply', tone: 'success' },
-  FAILED_VALIDATION: { label: 'Has errors', tone: 'danger' },
-  IMPORTING: { label: 'Applying', tone: 'info' },
-  COMPLETED: { label: 'Applied', tone: 'success' },
-  FAILED: { label: 'Failed', tone: 'danger' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-};
+import { ENTITY_LABELS, IMPORT_PERMISSIONS, IMPORT_STATUS } from './model';
 
 const ENTITIES = Object.keys(ENTITY_LABELS) as ImportEntity[];
 
@@ -85,12 +56,15 @@ async function save(download: Promise<{ blob: Blob; fileName: string | null }>, 
 export function ImportExportScreen() {
   const { canCall, canAll } = usePermissions();
   const params = useListParams<'job'>({ filters: ['job'] });
+  const [chosen, setChosen] = useState<ImportEntity | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const importable = ENTITIES.filter((entity) => canAll(IMPORT_PERMISSIONS[entity]));
   const canExport = canCall(importExportRoutes.exportCsv);
   const canJobs = canCall(importExportRoutes.jobs);
   if (!canExport && importable.length === 0 && !canJobs) {
     return <PermissionNotice area="catalog import and export" all={['catalog.product.import']} />;
   }
+  const entity = chosen && importable.includes(chosen) ? chosen : importable[0];
   return (
     <>
       <PageHeader
@@ -99,15 +73,27 @@ export function ImportExportScreen() {
       />
       <div className="grid gap-6 lg:grid-cols-2">
         <DownloadPanel canExport={canExport} canTemplate={canCall(importExportRoutes.template)} />
-        {importable.length > 0 ? (
-          <ImportPanel entities={importable} onJob={(id) => params.setFilter('job', id)} />
+        {entity ? (
+          <ImportPanel
+            entities={importable}
+            entity={entity}
+            onEntity={setChosen}
+            fileInput={fileInput}
+            onJob={(id) => params.setFilter('job', id)}
+          />
         ) : null}
       </div>
       {params.filters.job && canCall(importExportRoutes.job) ? (
         <JobDetail
+          key={params.filters.job}
           id={params.filters.job}
           entitiesAllowed={importable}
           onClose={() => params.setFilter('job', null)}
+          onCheckAgain={(again) => {
+            setChosen(again);
+            params.setFilter('job', null);
+            fileInput.current?.focus();
+          }}
         />
       ) : null}
       {canJobs ? <JobsList onOpen={(id) => params.setFilter('job', id)} /> : null}
@@ -189,16 +175,26 @@ function DownloadPanel({ canExport, canTemplate }: { canExport: boolean; canTemp
   );
 }
 
-function ImportPanel({ entities, onJob }: { entities: ImportEntity[]; onJob(id: string): void }) {
+function ImportPanel({
+  entities,
+  entity,
+  onEntity,
+  fileInput,
+  onJob,
+}: {
+  entities: ImportEntity[];
+  entity: ImportEntity;
+  onEntity(entity: ImportEntity): void;
+  fileInput: React.RefObject<HTMLInputElement | null>;
+  onJob(id: string): void;
+}) {
   const queryClient = useQueryClient();
-  const [entity, setEntity] = useState<ImportEntity>(entities[0]!);
   const [file, setFile] = useState<File | null>(null);
   const check = useMutation({
     mutationFn: () => importApi.upload(entity, file!),
     onSuccess: (job) => {
       void queryClient.invalidateQueries({ queryKey: importKeys.all });
       queryClient.setQueryData(importKeys.job(job.id), job);
-      pendingFiles.set(job.id, file!);
       onJob(job.id);
     },
   });
@@ -223,7 +219,7 @@ function ImportPanel({ entities, onJob }: { entities: ImportEntity[]; onJob(id: 
           <NativeSelect
             id="import-entity"
             value={entity}
-            onChange={(event) => setEntity(event.target.value as ImportEntity)}
+            onChange={(event) => onEntity(event.target.value as ImportEntity)}
           >
             {entities.map((e) => (
               <option key={e} value={e}>
@@ -235,6 +231,7 @@ function ImportPanel({ entities, onJob }: { entities: ImportEntity[]; onJob(id: 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="import-file">CSV file</Label>
           <Input
+            ref={fileInput}
             id="import-file"
             type="file"
             accept=".csv,text/csv"
@@ -253,10 +250,7 @@ function ImportPanel({ entities, onJob }: { entities: ImportEntity[]; onJob(id: 
   );
 }
 
-/** Files checked in this tab, so "Apply" can re-send the exact same bytes without asking again. */
-const pendingFiles = new Map<string, File>();
-
-/** The API answers upload and apply when they finish; these states are only seen mid-run. */
+/** A check answers when it ends; an apply runs as a job, so IMPORTING is seen while it runs. */
 const IN_PROGRESS = new Set(['PENDING', 'VALIDATING', 'IMPORTING']);
 /** Summary keys the job's Rows / Fine / With errors already show (backend import.service). */
 const SHOWN_ABOVE: ReadonlySet<string> = new Set(['total', 'success', 'errors']);
@@ -270,34 +264,42 @@ function JobDetail({
   id,
   entitiesAllowed,
   onClose,
+  onCheckAgain,
 }: {
   id: string;
   entitiesAllowed: ImportEntity[];
   onClose(): void;
+  /** Back to checking a file of this kind (the server no longer keeps the checked one). */
+  onCheckAgain(entity: ImportEntity): void;
 }) {
   const queryClient = useQueryClient();
-  const keyFor = useIdempotencyKey();
-  const [file, setFile] = useState<File | null>(pendingFiles.get(id) ?? null);
   const job = useQuery({
     queryKey: importKeys.job(id),
     queryFn: ({ signal }) => importApi.job(id, signal),
     ...cachePolicy.detail,
   });
-  const commit = useMutation({
-    mutationFn: () =>
-      importApi.commit(
-        id,
-        file!,
-        keyFor({ id, name: file!.name, size: file!.size, modified: file!.lastModified }),
-      ),
-    onSuccess: (result) => {
-      pendingFiles.delete(id);
-      queryClient.setQueryData(importKeys.job(id), result);
+  const allowed = job.data ? entitiesAllowed.includes(job.data.entity) : false;
+  // L3: this import's own commit, never another import's (matched on `options.importJobId`).
+  const commit = useJob({
+    kind: 'catalog.import.commit',
+    record: id,
+    matches: (candidate) => candidate.options.importJobId === id,
+    enabled: allowed && (job.data?.status === 'VALIDATED' || job.data?.status === 'IMPORTING'),
+    onEnd: (ended) => {
+      const imported = importResult(ended);
+      if (imported?.id === id) queryClient.setQueryData(importKeys.job(id), imported);
       void queryClient.invalidateQueries({ queryKey: importKeys.all });
       void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
-      notifySuccess('Import applied', `${formatCount(result.successRows, 'row')} written.`);
+      if (ended.status === 'SUCCEEDED' && imported) {
+        notifySuccess('Import applied', `${formatCount(imported.successRows, 'row')} written.`);
+      }
     },
   });
+  const committing = commit.job ? isActiveJob(commit.job) : false;
+  const apply = () =>
+    void commit.start({ importJobId: id }).catch(() => {
+      // Shown below the button (commit.startError).
+    });
 
   return (
     <section
@@ -372,7 +374,10 @@ function JobDetail({
                 <tbody className="divide-y">
                   {job.data.errors.map((error, index) => (
                     <tr key={`${error.row}-${index}`}>
-                      <td className="tabular px-3 py-1.5">{error.row}</td>
+                      {/* Row 0 is about the whole file (df5d019): it has no row number. */}
+                      <td className="tabular px-3 py-1.5">
+                        {error.row > 0 ? error.row : 'Whole file'}
+                      </td>
                       <td className="px-3 py-1.5 font-mono text-xs">{error.column ?? '—'}</td>
                       <td className="px-3 py-1.5">{error.message}</td>
                     </tr>
@@ -386,7 +391,7 @@ function JobDetail({
               Nothing was changed. Correct the rows above in your spreadsheet and upload it again.
             </Alert>
           ) : null}
-          {IN_PROGRESS.has(job.data.status) ? (
+          {IN_PROGRESS.has(job.data.status) && !commit.job ? (
             <Alert tone="info" title="Still running">
               <div className="flex flex-wrap items-center gap-3">
                 <span>This import had not finished when it was loaded.</span>
@@ -401,35 +406,32 @@ function JobDetail({
               </div>
             </Alert>
           ) : null}
-          {job.data.status === 'VALIDATED' &&
-          job.data.dryRun &&
-          entitiesAllowed.includes(job.data.entity) ? (
-            <div className="flex flex-col gap-2 border-t pt-3">
-              {!pendingFiles.has(id) ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="commit-file">Attach the same file again to apply it</Label>
-                  <Input
-                    id="commit-file"
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    The server compares it with the file it checked; any change needs a new check.
-                  </p>
-                </div>
-              ) : null}
-              <FormAlert error={commit.error} />
-              <Button
-                className="w-fit"
-                disabled={!file}
-                loading={commit.isPending}
-                onClick={() => commit.mutate()}
-              >
-                Apply {formatCount(job.data.totalRows, 'row')}
-              </Button>
-            </div>
+          {commit.job ? (
+            <JobProgress job={commit.job} starting={commit.starting} onStartAgain={apply} />
           ) : null}
+          {job.data.status === 'VALIDATED' && job.data.dryRun && allowed && !committing ? (
+            <div className="flex flex-col gap-2 border-t pt-3">
+              <FormAlert error={commit.startError} />
+              {isApiError(commit.startError) && commit.startError.code === 'IMPORT_FILE_MISSING' ? (
+                <Button
+                  variant="outline"
+                  className="w-fit"
+                  onClick={() => onCheckAgain(job.data.entity)}
+                >
+                  Check the file again
+                </Button>
+              ) : (
+                <Button className="w-fit" loading={commit.starting} onClick={apply}>
+                  Apply {formatCount(job.data.totalRows, 'row')}
+                </Button>
+              )}
+              <p className="text-xs text-muted-foreground">
+                The server applies the file it checked, in the background: you can leave this page.
+              </p>
+            </div>
+          ) : (
+            <FormAlert error={commit.startError} />
+          )}
           {job.data.status === 'COMPLETED' ? (
             <Alert tone="success" title="Applied">
               Finished {job.data.finishedAt ? formatDateTime(job.data.finishedAt) : ''}.{' '}

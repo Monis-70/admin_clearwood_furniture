@@ -509,17 +509,17 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | Item | State | Commits or note |
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
-| 0.2 baseline | in progress | `npm run verify` and `npx playwright test --workers=1` on `e34fbbf` |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked 9 Dec 20:36) |
+| 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A2) |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
-| A2 the job form (L3) | pending | |
-| · `6005bec` | pending | the job form: POST /admin/jobs, poll every 2 s, its words, "Start it again", 202 = the running job, JOB_QUEUE_CONFLICT |
-| · `53fbe47` | pending | "Commit import" as a job; IMPORT_FILE_MISSING, IMPORT_NOT_VALIDATED, IMPORT_ROWS_FAILED |
-| · `4ac4117` | pending | the search rebuild answers 202 PENDING: "Rebuild queued", poll, its words |
-| · `9a3745d`, `2ab0792` | pending | the deprecated commit and evaluate-all routes: both buttons move to the job form |
-| · `b33179d`, `97a4ae4` | pending | "Run retention purge now" (`system.setting.update`): deleted per table, `unfinished`, INCOMPLETE's `failed` |
-| · `4e35246`, `df5d019` | pending | the reapers' messages word for word; an import error with row 0 has no row number |
+| A2 the job form (L3) | done | this commit |
+| · `6005bec` | done (A2) | the job form: POST /admin/jobs, poll every 2 s, its words, "Start it again", 202 = the running job, JOB_QUEUE_CONFLICT |
+| · `53fbe47` | done (A2) | "Commit import" as a job; IMPORT_FILE_MISSING, IMPORT_NOT_VALIDATED, IMPORT_ROWS_FAILED |
+| · `4ac4117` | done (A2) | the search rebuild answers 202 PENDING: "Rebuild queued", poll, its words |
+| · `9a3745d`, `2ab0792` | done (A2) | the deprecated commit and evaluate-all routes: both buttons move to the job form |
+| · `b33179d`, `97a4ae4` | done (A2) | "Run retention purge now" (`system.setting.update`): deleted per table, `unfinished`, INCOMPLETE's `failed` |
+| · `4e35246`, `df5d019` | done (A2) | the reapers' messages word for word; an import error with row 0 has no row number |
 | A3 India time (L5) | pending | |
 | · `3b88cef` | pending | ISO only; a 422 for a date: "Pick a date and time that exist." |
 | · `0493f94` | pending | a datetime-local value is sent as typed (India wall-clock time); an end picked as a day includes it |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A2 |
+| next | Part A | A3 |

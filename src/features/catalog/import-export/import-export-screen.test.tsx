@@ -6,14 +6,23 @@ import { http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ImportJobDto } from '@shared/types/catalogAdmin';
+import type { JobStatusDto } from '@shared/types/jobs';
 
 import { AuthGate } from '@/lib/auth/guards';
+import type * as Notify from '@/lib/notify';
+import { notifySuccess } from '@/lib/notify';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
+import { fakePolling, jobStatus, nextPoll, serveJobRun } from '@/tests/msw/jobs';
 import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { renderWithProviders } from '@/tests/render';
 
 import { ImportExportScreen } from './import-export-screen';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 const job = (overrides: Partial<ImportJobDto> = {}): ImportJobDto => ({
   id: 'job_1',
@@ -42,14 +51,12 @@ const csv = () =>
     type: 'text/csv',
   }) as unknown as File;
 
-let commitKeys: (string | null)[] = [];
 let uploaded: { dryRun: unknown; file: unknown }[] = [];
 
-/** A job store like the API's: upload creates the checked job, a successful apply replaces it. */
-function serveImports(checked: ImportJobDto, commit: () => ImportJobDto | Response) {
-  commitKeys = [];
+/** An import store like the API's: upload answers the checked import, reads answer `current`. */
+function serveImports(checked: ImportJobDto) {
   uploaded = [];
-  let stored = checked;
+  const store = { current: checked };
   server.use(
     http.get(
       `${API}/admin/catalog/import/jobs`,
@@ -57,7 +64,7 @@ function serveImports(checked: ImportJobDto, commit: () => ImportJobDto | Respon
     ),
     http.get(
       `${API}/admin/catalog/import/jobs/:id`,
-      guarded(() => ok(stored)),
+      guarded(() => ok(store.current)),
     ),
     http.post(
       `${API}/admin/catalog/import/:entity`,
@@ -74,20 +81,8 @@ function serveImports(checked: ImportJobDto, commit: () => ImportJobDto | Respon
         { csrf: true },
       ),
     ),
-    http.post(
-      `${API}/admin/catalog/import/jobs/:id/commit`,
-      guarded(
-        (_a, request) => {
-          commitKeys.push(request.headers.get('idempotency-key'));
-          const result = commit();
-          if (result instanceof Response) return result;
-          stored = result;
-          return ok(result);
-        },
-        { csrf: true },
-      ),
-    ),
   );
+  return store;
 }
 
 async function checkFile() {
@@ -105,7 +100,11 @@ async function checkFile() {
   return { user, check };
 }
 
+const commitJob = (importJobId = 'job_1') =>
+  jobStatus({ id: `ajb_${importJobId}`, kind: 'catalog.import.commit', options: { importJobId } });
+
 describe('ImportExportScreen', () => {
+  fakePolling();
   beforeEach(() => {
     vi.stubGlobal('FormData', NodeFormData);
     vi.stubGlobal('File', NodeFile);
@@ -113,8 +112,22 @@ describe('ImportExportScreen', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('checks a file first, then applies the same file once with an idempotency key', async () => {
-    serveImports(job(), () => job({ status: 'COMPLETED', dryRun: false }));
+  it('checks a file first, then applies it as a job, with nothing attached again', async () => {
+    const applied = job({ status: 'COMPLETED', dryRun: false });
+    const queued = commitJob();
+    const running: JobStatusDto = {
+      ...queued,
+      status: 'RUNNING',
+      progress: { processed: 1, total: 2 },
+    };
+    const done: JobStatusDto = {
+      ...running,
+      status: 'SUCCEEDED',
+      progress: { processed: 2, total: 2 },
+      result: applied,
+    };
+    const store = serveImports(job());
+    const run = serveJobRun([queued, running, done]);
     const { user, check } = await checkFile();
 
     expect(callsTo('/api/v1/admin/catalog/import/PRODUCT', 'POST')).toHaveLength(1);
@@ -123,48 +136,201 @@ describe('ImportExportScreen', () => {
     // In words, and never the total/success/errors the figures above already show.
     expect(within(check).getByText('Created: 1 · Updated: 1')).toBeInTheDocument();
     expect(within(check).queryByText(/total:|success:/)).not.toBeInTheDocument();
+    expect(within(check).queryByLabelText(/Attach the same file/)).toBeNull();
     await user.click(within(check).getByRole('button', { name: 'Apply 2 rows' }));
 
+    const progress = await within(check).findByRole('group', { name: 'Import' });
+    expect(within(progress).getByText('Waiting to start')).toBeInTheDocument();
+    expect(within(check).queryByRole('button', { name: /^Apply/ })).toBeNull();
+    expect(run.starts).toEqual([
+      {
+        body: { kind: 'catalog.import.commit', options: { importJobId: 'job_1' } },
+        idempotencyKey: expect.stringMatching(/^.{8,}$/),
+        csrf: expect.any(String),
+      },
+    ]);
+    expect(callsTo('/api/v1/admin/catalog/import/jobs/job_1/commit', 'POST')).toHaveLength(0);
+
+    await nextPoll();
+    expect(await within(progress).findByText('Running: 1 of 2')).toBeInTheDocument();
+    store.current = applied;
+    await nextPoll();
     expect(
       await within(check).findByRole('link', { name: 'See it in the audit log' }),
     ).toBeVisible();
-    expect(within(check).queryByRole('button', { name: /^Apply/ })).not.toBeInTheDocument();
-    expect(commitKeys).toHaveLength(1);
-    expect(commitKeys[0]).toMatch(/^.{8,200}$/);
+    expect(notifySuccess).toHaveBeenCalledWith('Import applied', '2 rows written.');
   });
 
-  it('shows row errors and offers no apply when the check fails', async () => {
+  it('shows row errors, an error about the whole file without a row number, and no apply', async () => {
     serveImports(
       job({
         status: 'FAILED_VALIDATION',
         successRows: 1,
-        errorRows: 1,
-        errors: [{ row: 3, column: 'sku', message: 'SKU CW-2 already exists' }],
+        errorRows: 2,
+        errors: [
+          { row: 0, column: null, message: 'The file has a column this import does not know' },
+          { row: 3, column: 'sku', message: 'SKU CW-2 already exists' },
+        ],
       }),
-      () => job(),
     );
     const { check } = await checkFile();
 
     const table = await within(check).findByRole('table', { name: 'Rows with errors' });
     expect(within(table).getByText('SKU CW-2 already exists')).toBeInTheDocument();
+    const whole = within(table)
+      .getByText('The file has a column this import does not know')
+      .closest('tr')!;
+    expect(within(whole).getByText('Whole file')).toBeInTheDocument();
+    expect(within(whole).queryByText('0')).toBeNull();
     expect(within(check).getByText('Fix the file and check it again')).toBeInTheDocument();
     expect(within(check).queryByRole('button', { name: /^Apply/ })).not.toBeInTheDocument();
   });
 
-  it("explains the API's refusal when the file changed after the check", async () => {
-    serveImports(job(), () =>
+  it('sends the admin back to checking the file when the server no longer keeps it', async () => {
+    serveImports(job({ entity: 'CATEGORY' }));
+    const run = serveJobRun([commitJob()], () =>
       errorBody(
         409,
-        'IMPORT_FILE_MISMATCH',
-        'This is not the file that was validated. Attach the same file, or validate the new one first.',
+        'IMPORT_FILE_MISSING',
+        'The validated file is no longer kept. Validate it again, then commit it.',
       ),
     );
     const { user, check } = await checkFile();
     await user.click(await within(check).findByRole('button', { name: 'Apply 2 rows' }));
 
     const alert = await within(check).findByRole('alert');
-    expect(alert).toHaveTextContent('This is not the file that was validated');
-    await waitFor(() => expect(commitKeys).toHaveLength(1));
+    expect(alert).toHaveTextContent(
+      'The validated file is no longer kept. Validate it again, then commit it.',
+    );
+    await user.click(within(check).getByRole('button', { name: 'Check the file again' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Import check' })).toBeNull());
+    const panel = screen.getByRole('region', { name: 'Import' });
+    expect(within(panel).getByLabelText('CSV file')).toHaveFocus();
+    expect(within(panel).getByLabelText('What the file contains')).toHaveValue('CATEGORY');
+    expect(run.starts).toHaveLength(1);
+  });
+
+  it('shows the rows the server refused when an apply ends with errors', async () => {
+    const refused = job({
+      status: 'FAILED',
+      dryRun: false,
+      successRows: 1,
+      errorRows: 1,
+      errors: [{ row: 2, column: 'brandSlug', message: 'Brand "teakwood" does not exist' }],
+    });
+    const queued = commitJob();
+    const failed: JobStatusDto = {
+      ...queued,
+      status: 'FAILED',
+      result: refused,
+      error: {
+        code: 'IMPORT_ROWS_FAILED',
+        message: '1 of 2 rows were not imported; the result lists each with its reason.',
+      },
+    };
+    const store = serveImports(job());
+    serveJobRun([queued, failed]);
+    const { user, check } = await checkFile();
+    await user.click(await within(check).findByRole('button', { name: 'Apply 2 rows' }));
+    const progress = await within(check).findByRole('group', { name: 'Import' });
+
+    store.current = refused;
+    await nextPoll();
+    expect(
+      await within(progress).findByText(
+        '1 of 2 rows were not imported; the result lists each with its reason.',
+      ),
+    ).toBeInTheDocument();
+    const table = await within(check).findByRole('table', { name: 'Rows with errors' });
+    expect(within(table).getByText('Brand "teakwood" does not exist')).toBeInTheDocument();
+    expect(within(progress).queryByRole('button', { name: 'Start it again' })).toBeNull();
+  });
+
+  it("never shows another import's apply: each import finds only its own job", async () => {
+    const imports: Record<string, ImportJobDto> = {
+      job_1: job(),
+      job_2: job({
+        id: 'job_2',
+        fileName: 'more-products.csv',
+        status: 'IMPORTING',
+        dryRun: false,
+        totalRows: 10,
+      }),
+    };
+    const own = commitJob('job_1');
+    const other: JobStatusDto = {
+      ...commitJob('job_2'),
+      status: 'RUNNING',
+      progress: { processed: 5, total: 10 },
+    };
+    const jobs: Record<string, JobStatusDto> = { [own.id]: own, [other.id]: other };
+    server.use(
+      http.get(
+        `${API}/admin/catalog/import/jobs`,
+        guarded(() =>
+          ok(Object.values(imports), 200, {
+            page: 1,
+            limit: 20,
+            total: 2,
+            totalPages: 1,
+            hasNext: false,
+          }),
+        ),
+      ),
+      http.get(
+        `${API}/admin/catalog/import/jobs/:id`,
+        guarded((_a, request) => ok(imports[new URL(request.url).pathname.split('/').pop()!])),
+      ),
+      // Another admin is applying job_2: it is the only running commit.
+      http.get(
+        `${API}/admin/jobs`,
+        guarded((_a, request) =>
+          ok(new URL(request.url).searchParams.get('status') === 'RUNNING' ? [other] : [], 200, {
+            page: 1,
+            limit: 100,
+            total: 1,
+            totalPages: 1,
+            hasNext: false,
+          }),
+        ),
+      ),
+      http.get(
+        `${API}/admin/jobs/:id`,
+        guarded((_a, request) => ok(jobs[new URL(request.url).pathname.split('/').pop()!])),
+      ),
+      http.post(
+        `${API}/admin/jobs`,
+        guarded(() => ok(own, 202), { csrf: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    navigation.reset('/catalog/import-export', 'job=job_1');
+    renderWithProviders(
+      <AuthGate>
+        <ImportExportScreen />
+      </AuthGate>,
+    );
+    const region = () => screen.getByRole('region', { name: 'Import check' });
+
+    // job_1 has no apply of its own: job_2's running one is not it.
+    await user.click(
+      await within(await screen.findByRole('region', { name: 'Import check' })).findByRole(
+        'button',
+        { name: 'Apply 2 rows' },
+      ),
+    );
+    expect(await within(region()).findByText('Waiting to start')).toBeInTheDocument();
+
+    await user.click((await screen.findAllByRole('button', { name: 'more-products.csv' }))[0]!);
+    await waitFor(() =>
+      expect(within(region()).getByText('more-products.csv')).toBeInTheDocument(),
+    );
+    expect(await within(region()).findByText('Running: 5 of 10')).toBeInTheDocument();
+    expect(within(region()).queryByText('Waiting to start')).toBeNull();
+
+    await user.click(screen.getAllByRole('button', { name: 'products.csv' })[0]!);
+    expect(await within(region()).findByText('Waiting to start')).toBeInTheDocument();
+    expect(within(region()).queryByText('Running: 5 of 10')).toBeNull();
   });
 
   it('hides import and export from an admin without catalogue import rights', async () => {

@@ -2,6 +2,7 @@ import type { FakeApi } from '../fake-api';
 
 import { registerCatalog } from './catalog';
 import { registerContent } from './content';
+import { registerJobs } from './jobs';
 import { registerOrders } from './orders';
 import { registerPeople } from './people';
 import { registerPricing } from './pricing';
@@ -17,12 +18,14 @@ import { registerSystem } from './system';
  *   system    users, roles, audit, system, media, search, maintenance, auth (sessions)
  *   people    customers, carts, enquiries
  *   orders    orders, shipments, payments
+ *   jobs      jobs (over the catalog world's imports and collections and the system's rebuilds)
  */
 export function registerWorld(api: FakeApi): void {
-  registerSystem(api);
-  registerCatalog(api);
+  const { rebuilds } = registerSystem(api);
+  const { imports, collections } = registerCatalog(api);
   registerPricing(api);
   registerContent(api);
   registerPeople(api);
   registerOrders(api);
+  registerJobs(api, { imports, collections, rebuilds });
 }

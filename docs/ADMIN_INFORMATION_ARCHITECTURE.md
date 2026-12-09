@@ -67,6 +67,7 @@ the seeded roles); entries appear once their phase is delivered.
 | | Admin users | `/system/users` | `system.user.read` | P1 |
 | | Roles & permissions | `/system/roles` | `system.role.read` | P1 |
 | | Audit log | `/system/audit-log` | `system.audit.read` | P1 |
+| | Background jobs | `/system/jobs` | any job kind's permission (see below) | **P6 (pass 6)** |
 | User menu | My account | `/account` | any admin | P1 |
 | Public | Sign in / Change password | `/login`, `/change-password` | — / pending-password session | **P0 (built)** |
 
@@ -197,8 +198,20 @@ Pricing. Notices say what still waits: online payment and its refunds, returns, 
 ### Settings
 Admin users (create with initial password, roles, suspend/disable/delete), roles (read-only list +
 permission reference; editing hidden, see F3/F4), audit log (searchable, also embedded as History),
-System status (API health, version and drivers, on-hold integrations, maintenance actions),
+System status (API health, version and drivers, on-hold integrations, maintenance actions: the
+storage check and, since pass 6, the retention purge),
 My account (profile, change password, sessions, sign out everywhere).
+
+**Background jobs** (`/system/jobs`, pass 6, L3) sit under System beside the audit log: the job
+runner's long work for every area (search rebuilds, imports being applied, automatic-collection
+refreshes, retention purges), newest first, each with when it was queued, its progress and outcome,
+only of the kinds the admin holds. Each job is **started where its work belongs**, with its progress
+inline (Search · Index maintenance, Import & export, Collections, System status); this list follows
+them all in one place. The entry shows to anyone holding `catalog.product.update`,
+`catalog.product.import`, `catalog.inventory.update`, `catalog.collection.update` or
+`system.setting.update` (every seeded role but Content Manager); a custom role holding only the
+price-rule import pair (`pricing.adjustment.create` + `.update`) can open the page by its address
+but does not see the entry, since navigation takes a flat list.
 
 ## 5. Dashboard widgets (real data only)
 

@@ -6,7 +6,7 @@
 
 ## 1. Summary
 
-328 admin routes are mounted under `/api/v1/admin`; every one is classified. 300 have a screen, 28 are deliberately screen-less (§4).
+328 admin routes are mounted under `/api/v1/admin`; every one is classified. 297 have a screen, 31 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -15,17 +15,16 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | hold:payments | PAYMENT_DRIVER=mock and RAZORPAY_ENABLED=false; production offers cash on delivery only | 13 |
 | hold:returns | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | 7 |
 | hold:shipping | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | 3 |
-| internal | no completion endpoint registers or processes a presigned upload | 1 |
+| internal | never called by the UI: a presigned upload has no completion endpoint, and three routes are replaced by the job form (A-132), two of them deprecated (each row says which) | 4 |
 | P0 | Foundation: session and sign-in | 5 |
 | P1 | Access, account, admin users, roles, audit, dashboard | 16 |
-| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 108 |
+| P2 | Catalogue management: products, variants, categories, attributes, brands, collections, inventory, price rules, tax classes, media, import/export | 107 |
 | P3 | Categories, attributes, brands, catalog settings, tax classes (read) | 3 |
 | P5 | Pricing, coupons, customer groups, tax & GST, delivery charges | 46 |
-| P6 | Import/export, search, collection maintenance | 12 |
+| P6 | Import/export, search, collection maintenance | 13 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 29 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 3 |
 | **Total** | | **328** |
 
 ## 2. Legend
@@ -223,7 +222,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/catalog/collections/{id}/products/reorder` | Reorder collection products | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=products → Drag to reorder | SA AD CM | — | R | **P2** ✓ |  |
 | POST | `/collections/rules/preview` | Dry-run an AUTOMATIC rule tree | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Preview matches | SA AD CM | — | P | **P2** ✓ |  |
 | POST | `/collections/{id}/evaluate` | Materialise an AUTOMATIC collection now | `catalog.collection.update` | yes | /catalog/collections/edit?id=&tab=rules → Refresh membership | SA AD CM | — | A | **P2** ✓ |  |
-| POST | `/collections/evaluate-all` | Re-evaluate every AUTOMATIC collection | `catalog.collection.update` | yes | /system/status (Maintenance) → Refresh all automatic collections | SA AD CM | — | A | **P6** ✓ | The reconciler also does this on schedule |
+| POST | `/collections/evaluate-all` | Re-evaluate every AUTOMATIC collection | `catalog.collection.update` | yes | (not used) → — | SA AD CM | — | A | **internal** | Deprecated (backend 2ab0792), removed after Phase 8: "Refresh all automatic collections" on /catalog/collections runs it as a job (POST /jobs, kind collections.evaluate-all); the reconciler also does it on schedule |
 
 ### Pricing · Price rules (22)
 
@@ -296,7 +295,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/catalog/export/{entity}` | Stream a CSV export (formula-injection safe) | `catalog.product.export` | — | /catalog/import-export → Export CSV | SA AD CM | — | DL | **P2** ✓ | Rate limited (catalog-export); download as blob; rate limit: catalog-export |
 | GET | `/catalog/import/templates/{entity}` | Download a CSV template | `catalog.product.import` | — | /catalog/import-export → Download template | SA AD CM | — | DL | **P2** ✓ |  |
 | POST | `/catalog/import/{entity}` | Upload a CSV; dry run by default (validates, writes nothing) | — (own account) | yes | /catalog/import-export → Validate file | any admin | — | UP | **P2** ✓ | Entity-specific permissions checked server-side; rate limited (catalog-import); rate limit: catalog-import |
-| POST | `/catalog/import/jobs/{id}/commit` | Commit a validated job (re-attach the same file) | — (own account) | yes | /catalog/import-export?job= → Import now | any admin | Irreversible | A | **P2** ✓ | Re-attach exactly the validated file: the server compares its sha256 and answers 409 IMPORT_FILE_MISMATCH otherwise (jobs validated before that check existed must be validated again); rate limit: catalog-import; Idempotency-Key |
+| POST | `/catalog/import/jobs/{id}/commit` | Commit a validated job (re-attach the same file) | — (own account) | yes | (not used) → — | any admin | Irreversible | A | **internal** | Deprecated (backend 9a3745d), removed after Phase 8: an import is applied as a job (POST /jobs, kind catalog.import.commit), which commits the file the check kept, nothing attached again; rate limit: catalog-import; Idempotency-Key |
 | GET | `/catalog/import/jobs` | Import job history | `catalog.product.import` | — | /catalog/import-export → History table | SA AD CM | — | L | **P2** ✓ |  |
 | GET | `/catalog/import/jobs/{id}` | One job with row errors | `catalog.product.import` | — | /catalog/import-export?job= → Job result | SA AD CM | — | G | **P2** ✓ |  |
 
@@ -309,7 +308,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/search/synonyms` | Create a synonym set | `catalog.product.update` | yes | /search/synonyms, /search/insights → Add synonym | SA AD CM | — | C | **P6** ✓ |  |
 | PATCH | `/search/synonyms/{term}` | Edit a synonym set | `catalog.product.update` | yes | /search/synonyms → Edit synonym | SA AD CM | — | u | **P6** ✓ |  |
 | DELETE | `/search/synonyms/{term}` | Delete a synonym set | `catalog.product.update` | yes | /search/synonyms → Delete synonym | SA AD CM | Irreversible | D | **P6** ✓ |  |
-| POST | `/search/reindex` | Start a (partial or full) reindex job | `catalog.product.update` | yes | /search/index → Rebuild index | SA AD CM | — | A | **P6** ✓ | 202 + job; poll the job while visible |
+| POST | `/search/reindex` | Start a (partial or full) reindex job | `catalog.product.update` | yes | (not used) → — | SA AD CM | — | A | **internal** | Still mounted: it queues the same search.reindex job (backend 4ac4117). The admin starts every kind one way, POST /jobs (L3); GET /search/jobs and /search/jobs/{id} read the same job |
 | GET | `/search/jobs` | Recent reindex jobs | `catalog.product.update` | — | /search/index → Jobs table | SA AD CM | — | L | **P6** ✓ |  |
 | GET | `/search/jobs/{id}` | Reindex job progress | `catalog.product.update` | — | /search/index → Progress | SA AD CM | — | G | **P6** ✓ |  |
 | POST | `/search/popularity/recompute` | Recompute popularity scores | `catalog.product.update` | yes | /search/index → Recompute popularity | SA AD CM | — | A | **P6** ✓ |  |
@@ -319,9 +318,9 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| GET | `/jobs` | Recent background jobs | — (own account) | — | (not built) → — | any admin | — | L | **P10** | final pass: job progress (ADM-52) |
-| POST | `/jobs` | Start a background job (import commit, reindex, retention purge) | — (own account) | yes | (not built) → — | any admin | — | A | **P10** | final pass: reindex and import as jobs (ADM-35, ADM-52); rate limit: admin-jobs; Idempotency-Key |
-| GET | `/jobs/{id}` | One job's progress | — (own account) | — | (not built) → — | any admin | — | G | **P10** | final pass: polled every 2 s with a stop condition |
+| GET | `/jobs` | Recent background jobs (only the kinds the admin holds) | — (own account) | — | /system/jobs, /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance) → Background jobs list; a screen finding its own job after a reload (status=QUEUED/RUNNING) | any admin | — | L | **P6** ✓ | Newest first; a kind the admin does not hold is 403, so only held kinds are offered |
+| POST | `/jobs` | Start a background job (reindex, import commit, collections refresh, retention purge) | — (own account) | yes | /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance) → Rebuild, Apply N rows, Refresh all automatic collections, Run retention purge now | any admin | Irreversible | A | **P6** ✓ | 202; a new Idempotency-Key per click; a 202 naming work already queued or running is that job; 409 JOB_QUEUE_CONFLICT, IMPORT_FILE_MISSING (back to checking the file), IMPORT_NOT_VALIDATED; rate limit: admin-jobs; Idempotency-Key |
+| GET | `/jobs/{id}` | One job's progress | — (own account) | — | /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance) → Progress, result, "Start it again" | any admin | — | G | **P6** ✓ | Polled every 2 s while QUEUED or RUNNING; stops when it ends, on an error, or when the screen closes |
 
 ### Content · Pages (19)
 
@@ -515,7 +514,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/notifications/templates` | Notification templates | `system.setting.read` | — | (hidden) → — | SA AD | — | L | **hold:email** | Templates only matter once a delivery channel is live |
 | PUT | `/notifications/templates` | Create/update a template | `system.setting.update` | yes | (hidden) → — | SA AD | — | u | **hold:email** |  |
 
-## 4. Routes without a screen (28)
+## 4. Routes without a screen (31)
 
 | Status | Routes | Why | Re-enable when |
 | --- | --- | --- | --- |
@@ -524,7 +523,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | hold:returns | 7 | FEATURE_CUSTOMER_RETURNS=false; no admin endpoint creates a return | FEATURE_CUSTOMER_RETURNS=true |
 | hold:shipping | 3 | SHIPPING_DRIVER=manual, SHIPROCKET_ENABLED=false, SHIPPING_PROVIDER_VERIFIED=false | Shiprocket is verified against a live account |
 | hold:email | 4 | MAIL_DRIVER=log: in production the message is only logged, never delivered | SMTP is configured |
-| internal | 1 | no completion endpoint registers or processes a presigned upload | the API offers a completion endpoint that validates and processes the object |
+| internal | 4 | never called by the UI: a presigned upload has no completion endpoint, and three routes are replaced by the job form (A-132), two of them deprecated (each row says which) | the API offers an upload completion endpoint; the replaced routes stay unused (the deprecated two go after backend Phase 8) |
 
 ## 5. Non-admin endpoints the admin calls
 

@@ -509,6 +509,25 @@ export const NAVIGATION: readonly NavGroup[] = [
         phase: 1,
         description: 'Who changed what, and when.',
       },
+      {
+        // A-132 (L3): any kind's permission; a role holding only the price-rule import pair can open
+        // the page by its address (the job model checks the pair; navigation takes a flat list).
+        id: 'background-jobs',
+        label: 'Background jobs',
+        href: '/system/jobs',
+        icon: 'ServerCog',
+        requires: {
+          any: [
+            'catalog.product.update',
+            'catalog.product.import',
+            'catalog.inventory.update',
+            'catalog.collection.update',
+            'system.setting.update',
+          ],
+        },
+        phase: 6,
+        description: 'Rebuilds, imports and clean-ups the server runs, and how far each one is.',
+      },
     ],
   },
 ];

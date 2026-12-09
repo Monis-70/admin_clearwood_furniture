@@ -20,10 +20,6 @@ export const searchRoutes = {
   }),
   jobs: endpoint('GET', '/admin/search/jobs', { access: requires('catalog.product.update') }),
   job: endpoint('GET', '/admin/search/jobs/{id}', { access: requires('catalog.product.update') }),
-  reindex: endpoint('POST', '/admin/search/reindex', {
-    access: requires('catalog.product.update'),
-    long: true,
-  }),
   recomputePopularity: endpoint('POST', '/admin/search/popularity/recompute', {
     access: requires('catalog.product.update'),
     long: true,
