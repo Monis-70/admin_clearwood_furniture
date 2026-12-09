@@ -473,10 +473,10 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | A12 UX-73 | done | `500957f` |
 | A13 UX-78 | done, one part asked | `6a2916f`; the search box on synonyms needs the API to search them (asked, not imitated) |
 | A14 UX-83 | done | `6b0445c` (customer tabs keep the generic title: no customer names in browser history) |
-| A15 UX-85 (L8) | in progress | component layer written and kept aside (`git stash`): its proof is a Playwright density spec and the phone baselines, both under HEAVY |
-| Fake Playwright for A1–A14 and D | pending | HEAVY held by other agents' vitest runs, then (from 00:18) by the backend's full coverage suite |
+| A15 UX-85 (L8) | done | `6ce6fc1`: every control 44 px below 1024 px, the wide screen's density kept (`e2e/density.spec.ts`: failed first at 36 and 32 px); the 375 px sweep also needed the menu tree's nested lists and the page editor's schedule window re-laid |
+| Fake Playwright for A1–A14 and D | done | first run 19 failed: UX-47's proof (`f42073d`: the product name capped), UX-65's proof (`880c6ef`: its sign-in), the 375 px sweep (in `6ce6fc1`) and 15 baselines; then `733ddb0` (UX-44: the date on its own line) and `251caaf` (18 baselines re-accepted, each compared by eye with its old image) |
 | B1b ADM-01 re-pin (backend moved) | done | `289c16f`: backend `07d3c2e` (Phase 4.5 Part A, pushed at 02:25), 453 routes (admin 328), 3 new (`/admin/jobs`, P10); A-129 outbox adopted on Needs attention (ADM-10); `contracts:check -- --against-backend` green under STACK |
-| C3 U6 (sweep against :7181, fake-versus-real) | tooling done | `18b4166` (`npm run e2e:u6`, 56 tests listed); the run needs STACK and HEAVY |
+| C3 U6 | done | `18b4166` (tooling). First run: all 55 screens failed on a `/favicon.ico` 404, and 258 fake-versus-real mismatches on 55 routes (one a real defect: delivery problems linked "undefined"). `c0854a0` (the icon), `7b29a60` (NDR read in the API's shape), `49f12f8` (coupon counts), `4a64f4c` (category links), `6154dcf` (the fake in the API's shapes; the check's rules): sweep 55 passed, 0 mismatches (91 the same, 3 equal refusals, 9 with no record to read) |
 | D UX-81 | done | `88aaae6` |
 | D UX-44 | done | `e7fdd91` |
 | D UX-79 | done | `61b960d` (drawer words), `92c8a9b` (shared pagination) |
@@ -488,4 +488,6 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | D UX-60 | done | `7f0fe77` |
 | D UX-57 | done | `7822a5a` (page workflow 20 → 18 steps) |
 | D UX-82 | done | `7c66efa` |
-| final push | pending | |
+| e2e:real on the pass-5 tree | done | first run 55 passed, 3 failed, 27 did not run (the real specs behind UX-50 and UX-68, a drag fragile to taller cards), then one leftover product from a failed run; `f0ef85c` adopts the words, starts the drag with both ends in view and cleans up by id |
+| Gates (final tree) | green | `npm run verify` 637 tests in 94 files, every page within budget (largest `/pricing/price-lists` 259.8 KB JS); `npx playwright test --workers=1` 132 passed; `contracts:check -- --against-backend` green at `07d3c2e`; `npm run e2e:real` 85 passed (desktop + mobile, axe); `npm run e2e:u6` 56 passed |
+| final push | this commit | `1518d5c..` this commit to origin/main (fast-forward); then the main checkout fast-forwards and rebuilds, C2 `e2e:ratelimit` runs there and the gallery is refreshed |

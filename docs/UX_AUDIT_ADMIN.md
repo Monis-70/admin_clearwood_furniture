@@ -108,10 +108,10 @@ The sweep (§6) keeps these results from regressing.
 |---|---|---|---|---|---|
 | UX-42 | P2 | BACKEND | orders (delivered COD) | A delivered cash-on-delivery order reads "Unpaid". | Pass 5 (A-038, ADM-13), outside this pass. |
 | UX-43 | P3 | ADMIN | orders | The on-hold notice says only cash on delivery is taken beside UPI and card orders. | Wording follows ADM-09 (pass 5). |
-| UX-44 | P3 | ADMIN | order header | Shipping word and "Placed …" run together. | Fixed, pass 5 (`e7fdd91`): "Shipping: X · Placed …". |
+| UX-44 | P3 | ADMIN | order header | Shipping word and "Placed …" run together. | Fixed, pass 5 (`e7fdd91`, `733ddb0`): "Shipping: X", the date on its own line (no line ends on a separator on a phone). |
 | UX-45 | P2 | ADMIN+BACKEND | order, History | "No recorded activity" while the status history lists changes. | Ask: status changes as audit rows for the order. |
 | UX-46 | P2 | BACKEND | Ship items | A hand-arranged parcel needs a second dialog for courier and tracking number. | Ask: shipment create accepts a manual AWB (15 → 12 steps); two writes from one dialog would split a fulfilment step. |
-| UX-47 | P2 | ADMIN | products at 1366 | Price, stock and actions need sideways scrolling inside the table. | Fixed, pass 5 (`b73a0c3`): column priorities, the rest in each row's details. |
+| UX-47 | P2 | ADMIN | products at 1366 | Price, stock and actions need sideways scrolling inside the table. | Fixed, pass 5 (`b73a0c3`, `f42073d`): column priorities, the rest in each row's details; a long product name is capped (it set the column's width). |
 | UX-48 | P2 | ADMIN | product, Specifications | ~20 fields in 6 groups, required ones scattered; option attributes "Not set"; long text in one-line inputs. | Fixed, pass 5 (`0bed303`): required first, choices as radios, text areas. |
 | UX-49 | P2 | ADMIN | product Media, collection Products | Mixed save models; removing a member has no confirmation or undo. | Fixed, pass 5 (`3be6ca2`, lead decision L1): one draft, Save and Discard, Undo on removal. |
 | UX-50 | P3 | ADMIN | product, Publishing | One missing image flagged four times; "Fix issue" says not where; "the API refuses". | Fixed, pass 5 (`f618972`): said once per panel; links "Go to <tab>"; no API wording. |
@@ -129,7 +129,7 @@ The sweep (§6) keeps these results from regressing.
 | UX-62 | P3 | ADMIN+BACKEND | site settings | Two save flows; GSTIN not validated. | GSTIN format belongs in the shared schema (ask). |
 | UX-63 | P3 | BACKEND | pages | Block edits leave the page's Updated date unchanged. | Backend behaviour. |
 | UX-64 | P2 | ADMIN | enquiry drawer | Raw keys and codes; green "Closed" for lost leads. | Fixed, pass 5 (`51ba9c7`). |
-| UX-65 | P2 | ADMIN | carts | Average in paise; "info"; layout shift on load (CLS 0.47 read-only). | Fixed, pass 5 (`5b9c8f7`): reserved space (CLS proof in `e2e/carts.spec.ts`). |
+| UX-65 | P2 | ADMIN | carts | Average in paise; "info"; layout shift on load (CLS 0.47 read-only). | Fixed, pass 5 (`5b9c8f7`, `880c6ef`): reserved space (CLS proof in `e2e/carts.spec.ts`, signing in like every spec). |
 | UX-66 | P3 | BACKEND | customers | Search matches only from the start of a name. | Backend search. |
 | UX-67 | P2 | ADMIN | delivery | "₹0" beside "Free"; "from 1 items"; grams; "1–1 days"; unformatted counts. | Fixed, pass 5 (`034b2ed`). |
 | UX-68 | P2 | ADMIN | price-rule dialog, simulator | Cut-off direction labels; "%" before the number; no conflict warning; "The selected product"; flat trace. | Fixed, pass 5 (`aca5941`): words, product named, server collisions, grouped trace. |
@@ -149,7 +149,7 @@ The sweep (§6) keeps these results from regressing.
 | UX-82 | P3 | ADMIN | dialogs, toolbars, empty states | Dismiss wording varies; noun buttons; empty states without a description. | Fixed, pass 5 (`7c66efa`): verbs; Cancel / Keep the … / Done / Close; every empty state explains. |
 | UX-83 | P2 | ADMIN | detail screens | Browser tab titles generic ("Order", "Customer"). | Fixed, pass 5 (`6b0445c`); customer tabs stay generic (privacy). |
 | UX-84 | P3 | ADMIN | lists on a phone | List links 20 px tall. | Within WCAG 2.2 target size (spacing). |
-| UX-85 | P2 | ADMIN | every screen on a phone or tablet | Page controls below the system's 44 px under 1024 px: inputs and buttons 36 px, icon buttons 32 px, table checkboxes 16 px (WCAG 2.2 AA met). | A density change on every screen and phone baseline: pass 5. |
+| UX-85 | P2 | ADMIN | every screen on a phone or tablet | Page controls below the system's 44 px under 1024 px: inputs and buttons 36 px, icon buttons 32 px, table checkboxes 16 px (WCAG 2.2 AA met). | Fixed, pass 5 (`6ce6fc1`, L8): every control 44 px below 1024 px (a checkbox keeps its 16 px box inside a 44 px touch area), the wide screen keeps its density; a nested menu and a long schedule window re-laid for a phone (`e2e/density.spec.ts`, 18 baselines re-accepted by eye in `251caaf`). |
 
 ## 5. Asks for the lead (backend)
 
