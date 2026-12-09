@@ -1,4 +1,4 @@
-import type { ShipmentDto } from '@shared/types/fulfilment';
+import type { NdrRecordDto, ShipmentDto } from '@shared/types/fulfilment';
 
 type Item = ShipmentDto['items'][number];
 type Event = ShipmentDto['events'][number];
@@ -45,5 +45,34 @@ export function readShipment(raw: unknown, orderNumber?: string): ShipmentDto {
       ...event,
       id: event.id ?? `${wire.shipmentNumber}:${index}`,
     })),
+  };
+}
+
+/** A delivery problem as the screens read it: the order by number when known, else by id. */
+export interface NdrRow extends Omit<NdrRecordDto, 'orderNumber'> {
+  orderNumber: string | null;
+  orderId: string | null;
+}
+
+/**
+ * A delivery problem as `GET /admin/ndr` sends it. At the pinned backend the row nests its parcel
+ * (`shipment: { shipmentNumber, awbNumber, orderId }`) and carries no order number, unlike the
+ * shared `NdrRecordDto` (backend ask: answer `NdrRecordDto`). Both are read here.
+ */
+type NdrWire = Omit<NdrRecordDto, 'shipmentNumber' | 'orderNumber' | 'awbNumber'> & {
+  shipmentNumber?: string;
+  orderNumber?: string | null;
+  awbNumber?: string | null;
+  shipment?: { shipmentNumber: string; awbNumber: string | null; orderId: string } | null;
+};
+
+export function readNdr(raw: unknown): NdrRow {
+  const { shipment, ...wire } = raw as NdrWire;
+  return {
+    ...wire,
+    shipmentNumber: wire.shipmentNumber ?? shipment?.shipmentNumber ?? '',
+    awbNumber: wire.awbNumber ?? shipment?.awbNumber ?? null,
+    orderNumber: wire.orderNumber ?? null,
+    orderId: shipment?.orderId ?? null,
   };
 }

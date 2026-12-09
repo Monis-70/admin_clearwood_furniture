@@ -5,8 +5,6 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import type { NdrRecordDto } from '@shared/types/fulfilment';
-
 import { FilterSelect } from '@/components/patterns/data-table/filter-select';
 import { KeyValueList } from '@/components/patterns/key-value-list';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
@@ -35,6 +33,7 @@ import {
   shipmentRead,
   viewHref,
 } from './model';
+import type { NdrRow } from './shipment-wire';
 
 const AwbDialog = dynamic(() => import('./shipment-dialogs').then((m) => m.AwbDialog), {
   ssr: false,
@@ -239,7 +238,7 @@ export function ShipmentSheet({
 export function Ndr() {
   const { canCall } = usePermissions();
   const queryClient = useQueryClient();
-  const [acting, setActing] = useState<NdrRecordDto | null>(null);
+  const [acting, setActing] = useState<NdrRow | null>(null);
   const [status, setStatus] = useState<string | undefined>('OPEN');
   const query = { page: 1, limit: 50, ...(status ? { status } : {}) };
   const rows = useQuery({
@@ -283,12 +282,19 @@ export function Ndr() {
               >
                 {n.shipmentNumber}
               </Link>
-              <Link
-                href={`/orders?q=${encodeURIComponent(n.orderNumber)}`}
-                className="text-muted-foreground hover:underline"
-              >
-                Order {n.orderNumber}
-              </Link>
+              {n.orderNumber ? (
+                <Link
+                  href={`/orders?q=${encodeURIComponent(n.orderNumber)}`}
+                  className="text-muted-foreground hover:underline"
+                >
+                  Order {n.orderNumber}
+                </Link>
+              ) : n.orderId ? (
+                // The API names the order only by its id here (backend ask: ndr-dto).
+                <Link href={viewHref(n.orderId)} className="text-muted-foreground hover:underline">
+                  View order<span className="sr-only"> for {n.shipmentNumber}</span>
+                </Link>
+              ) : null}
               <span>{n.reason}</span>
               <span className="text-muted-foreground">
                 attempt {n.attemptCount} · {formatRelative(n.raisedAt)}

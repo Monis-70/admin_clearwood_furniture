@@ -1,11 +1,6 @@
 import type { CodPayoutMethod, RefundReason } from '@shared/enums';
 import type { CodCollectedInput, PaymentSettingsInput } from '@shared/schemas/order';
-import type {
-  NdrRecordDto,
-  NotificationLogDto,
-  OrderDocumentDto,
-  ShipmentDto,
-} from '@shared/types/fulfilment';
+import type { NotificationLogDto, OrderDocumentDto, ShipmentDto } from '@shared/types/fulfilment';
 import type {
   AdminOrderDetailDto,
   AdminOrderRowDto,
@@ -24,7 +19,7 @@ import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
 import { ORDER_MONEY_ERRORS } from './error-words';
-import { readShipment } from './shipment-wire';
+import { readNdr, readShipment, type NdrRow } from './shipment-wire';
 
 // Every orders screen and dialog reads through this module, so its refusals have words there.
 registerErrorRules(ORDER_MONEY_ERRORS);
@@ -301,8 +296,9 @@ export const shipmentsApi = {
       (await apiRequest(shipmentsRoutes.setStatus, { params: { shipmentNumber }, body })).data,
     );
   },
-  ndr(query: SimpleQuery, signal?: AbortSignal): Promise<Page<NdrRecordDto>> {
-    return apiPage<NdrRecordDto>(shipmentsRoutes.ndr, { query: { ...query }, signal });
+  async ndr(query: SimpleQuery, signal?: AbortSignal): Promise<Page<NdrRow>> {
+    const page = await apiPage<unknown>(shipmentsRoutes.ndr, { query: { ...query }, signal });
+    return { ...page, items: page.items.map(readNdr) };
   },
   async ndrAction(id: string, body: Body) {
     return (await apiRequest(shipmentsRoutes.ndrAction, { params: { id }, body })).data as unknown;

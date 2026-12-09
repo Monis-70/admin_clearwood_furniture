@@ -1860,6 +1860,59 @@ describe('Shipments', () => {
     );
     expect(within(list).getByText('Decided: Contact the customer')).toBeInTheDocument();
   });
+
+  it('reads a delivery problem in the shape the API sends: its parcel nested, no order number (U6)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([shipment], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/ndr`,
+        guarded(() =>
+          ok(
+            [
+              {
+                id: 'ndr_2',
+                shipmentId: 'sh_4',
+                reason: 'Customer unavailable; premises locked',
+                reasonCode: null,
+                attemptCount: 2,
+                status: 'OPEN',
+                actionTaken: null,
+                actionNote: null,
+                actedById: null,
+                actedAt: null,
+                providerNdrId: null,
+                raisedAt: '2026-09-25T19:50:14.830Z',
+                createdAt: '2026-09-25T19:50:14.830Z',
+                updatedAt: '2026-09-25T19:50:14.883Z',
+                shipment: {
+                  shipmentNumber: 'CWS/2026-27/000004',
+                  awbNumber: 'CW-DOCKET-0004',
+                  orderId: 'ord_4',
+                },
+              },
+            ],
+            200,
+            meta(1),
+          ),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments');
+    await user.click(await screen.findByRole('tab', { name: 'Delivery problems' }));
+    const list = await screen.findByRole('list', { name: 'Delivery problems' });
+    expect(within(list).getByRole('link', { name: 'CWS/2026-27/000004' })).toHaveAttribute(
+      'href',
+      `/orders/shipments?n=${encodeURIComponent('CWS/2026-27/000004')}`,
+    );
+    expect(
+      within(list).getByRole('link', { name: /^View order\s*for CWS\/2026-27\/000004$/ }),
+    ).toHaveAttribute('href', '/orders/view?id=ord_4');
+    expect(list).not.toHaveTextContent('undefined');
+  });
 });
 
 describe('Needs attention', () => {

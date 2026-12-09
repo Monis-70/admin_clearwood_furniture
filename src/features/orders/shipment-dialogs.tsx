@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 
 import type { NdrAction } from '@shared/enums';
-import type { NdrRecordDto, ShipmentDto } from '@shared/types/fulfilment';
+import type { ShipmentDto } from '@shared/types/fulfilment';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import { notifySuccess } from '@/lib/notify';
 
 import { shipmentsApi } from './api';
 import { NDR_ACTION_LABELS, SHIPMENT_STATUS, allowedFrom } from './model';
+import type { NdrRow } from './shipment-wire';
 
 function Frame({
   title,
@@ -353,7 +354,7 @@ export function NdrActionDialog({
   onClose,
   onDone,
 }: {
-  ndr: NdrRecordDto;
+  ndr: NdrRow;
   onClose(): void;
   onDone(): void;
 }) {
