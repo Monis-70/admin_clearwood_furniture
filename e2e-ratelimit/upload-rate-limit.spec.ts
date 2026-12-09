@@ -1,6 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
 
-import { createDraft, csrfHeader, uniquePng } from '../e2e-real/catalog-helpers';
+import { createDraft, csrfHeader, toast, uniquePng } from '../e2e-real/catalog-helpers';
 import { RUN, signInAsSuperAdmin } from '../e2e-real/stack';
 
 /**
@@ -102,6 +102,9 @@ test('a real 429 pauses uploads for Retry-After, then they resume and finish in 
 
   const gallery = page.getByRole('list', { name: 'Product images in display order' });
   await expect(gallery.getByRole('listitem')).toHaveCount(FILES);
+  // UX-49 (L1): the uploads join the gallery as a draft; Save gallery attaches them, in order.
+  await page.getByRole('button', { name: 'Save gallery' }).click();
+  await expect(toast(page, 'Gallery saved')).toBeVisible();
   await page.reload();
   await expect(gallery.getByRole('listitem')).toHaveCount(FILES);
   const labels = await gallery
