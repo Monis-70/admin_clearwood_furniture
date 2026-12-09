@@ -1,7 +1,8 @@
-import { expect, settle, signIn, test } from './fake-api';
+import { expect, settle, signIn, superAdmin, test } from './fake-api';
+import { NOW } from './fixtures/kit';
 
 test.describe('carts (UX-65)', () => {
-  test('the figures load in place, with the average in whole rupees', async ({ page }) => {
+  test('the figures load in place, with the average in whole rupees', async ({ page, api }) => {
     await page.addInitScript(() => {
       const scope = window as unknown as { __cls: number };
       scope.__cls = 0;
@@ -14,8 +15,12 @@ test.describe('carts (UX-65)', () => {
         }
       }).observe({ type: 'layout-shift', buffered: true });
     });
+    // The fake's carts are dated from its fixed NOW, as in every workflow and the sweep.
+    const admin = superAdmin();
+    api.accounts = [admin];
+    await page.clock.setFixedTime(NOW);
     await page.goto('/login');
-    await signIn(page);
+    await signIn(page, admin.email, admin.password);
     await page.waitForURL((url) => !url.pathname.startsWith('/login'));
 
     await page.goto('/carts');
