@@ -490,4 +490,6 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | D UX-82 | done | `7c66efa` |
 | e2e:real on the pass-5 tree | done | first run 55 passed, 3 failed, 27 did not run (the real specs behind UX-50 and UX-68, a drag fragile to taller cards), then one leftover product from a failed run; `f0ef85c` adopts the words, starts the drag with both ends in view and cleans up by id |
 | Gates (final tree) | green | `npm run verify` 637 tests in 94 files, every page within budget (largest `/pricing/price-lists` 259.8 KB JS); `npx playwright test --workers=1` 132 passed; `contracts:check -- --against-backend` green at `07d3c2e`; `npm run e2e:real` 85 passed (desktop + mobile, axe); `npm run e2e:u6` 56 passed |
-| final push | this commit | `1518d5c..` this commit to origin/main (fast-forward); then the main checkout fast-forwards and rebuilds, C2 `e2e:ratelimit` runs there and the gallery is refreshed |
+| Push 2 | done | `1518d5c..484fdfa` (fast-forward). The main checkout fast-forwarded and rebuilt; C2 `e2e:ratelimit` there then failed: its proof reloaded before saving the gallery (UX-49's draft; the suite runs only at C2, so not since A1) |
+| C2 e2e:ratelimit (pass-5 tree) | done | `be3cbea`: the proof saves the gallery before the reload; 1 passed from the main checkout |
+| final push | this commit | `484fdfa..` this commit to origin/main (fast-forward); then the main checkout fast-forwards and rebuilds, C2 runs there again and the gallery is refreshed |
