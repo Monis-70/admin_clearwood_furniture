@@ -177,10 +177,11 @@ function ProductsList() {
               <span className="sr-only">No image</span>
             </span>
           )}
-          <span className="flex min-w-0 flex-col">
+          <span className="flex max-w-[28rem] min-w-0 flex-col">
             <Link
               href={productHref(row.original.id)}
               className="truncate font-medium hover:underline"
+              title={row.original.name}
             >
               {row.original.name}
             </Link>
