@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import type { ConflictField } from '@/components/patterns/form/version-conflict-dialog';
+import { pageUpdateLimits } from '@/config/limits/cms';
 
 import {
   CheckField,
@@ -19,21 +20,21 @@ import {
 import { contentApi, type CmsPage } from '../api';
 import { PAGE_TYPE_LABELS, options } from '../model';
 
-import { optionalLink, optionalMediaId, slugField } from './fields';
+import { PAGE_SLUG_TAKEN, optionalLink, optionalMediaId, slugField } from './fields';
 import { MediaField } from './form-fields';
 
 const schema = z.object({
-  title: requiredText(1, 200, 'Title'),
-  slug: slugField,
+  title: requiredText(1, pageUpdateLimits.title, 'Title'),
+  slug: slugField(pageUpdateLimits.slug),
   type: z.enum(['STANDARD', 'LANDING', 'POLICY', 'HOME', 'CATEGORY_LANDING', 'HELP']),
-  template: optionalText(60),
-  excerpt: optionalText(500),
-  heroMediaId: optionalMediaId,
-  ogMediaId: optionalMediaId,
-  seoTitle: optionalText(200),
-  seoDescription: optionalText(400),
-  seoKeywords: optionalText(400),
-  canonicalUrl: optionalLink,
+  template: optionalText(pageUpdateLimits.template),
+  excerpt: optionalText(pageUpdateLimits.excerpt),
+  heroMediaId: optionalMediaId(pageUpdateLimits.heroMediaId),
+  ogMediaId: optionalMediaId(pageUpdateLimits.ogMediaId),
+  seoTitle: optionalText(pageUpdateLimits.seoTitle),
+  seoDescription: optionalText(pageUpdateLimits.seoDescription),
+  seoKeywords: optionalText(pageUpdateLimits.seoKeywords),
+  canonicalUrl: optionalLink(pageUpdateLimits.canonicalUrl),
   noIndex: z.boolean(),
 });
 type Values = z.input<typeof schema>;
@@ -89,6 +90,8 @@ export function PageSettingsForm({
         canonicalUrl: textInput(page.canonicalUrl),
         noIndex: page.noIndex,
       }}
+      limits={pageUpdateLimits}
+      words={{ SLUG_TAKEN: PAGE_SLUG_TAKEN }}
       successMessage="Page settings saved"
       readOnly={
         readOnly ? (

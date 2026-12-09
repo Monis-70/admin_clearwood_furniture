@@ -9,6 +9,7 @@ import type { PriceAdjustmentCreateInput } from '@shared/schemas/catalogAdmin';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { priceAdjustmentCreateLimits } from '@/config/limits/catalogAdmin';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
 import { istLocalToInstant } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -57,7 +58,7 @@ const NUMBER = /^\d{1,9}(\.\d{1,4})?$/;
 
 const schema = z
   .object({
-    name: requiredText(2, 160, 'Name'),
+    name: requiredText(2, priceAdjustmentCreateLimits.name, 'Name'),
     scope: z.string(),
     adjustmentType: z.string(),
     basis: z.string(),
@@ -75,7 +76,7 @@ const schema = z
     maxQty: optionalInt(1, 1_000_000, 'Maximum quantity'),
     startsAt: optionalDateTime(),
     endsAt: optionalDateTime(),
-    note: optionalText(500),
+    note: optionalText(priceAdjustmentCreateLimits.note),
   })
   .superRefine((value, ctx) => {
     if (!NUMBER.test(value.amount) || Number(value.amount) === 0) {
@@ -155,6 +156,7 @@ export function PriceRuleDialog({
       onClose={onClose}
     >
       <EditorForm<Values, Output, PriceAdjustmentRow>
+        limits={priceAdjustmentCreateLimits}
         schema={schema}
         defaultValues={{
           name: textInput(rule?.name),

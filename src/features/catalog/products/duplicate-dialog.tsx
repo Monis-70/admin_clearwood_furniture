@@ -6,6 +6,11 @@ import { useState } from 'react';
 
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-field';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,8 +23,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { productDuplicateLimits } from '@/config/limits/catalogAdmin';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../api';
 
@@ -61,6 +68,12 @@ export function DuplicateDialog({
   });
 
   const valid = name.trim().length >= 2 && sku.trim().length >= 2;
+  // 0ea0960: a taken SKU names `sku` (a refused slug, which this dialog does not show, stays on top).
+  const refusal = splitRefusal(duplicate.error, ['name', 'sku']);
+  useRefusalFocus(
+    duplicate.error,
+    refusal.fields.name ? 'dup-name' : refusal.fields.sku ? 'dup-sku' : null,
+  );
 
   return (
     <Dialog open onOpenChange={(open) => (open || duplicate.isPending ? undefined : onClose())}>
@@ -76,24 +89,28 @@ export function DuplicateDialog({
             if (valid) duplicate.mutate();
           }}
         >
-          <FormAlert error={duplicate.error} />
+          <FormAlert error={refusal.top} messages={refusal.messages} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="dup-name">Name</Label>
             <Input
               id="dup-name"
               value={name}
-              maxLength={160}
+              maxLength={productDuplicateLimits.name}
               onChange={(e) => setName(e.target.value)}
+              {...refusedControl('dup-name-refusal', refusal.fields.name)}
             />
+            <FieldRefusal id="dup-name-refusal" message={refusal.fields.name} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="dup-sku">SKU</Label>
             <Input
               id="dup-sku"
               value={sku}
-              maxLength={64}
+              maxLength={productDuplicateLimits.sku}
               onChange={(e) => setSku(e.target.value)}
+              {...refusedControl('dup-sku-refusal', refusal.fields.sku)}
             />
+            <FieldRefusal id="dup-sku-refusal" message={refusal.fields.sku} />
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">Also copy</legend>

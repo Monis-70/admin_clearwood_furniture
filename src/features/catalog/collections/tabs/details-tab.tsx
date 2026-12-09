@@ -2,6 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 
+import { collectionUpdateLimits } from '@/config/limits/catalogAdmin';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -16,6 +17,7 @@ export function DetailsTab({ collection }: { collection: CollectionDetail }) {
   const canEdit = canCall(collectionsRoutes.update) && !collection.deletedAt;
   return (
     <EditorForm
+      limits={collectionUpdateLimits}
       key={collection.version}
       schema={collectionSchema}
       defaultValues={collectionDefaults(collection)}

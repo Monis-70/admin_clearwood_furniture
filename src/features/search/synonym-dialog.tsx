@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { synonymCreateLimits } from '@/config/limits/storefront';
+
 import {
   CheckField,
   EditorForm,
@@ -16,7 +18,7 @@ import { RecordDialog } from '../catalog/record-dialog';
 import { searchApi, type SynonymRow } from './api';
 
 const schema = z.object({
-  term: z.string().trim().min(2, 'At least 2 characters').max(60),
+  term: z.string().trim().min(2, 'At least 2 characters').max(synonymCreateLimits.term),
   synonyms: z
     .string()
     .transform((v) => [
@@ -34,7 +36,7 @@ const schema = z.object({
     ),
   isTwoWay: z.boolean(),
   isActive: z.boolean(),
-  note: optionalText(300),
+  note: optionalText(synonymCreateLimits.note),
 });
 type Values = z.input<typeof schema>;
 
@@ -53,6 +55,7 @@ export function SynonymDialog({
   return (
     <RecordDialog title={synonym ? `Edit "${synonym.term}"` : 'New synonym set'} onClose={onClose}>
       <EditorForm
+        limits={synonymCreateLimits}
         schema={schema}
         defaultValues={{
           term: synonym?.term ?? term ?? '',

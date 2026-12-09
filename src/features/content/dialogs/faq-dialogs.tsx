@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { faqCategoryCreateLimits, faqCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -27,8 +29,8 @@ import { optionalMediaId, slugField } from './fields';
 
 const faqSchema = z.object({
   faqCategoryId: z.string().transform((v) => (v === '' ? null : v)),
-  question: requiredText(1, 300, 'Question'),
-  answer: requiredText(1, 8_000, 'Answer'),
+  question: requiredText(1, faqCreateLimits.question, 'Question'),
+  answer: requiredText(1, faqCreateLimits.answer, 'Answer'),
   visibility: z.enum([
     'GLOBAL',
     'PRODUCT',
@@ -74,6 +76,7 @@ export function FaqDialog({
           targetProductIds: parseIds(row?.targetProductIdsJson),
           targetCategoryIds: parseIds(row?.targetCategoryIdsJson),
         }}
+        limits={faqCreateLimits}
         successMessage={row ? 'Question saved' : 'Question created'}
         submitLabel={row ? 'Save changes' : 'Create question'}
         onSubmit={async ({ targetProductIds, targetCategoryIds, ...values }) => {
@@ -128,10 +131,10 @@ export function FaqDialog({
 }
 
 const categorySchema = z.object({
-  name: requiredText(1, 120, 'Name'),
-  slug: slugField,
-  description: optionalText(600),
-  iconMediaId: optionalMediaId,
+  name: requiredText(1, faqCategoryCreateLimits.name, 'Name'),
+  slug: slugField(faqCategoryCreateLimits.slug),
+  description: optionalText(faqCategoryCreateLimits.description),
+  iconMediaId: optionalMediaId(faqCategoryCreateLimits.iconMediaId),
   position: requiredInt(0, 999, 'Order'),
   isActive: z.boolean(),
 });
@@ -158,6 +161,7 @@ export function FaqCategoryDialog({
           position: intInput(row?.position ?? 0),
           isActive: row?.isActive ?? true,
         }}
+        limits={faqCategoryCreateLimits}
         successMessage={row ? 'Group saved' : 'Group created'}
         submitLabel={row ? 'Save changes' : 'Create group'}
         onSubmit={async (values) => {

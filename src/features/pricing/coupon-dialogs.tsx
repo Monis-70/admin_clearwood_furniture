@@ -19,6 +19,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { couponBulkGenerateLimits, couponCreateLimits } from '@/config/limits/pricing';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { formatDateTime, formatNumber } from '@/lib/format/datetime';
@@ -56,7 +57,7 @@ import { TYPE_LABELS, couponState, describeCoupon } from './coupon-model';
 import { couponsApi, parseAppliesTo, promotionsKeys, type CouponRow } from './promotions-api';
 
 const couponFields = {
-  name: requiredText(2, 160, 'Name'),
+  name: requiredText(2, couponCreateLimits.name, 'Name'),
   type: z.string(),
   valueBp: optionalPercentBp('Percentage'),
   valuePaise: optionalRupees('Amount'),
@@ -72,8 +73,8 @@ const couponFields = {
   firstOrderOnly: z.boolean(),
   categoryIds: z.array(z.string()),
   customerGroupIds: z.array(z.string()),
-  description: optionalText(1_000),
-  termsText: optionalText(4_000),
+  description: optionalText(couponCreateLimits.description),
+  termsText: optionalText(couponCreateLimits.termsText),
 };
 
 const checkCoupon = (
@@ -262,6 +263,7 @@ export function CouponDialog({
   return (
     <RecordDialog title={coupon ? `Edit ${coupon.code}` : 'New coupon'} onClose={onClose} wide>
       <EditorForm
+        limits={couponCreateLimits}
         schema={couponSchema}
         defaultValues={{
           code: textInput(coupon?.code),
@@ -308,6 +310,12 @@ export function CouponDialog({
   );
 }
 
+// The form is flat; the API takes the shared settings as `template`.
+const GENERATE_LIMITS = {
+  ...couponBulkGenerateLimits.template,
+  prefix: couponBulkGenerateLimits.prefix,
+};
+
 const generateSchema = z
   .object({
     prefix: z
@@ -346,6 +354,7 @@ export function GenerateDialog({ onClose, onDone }: { onClose(): void; onDone():
         </div>
       ) : (
         <EditorForm
+          limits={GENERATE_LIMITS}
           schema={generateSchema}
           defaultValues={{
             prefix: '',

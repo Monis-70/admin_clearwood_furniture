@@ -9,6 +9,7 @@ import type { AdminCollectionProductDto } from '@shared/types/catalogAdmin';
 
 import { DataTablePagination } from '@/components/patterns/data-table/data-table-pagination';
 import { PAGE_SIZES } from '@/components/patterns/data-table/use-list-params';
+import { FieldRefusal, useRefusalFocus } from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
@@ -22,6 +23,7 @@ import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
+import { refusedRow, splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../../api';
 import { PUBLICATION } from '../../model';
@@ -127,6 +129,8 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
+  // The membership the last PUT sent: a refusal's `productIds.N` counts its products.
+  const [sent, setSent] = useState<string[]>([]);
 
   const server = members.data?.items ?? [];
   const view = reconcileMembers(draft, server);
@@ -159,10 +163,12 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
         if (!fresh.complete) return false;
         const current = fresh.items.map((member) => member.productId);
         const leaving = new Set(plan.removed);
-        await collectionsApi.setProducts(collection.id, [
+        const membership = [
           ...current.filter((id) => !leaving.has(id)),
           ...plan.added.filter((id) => !current.includes(id)),
-        ]);
+        ];
+        setSent(membership);
+        await collectionsApi.setProducts(collection.id, membership);
       }
       if (plan.moved) {
         // Positions are sent from a read of where the API put every product.
@@ -182,6 +188,13 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
     // What was applied before a refusal is stored; the rest stays as unsaved changes.
     onError: () => void reread(),
   });
+  // 0ea0960: a member the API refuses names `productIds.N`; it shows on that product's row.
+  const refusal = splitRefusal(
+    save.error,
+    sent.map((_, i) => `productIds.${i}`),
+  );
+  const named = refusedRow(refusal.fields, 'productIds', sent);
+  useRefusalFocus(save.error, named ? `member-${named.row}` : null);
 
   if (members.isPending) return <SectionLoader label="Loading products…" />;
   if (members.error)
@@ -283,10 +296,15 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a drop target for pointer drags; the move buttons do the same by keyboard and touch
             <li
               key={member.productId}
+              id={`member-${member.productId}`}
+              tabIndex={named?.row === member.productId ? -1 : undefined}
+              aria-describedby={
+                named?.row === member.productId ? `member-${member.productId}-refusal` : undefined
+              }
               onDragOver={canReorder ? onDragOver(index) : undefined}
               onDrop={canReorder ? onDrop(index) : undefined}
               className={cn(
-                'flex items-center gap-2 px-3 py-2 text-sm',
+                'flex flex-wrap items-center gap-2 px-3 py-2 text-sm',
                 removed && 'bg-muted/40',
                 dragFrom === index && 'opacity-50',
                 dropAt === index &&
@@ -367,6 +385,11 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
                   <X aria-hidden />
                 </Button>
               ) : null}
+              <FieldRefusal
+                id={`member-${member.productId}-refusal`}
+                message={named?.row === member.productId ? named.message : null}
+                className="basis-full"
+              />
             </li>
           ))}
         </ol>
@@ -376,7 +399,7 @@ function ManualProducts({ collection }: { collection: CollectionDetail }) {
       </p>
       {dirty || save.isPending || save.error ? (
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 border-t bg-background px-1 py-3">
-          <FormAlert error={save.error} />
+          <FormAlert error={refusal.top} messages={refusal.messages} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span role="status" className="mr-auto text-sm text-muted-foreground">
               {dirty ? formatCount(changes.count, 'unsaved change') : 'All changes saved'}

@@ -46,15 +46,15 @@ describe('ChangePasswordScreen', () => {
     expect(callsTo('/api/v1/admin/auth/change-password')).toHaveLength(0);
   });
 
-  it('puts a wrong current password on that field', async () => {
+  it('puts a wrong current password on that field (c2ec7b5 names it)', async () => {
     signInAs(pending());
     renderWithProviders(<ChangePasswordScreen />);
     await submit('not-the-temporary', 'Walnut-Oak-Rosewood-9');
     expect(await screen.findByText('Your current password is incorrect')).toBeInTheDocument();
-    expect(screen.getByLabelText(/current \(temporary\) password/i)).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
+    const current = screen.getByLabelText(/current \(temporary\) password/i);
+    expect(current).toHaveAttribute('aria-invalid', 'true');
+    expect(current).toHaveFocus();
+    expect(current).toHaveAttribute('maxLength', '200');
   });
 
   it('maps the server password policy onto the new password field', async () => {

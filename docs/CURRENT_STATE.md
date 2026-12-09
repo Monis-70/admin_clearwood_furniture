@@ -510,7 +510,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
 | 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A2) |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A4) |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | done | this commit |
@@ -529,17 +529,17 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `b285be9` | done (A3) | document dates through `formatIstDate` / `istDateString` |
 | · `4b99f4a` | done (A3) | IST days labelled as dates in India time (search trend, banner stats, export file names) |
 | · `5f0a854` | done (A3) | "Day of the week (India time)" |
-| A4 refusals in place (L4) | pending | |
-| · `774208c` | pending | 503 words, the input kept; VALUE_TOO_LONG and DUPLICATE_RESOURCE on their field |
-| · `41f2e66` | pending | SLUG_TAKEN under the URL slug, in each record's words |
-| · `d4b5daa` | pending | `too_big` / `too_small` words built from the issue |
-| · `2a470a8` | pending | `maxLength` from `shared`; `bodyMarkdown` VALUE_TOO_LONG words |
-| · `b6a8017` | pending | a refund refusal on the line it names |
-| · `87d80ed` | pending | `details.field`: navigation, content settings, blocks, help categories, enquiries, pricing codes, synonyms, search |
-| · `0ea0960` | pending | `details.field`: the catalogue and media routes (a dotted path is a list row) |
-| · `c2ec7b5` | pending | `details.field`: admin users, roles, profile and passwords |
-| · `032a466` | pending | the body codes' staff sentence |
-| · `b5bd676` | pending | `details.field` where an admin screen shows it (status, shipment draft lines; split accounts, quotes and returns are on hold) |
+| A4 refusals in place (L4) | done | this commit: one mechanism in the form layer, `src/config/limits` generated from `shared`, the kit for screens that are not one form |
+| · `774208c` | done (A4) | 503 words, the input kept; VALUE_TOO_LONG and DUPLICATE_RESOURCE on their field |
+| · `41f2e66` | done (A4) | SLUG_TAKEN under the URL slug, in each record's words |
+| · `d4b5daa` | done (A4) | `too_big` / `too_small` words built from the issue |
+| · `2a470a8` | done (A4) | `maxLength` from `shared`; `bodyMarkdown` VALUE_TOO_LONG words |
+| · `b6a8017` | done (A4) | a refund refusal on the line it names |
+| · `87d80ed` | done (A4) | `details.field`: navigation, content settings, blocks (a config path at the top in label words, as the dialog's own checks), help categories, enquiries, pricing codes, synonyms, search |
+| · `0ea0960` | done (A4) | `details.field`: the catalogue and media routes (a dotted path is a list row); product media's `items.N.role` with A6 |
+| · `c2ec7b5` | done (A4) | `details.field`: admin users, roles, profile and passwords |
+| · `032a466` | done (A4) | the body codes' staff sentence |
+| · `b5bd676` | done (A4) | `details.field` where an admin screen shows it (status, shipment draft lines; split accounts, quotes and returns are on hold) |
 | A5 who, where, which | pending | |
 | · `867b7cf` | pending | UX-16: "Open order CW/…", "Order not found"; the interim lookup goes |
 | · `81ba358`, `4231cd2` | pending | UX-75: "Held by N admins", Delete only at 0, the 409's words |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A4 |
+| next | Part A | A5 |

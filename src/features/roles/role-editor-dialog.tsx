@@ -31,6 +31,7 @@ import { Label } from '@/components/ui/label';
 import { useSession } from '@/lib/auth/session';
 import { notifySuccess } from '@/lib/notify';
 import { applyServerErrors } from '@/lib/validation/server-errors';
+import { roleCreateLimits } from '@/config/limits/auth';
 
 import { roleKeys, rolesApi, type PermissionRegistry } from './api';
 import { PermissionMatrix } from './permission-matrix';
@@ -40,7 +41,7 @@ import { usePermissionRegistry } from './queries';
 const schema = z.object({
   code: roleCodeSchema,
   name: displayNameSchema,
-  description: z.string().trim().max(400),
+  description: z.string().trim().max(roleCreateLimits.description),
   isActive: z.boolean(),
 });
 type Values = z.input<typeof schema>;
@@ -180,7 +181,14 @@ function RoleForm({
             required
             description="What admins see, e.g. Store Manager."
           >
-            {(control) => <Input {...control} {...form.register('name')} autoComplete="off" />}
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register('name')}
+                maxLength={roleCreateLimits.name}
+                autoComplete="off"
+              />
+            )}
           </FormField>
           <FormField<Values>
             name="code"
@@ -194,6 +202,7 @@ function RoleForm({
               <Input
                 {...control}
                 {...form.register('code')}
+                maxLength={roleCreateLimits.code}
                 readOnly={Boolean(role)}
                 className="font-mono uppercase"
                 autoComplete="off"
@@ -206,7 +215,14 @@ function RoleForm({
           label="Description"
           description="Optional. Who is this role for?"
         >
-          {(control) => <Textarea {...control} {...form.register('description')} rows={2} />}
+          {(control) => (
+            <Textarea
+              {...control}
+              {...form.register('description')}
+              maxLength={roleCreateLimits.description}
+              rows={2}
+            />
+          )}
         </FormField>
         {role && !role.isSystem ? (
           <div className="flex items-start gap-3">

@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { bannerCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -29,7 +31,7 @@ import { CLICK_LINK_HELP, optionalClickLink, optionalHex, optionalMediaId } from
 import { ChecklistField, MediaField } from './form-fields';
 
 const schema = z.object({
-  name: requiredText(1, 160, 'Name'),
+  name: requiredText(1, bannerCreateLimits.name, 'Name'),
   placement: z.enum([
     'HOME_HERO',
     'HOME_STRIP',
@@ -41,13 +43,13 @@ const schema = z.object({
     'POPUP',
     'FOOTER',
   ]),
-  mediaId: optionalMediaId,
-  mobileMediaId: optionalMediaId,
-  altText: optionalText(200),
-  headline: optionalText(200),
-  subheadline: optionalText(600),
-  ctaLabel: optionalText(60),
-  ctaUrl: optionalClickLink,
+  mediaId: optionalMediaId(bannerCreateLimits.mediaId),
+  mobileMediaId: optionalMediaId(bannerCreateLimits.mobileMediaId),
+  altText: optionalText(bannerCreateLimits.altText),
+  headline: optionalText(bannerCreateLimits.headline),
+  subheadline: optionalText(bannerCreateLimits.subheadline),
+  ctaLabel: optionalText(bannerCreateLimits.ctaLabel),
+  ctaUrl: optionalClickLink(bannerCreateLimits.ctaUrl),
   ctaStyle: z.enum(['', 'PRIMARY', 'SECONDARY', 'LINK']).transform((v) => (v === '' ? null : v)),
   backgroundHex: optionalHex,
   textHex: optionalHex,
@@ -97,6 +99,7 @@ export function BannerDialog({
           targetCategoryIds: parseIds(row?.targetCategoryIdsJson),
           targetCollectionIds: parseIds(row?.targetCollectionIdsJson),
         }}
+        limits={bannerCreateLimits}
         successMessage={row ? 'Banner saved' : 'Banner created'}
         submitLabel={row ? 'Save changes' : 'Create banner'}
         onSubmit={async ({ targetCategoryIds, targetCollectionIds, ...values }) => {

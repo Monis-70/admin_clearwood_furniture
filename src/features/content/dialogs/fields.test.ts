@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { contentUrlSchema, linkUrlSchema } from '@shared/schemas/cms';
 
-import { isClickLink, isDeviceLink, optionalClickLink, optionalLink } from './fields';
+import { bannerCreateLimits, pageUpdateLimits } from '@/config/limits/cms';
+
+import {
+  isClickLink,
+  isDeviceLink,
+  optionalClickLink as clickLink,
+  optionalLink as link,
+} from './fields';
+
+// The fields as a form builds them, with the schemas' own limits.
+const optionalClickLink = clickLink(bannerCreateLimits.ctaUrl);
+const optionalLink = link(pageUpdateLimits.canonicalUrl);
 
 /** Inputs on both sides of every rule the API's link schemas apply. */
 const SAMPLES = [

@@ -34,6 +34,8 @@ interface ConfirmDialogProps {
   confirmText?: string;
   /** Resolve to close; throw to keep the dialog open and show the error inside it. */
   onConfirm(): Promise<void> | void;
+  /** Where focus goes once it closes; prevent the event to move it yourself (to a refused field). */
+  onCloseAutoFocus?(event: Event): void;
 }
 
 export function ConfirmDialog({
@@ -46,6 +48,7 @@ export function ConfirmDialog({
   level = 'standard',
   confirmText,
   onConfirm,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -83,7 +86,10 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={change}>
-      <AlertDialogContent onEscapeKeyDown={(event) => pending && event.preventDefault()}>
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => pending && event.preventDefault()}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>

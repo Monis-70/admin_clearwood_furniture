@@ -4648,7 +4648,11 @@ const refused = (message: string, details: unknown): FakeReply => ({
 
 const slugTaken = (slug: string): FakeReply => ({
   status: 409,
-  error: { code: 'SLUG_TAKEN', message: `Another page already uses "${slug}"`, details: { slug } },
+  error: {
+    code: 'SLUG_TAKEN',
+    message: `Another page already uses "${slug}"`,
+    details: { slug, field: 'slug' },
+  },
 });
 
 const notPublishable = (message: string, blockers: PageBlocker[]): FakeReply => ({

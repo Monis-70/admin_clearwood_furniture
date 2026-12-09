@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/sta
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { priceListCreateLimits } from '@/config/limits/pricing';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { notifySuccess } from '@/lib/notify';
@@ -42,8 +43,13 @@ import { rulesApi, rulesKeys, type PriceListItemRow, type PriceListRow } from '.
 const CODE = /^[A-Z][A-Z0-9_]*$/;
 const listSchema = z
   .object({
-    code: z.string().trim().regex(CODE, 'Use UPPER_SNAKE_CASE, e.g. TRADE_2026').min(2).max(32),
-    name: requiredText(2, 120, 'Name'),
+    code: z
+      .string()
+      .trim()
+      .regex(CODE, 'Use UPPER_SNAKE_CASE, e.g. TRADE_2026')
+      .min(2)
+      .max(priceListCreateLimits.code),
+    name: requiredText(2, priceListCreateLimits.name, 'Name'),
     customerGroupId: z.string().transform((v) => v || null),
     channel: z.string(),
     priority: requiredInt(0, 10_000, 'Priority'),
@@ -72,6 +78,7 @@ export function PriceListDialog({
   return (
     <RecordDialog title={list ? `Edit ${list.name}` : 'New price list'} onClose={onClose}>
       <EditorForm
+        limits={priceListCreateLimits}
         schema={listSchema}
         defaultValues={{
           code: textInput(list?.code),

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Undo2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { CodPayoutMethod, RefundReason } from '@shared/enums';
 import type { AdminOrderDetailDto } from '@shared/types/order';
@@ -14,9 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { refundExecuteLimits, refundRequestLimits } from '@/config/limits/fulfilment';
+import { codCollectedLimits } from '@/config/limits/order';
 import { useDebouncedValue } from '@/hooks/use-browser';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
+import { mapServerErrors, refusedRow } from '@/lib/validation/server-errors';
 
 import { formatRupees } from '../catalog/model';
 
@@ -91,7 +94,7 @@ export function CodCollectedDialog({
           <Label htmlFor="cod-reference">Reference (optional)</Label>
           <Input
             id="cod-reference"
-            maxLength={64}
+            maxLength={codCollectedLimits.reference}
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             aria-describedby="cod-reference-help"
@@ -106,7 +109,7 @@ export function CodCollectedDialog({
           <Textarea
             id="cod-note"
             rows={2}
-            maxLength={500}
+            maxLength={codCollectedLimits.note}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -189,6 +192,18 @@ function PreviewFigures({
 }
 
 /**
+ * b6a8017: the line a refused refund names (`lines.N.qty`, `lines.N.orderItemId`). N counts the
+ * lines sent (only those with units), so it is read against the body sent, never the table.
+ */
+function refusedLine(
+  error: unknown,
+  sent: readonly { orderItemId: string }[] | undefined,
+): { itemId: string; message: string } | null {
+  const found = refusedRow(mapServerErrors(error)?.fields ?? {}, 'lines', sent);
+  return found ? { itemId: found.row.orderItemId, message: found.message } : null;
+}
+
+/**
  * Ask for a refund of a cash-on-delivery order (ADM-09). What goes back is chosen in units, and the
  * delivery charge; the money is the API's, previewed as the choice settles. Nothing is paid here:
  * the refund is approved, the customer paid, then the payout recorded.
@@ -244,8 +259,8 @@ export function RefundRequestDialog({
     !preview.isPlaceholderData &&
     !preview.isFetching;
   const ask = useMutation({
-    mutationFn: () =>
-      ordersApi.requestRefund(order.orderNumber, body, keyFor({ refund: order.id, ...body })),
+    mutationFn: (sent: RefundRequestBody) =>
+      ordersApi.requestRefund(order.orderNumber, sent, keyFor({ refund: order.id, ...sent })),
     onSuccess: (refund) => {
       notifySuccess(`Refund ${refund.refundNumber} asked for: ${formatRupees(refund.amountPaise)}`);
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
@@ -253,6 +268,14 @@ export function RefundRequestDialog({
     },
   });
   const busy = ask.isPending;
+  // L4: a refused line shows on its line; the request's refusal takes focus there.
+  const askRefused = refusedLine(ask.error, ask.variables?.lines);
+  const previewRefused = preview.isFetching ? null : refusedLine(preview.error, settled.lines);
+  const refused = askRefused ?? previewRefused;
+  const askRefusedId = askRefused?.itemId;
+  useEffect(() => {
+    if (askRefusedId) document.getElementById(`refund-qty-${askRefusedId}`)?.focus();
+  }, [askRefusedId, ask.error]);
   return (
     <Frame
       wide
@@ -270,7 +293,7 @@ export function RefundRequestDialog({
             Cancel
           </Button>
           <Button
-            onClick={() => ask.mutate()}
+            onClick={() => ask.mutate(body)}
             loading={busy}
             disabled={!chosen || wrong.length > 0 || !upToDate}
           >
@@ -280,7 +303,7 @@ export function RefundRequestDialog({
         </>
       }
     >
-      <FormAlert error={ask.error} />
+      <FormAlert error={askRefused ? null : ask.error} />
       <div className="flex flex-col gap-3">
         {deliveryOnly ? (
           <p className="text-sm">
@@ -297,30 +320,47 @@ export function RefundRequestDialog({
               </tr>
             </thead>
             <tbody>
-              {order.order.items.map((item) => (
-                <tr key={item.id} className="border-t">
-                  <td className="py-1.5">
-                    {item.productName}
-                    <span className="block text-xs text-muted-foreground">
-                      {[item.variantName, item.sku].filter(Boolean).join(' · ')}
-                    </span>
-                  </td>
-                  <td className="tabular py-1.5 text-right">
-                    {item.refundedQty} of {item.qty}
-                    {item.cancelledQty ? ` (${item.cancelledQty} cancelled)` : ''}
-                  </td>
-                  <td className="py-1.5 text-right">
-                    <Input
-                      aria-label={`Units of ${item.productName} to refund`}
-                      inputMode="numeric"
-                      className="ml-auto w-20 text-right"
-                      value={qty[item.id] ?? ''}
-                      placeholder="0"
-                      onChange={(e) => setQty((q) => ({ ...q, [item.id]: e.target.value }))}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {order.order.items.map((item) => {
+                const refusal = refused?.itemId === item.id ? refused.message : null;
+                return (
+                  <tr key={item.id} className="border-t">
+                    <td className="py-1.5">
+                      {item.productName}
+                      <span className="block text-xs text-muted-foreground">
+                        {[item.variantName, item.sku].filter(Boolean).join(' · ')}
+                      </span>
+                    </td>
+                    <td className="tabular py-1.5 text-right">
+                      {item.refundedQty} of {item.qty}
+                      {item.cancelledQty ? ` (${item.cancelledQty} cancelled)` : ''}
+                    </td>
+                    <td className="py-1.5 text-right">
+                      <Input
+                        id={`refund-qty-${item.id}`}
+                        aria-label={`Units of ${item.productName} to refund`}
+                        aria-invalid={refusal ? true : undefined}
+                        aria-describedby={refusal ? `refund-qty-${item.id}-error` : undefined}
+                        inputMode="numeric"
+                        className="ml-auto w-20 text-right"
+                        value={qty[item.id] ?? ''}
+                        placeholder="0"
+                        onChange={(e) => {
+                          ask.reset();
+                          setQty((q) => ({ ...q, [item.id]: e.target.value }));
+                        }}
+                      />
+                      {refusal ? (
+                        <p
+                          id={`refund-qty-${item.id}-error`}
+                          className="mt-1 text-xs font-medium text-destructive"
+                        >
+                          {refusal}
+                        </p>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -363,7 +403,7 @@ export function RefundRequestDialog({
             <Textarea
               id="refund-note"
               rows={2}
-              maxLength={500}
+              maxLength={refundRequestLimits.note}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -372,6 +412,10 @@ export function RefundRequestDialog({
         {!chosen ? (
           <p className="text-sm text-muted-foreground">
             Choose the units that go back to see what the refund comes to.
+          </p>
+        ) : previewRefused ? (
+          <p className="text-sm text-muted-foreground">
+            Fix the line marked above to see what the refund comes to.
           </p>
         ) : preview.error ? (
           <FormAlert error={preview.error} />
@@ -492,7 +536,7 @@ export function RefundPayoutDialog({
           <Textarea
             id="payout-note"
             rows={2}
-            maxLength={500}
+            maxLength={refundExecuteLimits.note}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

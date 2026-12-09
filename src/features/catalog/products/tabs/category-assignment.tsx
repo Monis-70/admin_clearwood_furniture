@@ -5,6 +5,11 @@ import { useMemo, useState } from 'react';
 
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
@@ -13,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { notifySuccess } from '@/lib/notify';
+import { refusedRow, splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../../api';
 import { categoryTrail, flattenTree, useCategoryOptions } from '../../lookups';
@@ -39,17 +45,34 @@ export function CategoryAssignment({
   useUnsavedChangesGuard(dirty);
 
   const save = useMutation({
-    mutationFn: () =>
-      productsApi.setCategories(product.id, {
-        primaryCategoryId: primary,
-        categoryIds: others.filter((id) => id !== primary),
-      }),
+    mutationFn: (body: { primaryCategoryId: string; categoryIds: string[] }) =>
+      productsApi.setCategories(product.id, body),
     onSuccess: (next) => {
       queryClient.setQueryData(productKeys.detail(product.id), next);
       void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
       notifySuccess('Categories saved');
     },
   });
+
+  // 0ea0960: an unknown or service category names `primaryCategoryId` or `categoryIds.N`, N
+  // counting the extra categories sent; the extra one is named, as the filter may hide its box.
+  const sentOthers = save.variables?.categoryIds;
+  const refusal = splitRefusal(save.error, [
+    'primaryCategoryId',
+    ...(sentOthers ?? []).map((_, i) => `categoryIds.${i}`),
+  ]);
+  const namedOther = refusedRow(refusal.fields, 'categoryIds', sentOthers);
+  const otherRefusal = namedOther
+    ? `${ordered.find((c) => c.id === namedOther.row)?.name ?? namedOther.row}: ${namedOther.message}`
+    : null;
+  useRefusalFocus(
+    save.error,
+    refusal.fields.primaryCategoryId
+      ? 'primary-category'
+      : namedOther
+        ? `also-${namedOther.row}`
+        : null,
+  );
 
   const needle = filter.trim().toLowerCase();
   const visible = needle
@@ -76,7 +99,7 @@ export function CategoryAssignment({
         <ErrorState error={tree.error} onRetry={() => void tree.refetch()} compact />
       ) : (
         <>
-          <FormAlert error={save.error} />
+          <FormAlert error={refusal.top} messages={refusal.messages} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="primary-category">Primary category</Label>
             <NativeSelect
@@ -84,6 +107,7 @@ export function CategoryAssignment({
               value={primary}
               disabled={!canEdit}
               onChange={(event) => setPrimary(event.target.value)}
+              {...refusedControl('primary-category-refusal', refusal.fields.primaryCategoryId)}
             >
               <option value="">Choose a category</option>
               {ordered.map((category) => (
@@ -97,6 +121,10 @@ export function CategoryAssignment({
             {primary ? (
               <p className="text-xs text-muted-foreground">{categoryTrail(tree.data, primary)}</p>
             ) : null}
+            <FieldRefusal
+              id="primary-category-refusal"
+              message={refusal.fields.primaryCategoryId}
+            />
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">Also listed in</legend>
@@ -107,10 +135,12 @@ export function CategoryAssignment({
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />
+            <FieldRefusal id="also-listed-refusal" message={otherRefusal} />
             <div
               tabIndex={0}
               role="group"
               aria-label="Categories it can also be listed in"
+              aria-describedby={otherRefusal ? 'also-listed-refusal' : undefined}
               className="max-h-64 overflow-y-auto rounded-md border p-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {visible.length === 0 ? (
@@ -168,7 +198,12 @@ export function CategoryAssignment({
                 type="button"
                 disabled={!dirty || !primary}
                 loading={save.isPending}
-                onClick={() => save.mutate()}
+                onClick={() =>
+                  save.mutate({
+                    primaryCategoryId: primary,
+                    categoryIds: others.filter((id) => id !== primary),
+                  })
+                }
               >
                 Save categories
               </Button>

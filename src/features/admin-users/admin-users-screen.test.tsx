@@ -162,7 +162,7 @@ describe('AdminUsersScreen', () => {
     expect(screen.getByText(password)).toBeInTheDocument();
   });
 
-  it('shows the API refusal inside the form when the email is taken', async () => {
+  it('shows a taken email under the email, keeping what was typed (c2ec7b5)', async () => {
     signInAs();
     adminData.extraUsers.push({ ...colleague });
     renderUsers();
@@ -170,11 +170,133 @@ describe('AdminUsersScreen', () => {
     await user.click(await screen.findByRole('button', { name: /Add admin/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Add an admin' });
     await user.type(within(dialog).getByLabelText(/Full name/), 'Ravi Again');
-    await user.type(within(dialog).getByLabelText(/^Email/), 'ravi@clearwood.test');
+    const email = within(dialog).getByLabelText(/^Email/);
+    await user.type(email, 'ravi@clearwood.test');
     await user.type(within(dialog).getByLabelText(/Temporary password/), 'Walnut-Oak-2026');
     await user.click(await within(dialog).findByLabelText(/Catalog Manager/));
     await user.click(within(dialog).getByRole('button', { name: 'Add admin' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/already/i);
+    expect(
+      await within(dialog).findByText('An admin with this email already exists'),
+    ).toBeVisible();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveFocus();
+    expect(email).toHaveValue('ravi@clearwood.test');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a too-long email under it in the limit the API sent, with the schema limit on the box (A-195)', async () => {
+    signInAs();
+    server.use(
+      http.post(`${API}/admin/users`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Request validation failed',
+              details: [
+                {
+                  location: 'body',
+                  path: 'email',
+                  code: 'too_big',
+                  type: 'string',
+                  maximum: 191,
+                  inclusive: true,
+                  message: 'String must contain at most 191 character(s)',
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderUsers();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Add admin/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add an admin' });
+    const email = within(dialog).getByLabelText(/^Email/);
+    // The limit is the schema's (src/config/limits), never typed into the admin.
+    expect(email).toHaveAttribute('maxLength', '191');
+    await user.type(within(dialog).getByLabelText(/Full name/), 'Nikhil Das');
+    await user.type(email, 'nikhil@clearwood.test');
+    await user.click(within(dialog).getByRole('button', { name: /Generate a strong/ }));
+    await user.click(await within(dialog).findByLabelText(/Content Manager/));
+    await user.click(within(dialog).getByRole('button', { name: 'Add admin' }));
+    expect(
+      await within(dialog).findByText('This is too long: at most 191 characters.'),
+    ).toBeVisible();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveFocus();
+    expect(email).toHaveValue('nikhil@clearwood.test');
+  });
+
+  it('keeps what was typed when the service is briefly unavailable (774208c)', async () => {
+    signInAs();
+    server.use(
+      http.post(`${API}/admin/users`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: { code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable', details: null },
+          },
+          { status: 503 },
+        ),
+      ),
+    );
+    renderUsers();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Add admin/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add an admin' });
+    await user.type(within(dialog).getByLabelText(/Full name/), 'Nikhil Das');
+    await user.type(within(dialog).getByLabelText(/^Email/), 'nikhil@clearwood.test');
+    await user.type(within(dialog).getByLabelText(/Temporary password/), 'Walnut-Oak-2026');
+    await user.click(await within(dialog).findByLabelText(/Content Manager/));
+    await user.click(within(dialog).getByRole('button', { name: 'Add admin' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'The service is briefly unavailable. Try again in a moment.',
+    );
+    expect(within(dialog).getByLabelText(/Full name/)).toHaveValue('Nikhil Das');
+    expect(within(dialog).getByLabelText(/^Email/)).toHaveValue('nikhil@clearwood.test');
+    expect(within(dialog).getByLabelText(/Temporary password/)).toHaveValue('Walnut-Oak-2026');
+    expect(within(dialog).getByLabelText(/Content Manager/)).toBeChecked();
+  });
+
+  it('shows a refused temporary password under it and returns focus there (c2ec7b5)', async () => {
+    signInAs();
+    adminData.extraUsers.push({ ...colleague });
+    server.use(
+      http.post(`${API}/admin/users/:id/password`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Password is too common',
+              details: { field: 'newPassword', issues: ['is too common'] },
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderUsers();
+    const user = userEvent.setup();
+    const table = await screen.findByRole('table', { name: 'Admin users' });
+    await user.click(within(table).getByRole('button', { name: 'Actions for Ravi Kumar' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Reset password/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Reset password for Ravi Kumar/ });
+    const password = within(dialog).getByLabelText(/Temporary password/);
+    expect(password).toHaveAttribute('maxLength', '200');
+    await user.type(password, 'Password-2026');
+    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    const confirm = await screen.findByRole('alertdialog', { name: /Reset Ravi Kumar's password/ });
+    await user.click(within(confirm).getByRole('button', { name: 'Reset password' }));
+    expect(await within(dialog).findByText('Password is too common')).toBeVisible();
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password).toHaveValue('Password-2026');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('resets a password only after an explicit confirmation that states the consequence', async () => {

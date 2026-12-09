@@ -10,6 +10,11 @@ import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  shippingPincodeCreateLimits,
+  shippingRateCreateLimits,
+  shippingZoneCreateLimits,
+} from '@/config/limits/pricing';
 import { formatCount, formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
@@ -49,7 +54,7 @@ const zoneSchema = z.object({
     .string()
     .trim()
     .regex(/^[A-Z][A-Z0-9_]{1,31}$/, 'Use UPPER_SNAKE_CASE, e.g. METRO'),
-  name: requiredText(2, 120, 'Name'),
+  name: requiredText(2, shippingZoneCreateLimits.name, 'Name'),
   priority: requiredInt(0, 10_000, 'Priority'),
   isActive: z.boolean(),
 });
@@ -67,6 +72,7 @@ export function ZoneDialog({
   return (
     <RecordDialog title={zone ? `Edit ${zone.name}` : 'New delivery zone'} onClose={onClose}>
       <EditorForm
+        limits={shippingZoneCreateLimits}
         schema={zoneSchema}
         defaultValues={{
           code: textInput(zone?.code),
@@ -101,7 +107,7 @@ export function ZoneDialog({
 const rateSchema = z
   .object({
     method: z.string(),
-    name: requiredText(2, 120, 'Name'),
+    name: requiredText(2, shippingRateCreateLimits.name, 'Name'),
     conditionType: z.string(),
     minValue: z.string().trim(),
     maxValue: z.string().trim(),
@@ -161,6 +167,7 @@ export function RateDialog({
   return (
     <RecordDialog title={rate ? `Edit ${rate.name}` : 'New delivery rate'} onClose={onClose} wide>
       <EditorForm
+        limits={shippingRateCreateLimits}
         schema={rateSchema}
         defaultValues={{
           method: rate?.method ?? 'STANDARD',
@@ -260,8 +267,8 @@ const optionalStateCode = z
   .transform((v) => v || null);
 const pincodeSchema = z.object({
   pincode: z.string().trim().regex(PIN, 'Six digits, not starting with 0'),
-  city: optionalText(120),
-  state: optionalText(120),
+  city: optionalText(shippingPincodeCreateLimits.city),
+  state: optionalText(shippingPincodeCreateLimits.state),
   stateCode: optionalStateCode,
   isServiceable: z.boolean(),
   codAvailable: z.boolean(),
@@ -390,6 +397,7 @@ export function Pincodes({ zoneId, canEdit }: { zoneId: string; canEdit: boolean
       {adding === 'pincode' ? (
         <RecordDialog title="Add a pincode" onClose={() => setAdding(null)}>
           <EditorForm
+            limits={shippingPincodeCreateLimits}
             schema={pincodeSchema}
             defaultValues={{
               pincode: '',

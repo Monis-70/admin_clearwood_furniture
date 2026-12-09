@@ -4,6 +4,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -11,9 +16,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { mediaFolderCreateLimits, mediaFolderUpdateLimits } from '@/config/limits/media';
 import { mediaRoutes } from '@/lib/api/routes/media';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { RecordDialog } from '../catalog/record-dialog';
 
@@ -45,6 +52,14 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
     onError: (error) => notifyError(error, 'Could not rename the folder'),
   });
 
+  // 0ea0960: `parentId` under Inside; `folderPath` (made from the name) under the name.
+  const refusal = splitRefusal(create.error, ['name', 'folderPath', 'parentId']);
+  const nameRefusal = refusal.fields.name ?? refusal.fields.folderPath;
+  useRefusalFocus(
+    create.error,
+    nameRefusal ? 'folder-name' : refusal.fields.parentId ? 'folder-parent' : null,
+  );
+
   return (
     <RecordDialog
       title="Media folders"
@@ -63,7 +78,7 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
                 aria-label={`Name of ${folder.name}`}
                 defaultValue={folder.name}
                 className="h-11 lg:h-8"
-                maxLength={80}
+                maxLength={mediaFolderUpdateLimits.name}
                 onBlur={(event) => {
                   const value = event.target.value.trim();
                   if (value && value !== folder.name) rename.mutate({ id: folder.id, value });
@@ -101,9 +116,11 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
               <Input
                 id="folder-name"
                 value={name}
-                maxLength={80}
+                maxLength={mediaFolderCreateLimits.name}
                 onChange={(event) => setName(event.target.value)}
+                {...refusedControl('folder-name-refusal', nameRefusal)}
               />
+              <FieldRefusal id="folder-name-refusal" message={nameRefusal} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="folder-parent">Inside</Label>
@@ -111,6 +128,7 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
                 id="folder-parent"
                 value={parentId}
                 onChange={(event) => setParentId(event.target.value)}
+                {...refusedControl('folder-parent-refusal', refusal.fields.parentId)}
               >
                 <option value="">Top level</option>
                 {folders.map((folder) => (
@@ -120,6 +138,7 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
                   </option>
                 ))}
               </NativeSelect>
+              <FieldRefusal id="folder-parent-refusal" message={refusal.fields.parentId} />
             </div>
           </div>
           <Button
@@ -130,7 +149,7 @@ export function FoldersDialog({ folders, onClose }: { folders: FlatFolder[]; onC
           >
             Add folder
           </Button>
-          <FormAlert error={create.error} />
+          <FormAlert error={refusal.top} messages={refusal.messages} />
         </form>
       ) : null}
       {removing ? (

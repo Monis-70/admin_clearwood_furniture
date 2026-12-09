@@ -15,6 +15,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { mediaUpdateLimits, productMediaUpdateLimits } from '@/config/limits/media';
 import { formatDateTime } from '@/lib/format/datetime';
 
 import { renditionUrl } from '@/features/media/api';
@@ -148,7 +149,7 @@ export function ImageDetailsSheet({
             <Label htmlFor={id('alt')}>Alt text on this product</Label>
             <textarea
               id={id('alt')}
-              maxLength={300}
+              maxLength={productMediaUpdateLimits.altText}
               rows={3}
               value={draft.altText}
               placeholder={media.altText ?? 'Describe the image for screen readers'}
@@ -166,7 +167,7 @@ export function ImageDetailsSheet({
             <Label htmlFor={id('title')}>Title in the media library</Label>
             <Input
               id={id('title')}
-              maxLength={200}
+              maxLength={mediaUpdateLimits.title}
               disabled={!canEditFile}
               value={draft.title}
               onChange={(event) => onChange({ title: event.target.value })}

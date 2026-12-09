@@ -409,7 +409,15 @@ export class FakeApi {
         const refused = this.refuseUnknownKeys(route, changePasswordSchema, body);
         if (refused) return refused;
         if (body.currentPassword !== this.signedIn.password) {
-          return this.fail(route, 401, 'INVALID_CREDENTIALS', 'Your current password is incorrect');
+          return this.fail(
+            route,
+            401,
+            'INVALID_CREDENTIALS',
+            'Your current password is incorrect',
+            {
+              field: 'currentPassword',
+            },
+          );
         }
         this.signedIn.password = body.newPassword;
         this.signedIn.mustChangePassword = false;

@@ -17,6 +17,7 @@ import type { SessionEndReason } from '@/lib/api/session-events';
 import { GuestGate } from '@/lib/auth/guards';
 import { useSession } from '@/lib/auth/session';
 import { applyServerErrors } from '@/lib/validation/server-errors';
+import { adminLoginLimits } from '@/config/limits/auth';
 
 import { deviceLabel } from './device-label';
 
@@ -104,6 +105,7 @@ function SignInForm() {
                   <Input
                     {...control}
                     {...form.register('email')}
+                    maxLength={adminLoginLimits.email}
                     type="email"
                     inputMode="email"
                     autoComplete="username"
@@ -118,6 +120,7 @@ function SignInForm() {
                   <PasswordInput
                     {...control}
                     {...form.register('password')}
+                    maxLength={adminLoginLimits.password}
                     autoComplete="current-password"
                   />
                 )}

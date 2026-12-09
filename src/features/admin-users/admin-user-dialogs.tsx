@@ -30,6 +30,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { notifySuccess } from '@/lib/notify';
 import { applyServerErrors } from '@/lib/validation/server-errors';
+import { adminUserCreateLimits, adminUserUpdateLimits } from '@/config/limits/auth';
 
 import { adminUserKeys, adminUsersApi } from './api';
 import { RolePicker } from './role-picker';
@@ -147,7 +148,12 @@ export function CreateAdminDialog({ open, onOpenChange }: CreateAdminDialogProps
                 <FormAlert error={submitError} messages={formMessages} />
                 <FormField<CreateValues> name="name" label="Full name" required>
                   {(control) => (
-                    <Input {...control} {...form.register('name')} autoComplete="off" />
+                    <Input
+                      {...control}
+                      {...form.register('name')}
+                      maxLength={adminUserCreateLimits.name}
+                      autoComplete="off"
+                    />
                   )}
                 </FormField>
                 <FormField<CreateValues> name="email" label="Email" required>
@@ -155,6 +161,7 @@ export function CreateAdminDialog({ open, onOpenChange }: CreateAdminDialogProps
                     <Input
                       {...control}
                       {...form.register('email')}
+                      maxLength={adminUserCreateLimits.email}
                       type="email"
                       autoComplete="off"
                     />
@@ -182,6 +189,7 @@ export function CreateAdminDialog({ open, onOpenChange }: CreateAdminDialogProps
                       render={({ field }) => (
                         <TemporaryPasswordInput
                           control={control}
+                          maxLength={adminUserCreateLimits.password}
                           name={field.name}
                           value={field.value}
                           onChange={field.onChange}
@@ -297,7 +305,14 @@ function EditAdminForm({ user, onDone }: { user: AdminUserDto; onDone(): void })
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <FormAlert error={submitError} messages={formMessages} />
           <FormField<EditValues> name="name" label="Full name" required>
-            {(control) => <Input {...control} {...form.register('name')} autoComplete="off" />}
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register('name')}
+                maxLength={adminUserUpdateLimits.name}
+                autoComplete="off"
+              />
+            )}
           </FormField>
           <FormField<EditValues>
             name="phone"

@@ -20,6 +20,10 @@ type Rule = Partial<ErrorPresentation> & {
 };
 export type ErrorRule = Rule;
 
+/** 032a466: the staff's sentence for a request body the server could not read. */
+const BODY_UNREADABLE =
+  'The server could not read what your browser sent. Reload the page and try again; if it keeps happening, send the trace id to the developers.';
+
 /**
  * Plain-language copy for the codes the admin can meet. `useServerMessage` keeps the API's own
  * sentence where it is already written for people (domain rules name the exact problem).
@@ -57,8 +61,9 @@ const BY_CODE: Record<string, Rule> = {
     action: 'retry',
   },
   SERVICE_UNAVAILABLE: {
-    title: 'The service is temporarily unavailable',
-    message: 'Try again in a minute.',
+    title: 'Service unavailable',
+    // 774208c: the database or a dependency is out of reach; what was typed is kept.
+    message: 'The service is briefly unavailable. Try again in a moment.',
     retryable: true,
     action: 'retry',
   },
@@ -111,6 +116,41 @@ const BY_CODE: Record<string, Rule> = {
     title: 'The request could not be processed',
     message: 'Report the reference below if this keeps happening.',
     action: 'contact-admin',
+  },
+  // 774208c: shown under the field `details.field` names, at the top when it names none.
+  VALUE_TOO_LONG: { title: 'Too long', message: 'This is too long.', action: 'fix-input' },
+  DUPLICATE_RESOURCE: {
+    title: 'Already used',
+    message: 'This value is already used by another record.',
+    action: 'fix-input',
+    tone: 'warning',
+  },
+  // b6a8017: on the refused line (`lines.N.qty`, `lines.N.orderItemId`), else at the top.
+  REFUND_CALCULATION_INVALID: {
+    title: 'This refund cannot be made',
+    useServerMessage: true,
+    action: 'fix-input',
+  },
+  // 032a466: a body the server's parsers refuse; the admin never sends one, but if it ever does.
+  MALFORMED_BODY: {
+    title: 'The request could not be read',
+    message: BODY_UNREADABLE,
+    action: 'reload',
+  },
+  UNSUPPORTED_CONTENT_ENCODING: {
+    title: 'The request could not be read',
+    message: BODY_UNREADABLE,
+    action: 'reload',
+  },
+  UNSUPPORTED_CHARSET: {
+    title: 'The request could not be read',
+    message: BODY_UNREADABLE,
+    action: 'reload',
+  },
+  REQUEST_ABORTED: {
+    title: 'The request could not be read',
+    message: BODY_UNREADABLE,
+    action: 'reload',
   },
   INVALID_JSON: {
     title: 'The request could not be processed',
@@ -429,7 +469,7 @@ const BY_STATUS: Record<number, Rule> = {
   429: BY_CODE.RATE_LIMITED!,
   500: BY_CODE.INTERNAL_SERVER_ERROR!,
   502: BY_CODE.UPSTREAM_UNAVAILABLE!,
-  503: BY_CODE.UPSTREAM_UNAVAILABLE!,
+  503: BY_CODE.SERVICE_UNAVAILABLE!,
   504: BY_CODE.GATEWAY_TIMEOUT!,
 };
 

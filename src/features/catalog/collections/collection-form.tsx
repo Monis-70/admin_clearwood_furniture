@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 
+import { collectionUpdateLimits } from '@/config/limits/catalogAdmin';
 import { ImageField } from '@/features/media/image-field';
 
 import {
@@ -26,23 +27,23 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const collectionSchema = z
   .object({
-    name: requiredText(2, 160, 'Name'),
+    name: requiredText(2, collectionUpdateLimits.name, 'Name'),
     slug: z
       .string()
       .trim()
       .refine((v) => v === '' || SLUG.test(v), 'Use lowercase words joined by dashes')
       .transform((v) => v || undefined),
     type: z.enum(['MANUAL', 'AUTOMATIC']),
-    description: optionalText(10_000),
-    imageMediaId: optionalText(40),
-    bannerMediaId: optionalText(40),
-    mobileBannerMediaId: optionalText(40),
+    description: optionalText(collectionUpdateLimits.description),
+    imageMediaId: optionalText(collectionUpdateLimits.imageMediaId),
+    bannerMediaId: optionalText(collectionUpdateLimits.bannerMediaId),
+    mobileBannerMediaId: optionalText(collectionUpdateLimits.mobileBannerMediaId),
     isActive: z.boolean(),
     position: requiredInt(0, 10_000, 'Order'),
     startsAt: optionalDateTime(),
     endsAt: optionalDateTime(),
-    seoTitle: optionalText(180),
-    seoDescription: optionalText(400),
+    seoTitle: optionalText(collectionUpdateLimits.seoTitle),
+    seoDescription: optionalText(collectionUpdateLimits.seoDescription),
   })
   .superRefine((value, ctx) => {
     if (value.startsAt && value.endsAt && value.endsAt <= value.startsAt) {

@@ -310,7 +310,9 @@ export const adminDataHandlers = [
           roleCodes: string[];
         };
         if (allUsers().some((u) => u.email === body.email)) {
-          return errorBody(409, 'CONFLICT', 'An admin with this email already exists');
+          return errorBody(409, 'CONFLICT', 'An admin with this email already exists', {
+            field: 'email',
+          });
         }
         const roles = allRoles().filter((r) => body.roleCodes.includes(r.code));
         const user: AdminUserDto = {

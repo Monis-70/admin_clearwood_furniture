@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { collectionUpdateLimits } from '@/config/limits/catalogAdmin';
 import { collectionsRoutes } from '@/lib/api/routes/collections';
 import { formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
@@ -505,7 +506,7 @@ function ValueInput({
       {label}
       <Input
         id={id}
-        maxLength={200}
+        maxLength={collectionUpdateLimits.rules.groups.rules.value}
         value={String(rule.value)}
         onChange={(event) => onChange(event.target.value)}
       />

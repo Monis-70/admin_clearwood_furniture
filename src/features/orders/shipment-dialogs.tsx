@@ -18,6 +18,12 @@ import {
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import {
+  assignAwbLimits,
+  ndrActionLimits,
+  shipmentCancelLimits,
+  shipmentStatusLimits,
+} from '@/config/limits/fulfilment';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
 
@@ -121,7 +127,7 @@ export function AwbDialog({
           <Input
             id="awb-courier"
             value={courier}
-            maxLength={80}
+            maxLength={assignAwbLimits.manualCourierName}
             onChange={(e) => setCourier(e.target.value)}
           />
         </div>
@@ -130,7 +136,7 @@ export function AwbDialog({
           <Input
             id="awb-number"
             value={awb}
-            maxLength={60}
+            maxLength={assignAwbLimits.manualAwb}
             onChange={(e) => setAwb(e.target.value)}
           />
         </div>
@@ -228,7 +234,7 @@ export function ShipmentStatusDialog({
           <Textarea
             id="shipment-description"
             rows={2}
-            maxLength={500}
+            maxLength={shipmentStatusLimits.description}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -237,7 +243,7 @@ export function ShipmentStatusDialog({
           <Label htmlFor="shipment-location">Where (optional)</Label>
           <Input
             id="shipment-location"
-            maxLength={120}
+            maxLength={shipmentStatusLimits.location}
             value={location}
             onChange={(e) => setLocation(e.target.value)}
           />
@@ -306,7 +312,7 @@ export function CancelShipmentDialog({
           <Textarea
             id="cancel-shipment-reason"
             rows={2}
-            maxLength={500}
+            maxLength={shipmentCancelLimits.reason}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
@@ -430,7 +436,7 @@ export function NdrActionDialog({
         <Textarea
           id="ndr-note"
           rows={2}
-          maxLength={500}
+          maxLength={ndrActionLimits.note}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />

@@ -8,6 +8,7 @@ import { PRODUCT_RELATION_TYPES, type ProductRelationType } from '@shared/enums'
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
 import { SearchInput } from '@/components/patterns/data-table/search-input';
+import { FieldRefusal, useRefusalFocus } from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { EmptyState } from '@/components/patterns/states';
@@ -18,6 +19,7 @@ import { productsRoutes } from '@/lib/api/routes/products';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { refusedRow, splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogApi, catalogKeys } from '../../api';
 import { productKeys, productsApi } from '../api';
@@ -88,12 +90,23 @@ function RelatedEditor({ product }: { product: AdminProductDetailDto }) {
   });
 
   const save = useMutation({
-    mutationFn: () => productsApi.setRelations(product.id, { relations: toInput(rows) }),
+    mutationFn: (relations: ReturnType<typeof toInput>) =>
+      productsApi.setRelations(product.id, { relations }),
     onSuccess: (next) => {
       queryClient.setQueryData(productKeys.detail(product.id), next);
       notifySuccess('Related products saved');
     },
   });
+
+  // 0ea0960: a relation to itself, listed twice or to nothing names
+  // `relations.N.relatedProductId`, N counting the relations sent.
+  const refusal = splitRefusal(
+    save.error,
+    (save.variables ?? []).map((_, i) => `relations.${i}.relatedProductId`),
+  );
+  const named = refusedRow(refusal.fields, 'relations', save.variables);
+  const refusedRowId = named ? `relation-${named.row.type}-${named.row.relatedProductId}` : null;
+  useRefusalFocus(save.error, refusedRowId);
 
   const taken = new Set(rows.filter((r) => r.type === type).map((r) => r.relatedProductId));
   const move = (row: Row, by: -1 | 1) =>
@@ -116,7 +129,7 @@ function RelatedEditor({ product }: { product: AdminProductDetailDto }) {
         Curated links to other products, shown on this product&apos;s page in the order below.
         Drafts and hidden products can be linked; the storefront shows them once they are live.
       </p>
-      <FormAlert error={save.error} />
+      <FormAlert error={refusal.top} messages={refusal.messages} />
 
       {canEdit ? (
         <section
@@ -207,48 +220,60 @@ function RelatedEditor({ product }: { product: AdminProductDetailDto }) {
                 <span className="text-sm font-normal text-muted-foreground">({group.length})</span>
               </h3>
               <ol className="flex flex-col divide-y rounded-md border">
-                {group.map((row, index) => (
-                  <li
-                    key={row.relatedProductId}
-                    className="flex items-center gap-2 px-3 py-2 text-sm"
-                  >
-                    <span className="tabular w-6 text-muted-foreground">{index + 1}.</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{row.name}</span>{' '}
-                      <span className="font-mono text-xs text-muted-foreground">{row.sku}</span>
-                    </span>
-                    {canEdit ? (
-                      <>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Move ${row.name} up`}
-                          disabled={index === 0}
-                          onClick={() => move(row, -1)}
-                        >
-                          <ArrowUp aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Move ${row.name} down`}
-                          disabled={index === group.length - 1}
-                          onClick={() => move(row, 1)}
-                        >
-                          <ArrowDown aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Remove ${row.name} from ${RELATION_LABELS[t].label}`}
-                          onClick={() => setRows((current) => current.filter((r) => r !== row))}
-                        >
-                          <Trash2 aria-hidden />
-                        </Button>
-                      </>
-                    ) : null}
-                  </li>
-                ))}
+                {group.map((row, index) => {
+                  const rowId = `relation-${t}-${row.relatedProductId}`;
+                  const rowRefusal = refusedRowId === rowId ? named?.message : null;
+                  return (
+                    <li
+                      key={row.relatedProductId}
+                      id={rowId}
+                      tabIndex={rowRefusal ? -1 : undefined}
+                      aria-describedby={rowRefusal ? `${rowId}-refusal` : undefined}
+                      className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
+                    >
+                      <span className="tabular w-6 text-muted-foreground">{index + 1}.</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{row.name}</span>{' '}
+                        <span className="font-mono text-xs text-muted-foreground">{row.sku}</span>
+                      </span>
+                      {canEdit ? (
+                        <>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Move ${row.name} up`}
+                            disabled={index === 0}
+                            onClick={() => move(row, -1)}
+                          >
+                            <ArrowUp aria-hidden />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Move ${row.name} down`}
+                            disabled={index === group.length - 1}
+                            onClick={() => move(row, 1)}
+                          >
+                            <ArrowDown aria-hidden />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Remove ${row.name} from ${RELATION_LABELS[t].label}`}
+                            onClick={() => setRows((current) => current.filter((r) => r !== row))}
+                          >
+                            <Trash2 aria-hidden />
+                          </Button>
+                        </>
+                      ) : null}
+                      <FieldRefusal
+                        id={`${rowId}-refusal`}
+                        message={rowRefusal}
+                        className="basis-full"
+                      />
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           );
@@ -267,7 +292,11 @@ function RelatedEditor({ product }: { product: AdminProductDetailDto }) {
           >
             Discard
           </Button>
-          <Button disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            disabled={!dirty}
+            loading={save.isPending}
+            onClick={() => save.mutate(toInput(rows))}
+          >
             Save related products
           </Button>
         </div>

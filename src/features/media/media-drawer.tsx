@@ -20,6 +20,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { mediaUpdateLimits } from '@/config/limits/media';
 import { mediaRoutes } from '@/lib/api/routes/media';
 import { formatCount, formatDateTime } from '@/lib/format/datetime';
 import { notifyError, notifySuccess } from '@/lib/notify';
@@ -33,8 +34,8 @@ import { MEDIA_STATUS, USAGE_LABELS, fileTypeLabel, formatBytes, type FlatFolder
 
 const TAG = /^[\w][\w .-]*$/;
 const schema = z.object({
-  altText: optionalText(300),
-  title: optionalText(200),
+  altText: optionalText(mediaUpdateLimits.altText),
+  title: optionalText(mediaUpdateLimits.title),
   tags: z
     .string()
     .transform((v) =>
@@ -193,6 +194,7 @@ function Detail({
       ) : null}
 
       <EditorForm
+        limits={mediaUpdateLimits}
         key={asset.updatedAt}
         schema={schema}
         defaultValues={{

@@ -8,10 +8,10 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { FormAlert, FormField, PasswordInput } from '@/components/patterns/form/form-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
-import { isApiError } from '@/lib/api/errors';
 import { useSession } from '@/lib/auth/session';
 import { notifySuccess } from '@/lib/notify';
 import { applyServerErrors } from '@/lib/validation/server-errors';
+import { changePasswordLimits } from '@/config/limits/auth';
 
 import { PASSWORD_GUIDANCE, changePasswordFormSchema } from '../auth/password-form';
 
@@ -40,16 +40,8 @@ export function PasswordCard() {
         'Your other devices were signed out. This one stays signed in.',
       );
     } catch (error) {
-      if (isApiError(error) && error.code === 'INVALID_CREDENTIALS') {
-        form.setError(
-          'currentPassword',
-          { type: 'server', message: 'Your current password is not correct.' },
-          { shouldFocus: true },
-        );
-        return;
-      }
+      // c2ec7b5: a wrong current password names `currentPassword`; the policy names `newPassword`.
       const mapped = applyServerErrors(error, form.setError, {
-        aliases: { password: 'newPassword' },
         fields: ['currentPassword', 'newPassword', 'confirmPassword'],
       });
       if (mapped) setFormMessages(mapped.form);
@@ -74,6 +66,7 @@ export function PasswordCard() {
                 <PasswordInput
                   {...control}
                   {...form.register('currentPassword')}
+                  maxLength={changePasswordLimits.currentPassword}
                   autoComplete="current-password"
                 />
               )}
@@ -94,6 +87,7 @@ export function PasswordCard() {
                 <PasswordInput
                   {...control}
                   {...form.register('newPassword')}
+                  maxLength={changePasswordLimits.newPassword}
                   autoComplete="new-password"
                 />
               )}
@@ -103,6 +97,7 @@ export function PasswordCard() {
                 <PasswordInput
                   {...control}
                   {...form.register('confirmPassword')}
+                  maxLength={changePasswordLimits.newPassword}
                   autoComplete="new-password"
                 />
               )}

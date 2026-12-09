@@ -6,6 +6,11 @@ import { useState } from 'react';
 import type { BulkActionType, Permission } from '@shared/enums';
 import type { AdminProductSummaryDto, BulkActionResultDto } from '@shared/types/catalogAdmin';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -22,6 +27,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogApi, catalogKeys } from '../api';
 import { collectionKeys } from '../collections/api';
@@ -268,6 +274,15 @@ function BulkDialog({
   };
 
   const names = new Map(selected.map((p) => [p.id, p.name]));
+  // 0ea0960: an unknown bulk target names `categoryId`, `collectionId` (also COLLECTION_NOT_MANUAL),
+  // `brandId` or `taxClassId`: the one target this dialog asks for.
+  const refusal = splitRefusal(run.error, ['categoryId', 'collectionId', 'brandId', 'taxClassId']);
+  const targetRefusal =
+    refusal.fields.categoryId ??
+    refusal.fields.collectionId ??
+    refusal.fields.brandId ??
+    refusal.fields.taxClassId;
+  useRefusalFocus(run.error, targetRefusal ? 'bulk-target' : null);
 
   return (
     <Dialog
@@ -315,7 +330,7 @@ function BulkDialog({
               </DialogTitle>
               <DialogDescription>{option.explain}</DialogDescription>
             </DialogHeader>
-            <FormAlert error={run.error} />
+            <FormAlert error={refusal.top} messages={refusal.messages} />
             {option.target === 'merchandising' ? (
               <fieldset className="flex flex-col gap-3">
                 <legend className="sr-only">Merchandising changes</legend>
@@ -361,6 +376,7 @@ function BulkDialog({
                   id="bulk-target"
                   value={target}
                   onChange={(event) => setTarget(event.target.value)}
+                  {...refusedControl('bulk-target-refusal', targetRefusal)}
                 >
                   <option value="">Choose…</option>
                   {choices.map((choice) => (
@@ -369,6 +385,7 @@ function BulkDialog({
                     </option>
                   ))}
                 </NativeSelect>
+                <FieldRefusal id="bulk-target-refusal" message={targetRefusal} />
               </div>
             ) : null}
             <div

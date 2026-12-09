@@ -13,13 +13,15 @@ import type { ProductCreateInput } from '@shared/schemas/catalogAdmin';
 import { FormAlert } from '@/components/patterns/form/form-field';
 import { useUnsavedChangesGuard } from '@/components/patterns/form/use-unsaved-changes-guard';
 import { Button } from '@/components/ui/button';
+import { productCreateLimits } from '@/config/limits/catalogAdmin';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
-import { applyServerErrors } from '@/lib/validation/server-errors';
+import { applyServerErrors, fieldPaths } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../api';
 import {
   FieldGrid,
+  FormLimits,
   FormSection,
   MoneyField,
   SelectField,
@@ -35,8 +37,8 @@ import { PRODUCT_TYPE_LABELS, productHref } from './model';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const schema = z.object({
-  name: requiredText(2, 160, 'Name'),
-  sku: requiredText(2, 64, 'SKU'),
+  name: requiredText(2, productCreateLimits.name, 'Name'),
+  sku: requiredText(2, productCreateLimits.sku, 'SKU'),
   slug: z
     .string()
     .trim()
@@ -87,7 +89,9 @@ export function ProductCreateForm() {
       notifySuccess('Product created', 'Add images, variants and pricing next.');
       router.push(productHref(created.id));
     } catch (error) {
-      const mapped = applyServerErrors(error, form.setError);
+      const mapped = applyServerErrors(error, form.setError, {
+        fields: fieldPaths(form.getValues()),
+      });
       if (mapped && Object.keys(mapped.fields).length > 0) setMessages(mapped.form);
       else setSubmitError(error);
     }
@@ -97,68 +101,70 @@ export function ProductCreateForm() {
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-        <FormAlert error={submitError} messages={messages} />
-        <FormSection title="Essentials">
-          <TextField<Values> name="name" label="Product name" required />
-          <FieldGrid>
-            <TextField<Values>
-              name="sku"
-              label="SKU"
-              required
-              description="Your internal code; unique."
-            />
-            <TextField<Values>
-              name="slug"
-              label="URL slug"
-              description="Optional: made from the name when empty."
-            />
-          </FieldGrid>
-          <FieldGrid>
+      <FormLimits limits={productCreateLimits}>
+        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+          <FormAlert error={submitError} messages={messages} />
+          <FormSection title="Essentials">
+            <TextField<Values> name="name" label="Product name" required />
+            <FieldGrid>
+              <TextField<Values>
+                name="sku"
+                label="SKU"
+                required
+                description="Your internal code; unique."
+              />
+              <TextField<Values>
+                name="slug"
+                label="URL slug"
+                description="Optional: made from the name when empty."
+              />
+            </FieldGrid>
+            <FieldGrid>
+              <SelectField<Values>
+                name="productType"
+                label="Product type"
+                description="Variants are versions of the same product, such as sizes or colours."
+                options={Object.entries(PRODUCT_TYPE_LABELS).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+              />
+              <MoneyField<Values> name="basePricePaise" label="Base price" required />
+            </FieldGrid>
             <SelectField<Values>
-              name="productType"
-              label="Product type"
-              description="Variants are versions of the same product, such as sizes or colours."
-              options={Object.entries(PRODUCT_TYPE_LABELS).map(([value, label]) => ({
-                value,
-                label,
+              name="primaryCategoryId"
+              label="Primary category"
+              placeholder="Choose later"
+              description="Needed before publishing."
+              options={ordered.map((category) => ({
+                value: category.id,
+                label: `${'\u00a0\u00a0'.repeat(category.depth)}${category.name}`,
+                disabled: !category.isActive,
               }))}
             />
-            <MoneyField<Values> name="basePricePaise" label="Base price" required />
-          </FieldGrid>
-          <SelectField<Values>
-            name="primaryCategoryId"
-            label="Primary category"
-            placeholder="Choose later"
-            description="Needed before publishing."
-            options={ordered.map((category) => ({
-              value: category.id,
-              label: `${'\u00a0\u00a0'.repeat(category.depth)}${category.name}`,
-              disabled: !category.isActive,
-            }))}
-          />
-          {/* Publishing needs one; choosing it here spares a visit to the Pricing tab. */}
-          <SelectField<Values>
-            name="taxClassId"
-            label="Tax class"
-            placeholder="Choose later"
-            description="Needed before publishing: the GST rate and HSN code come from it."
-            options={(taxClasses.data ?? []).map((tax) => ({
-              value: tax.id,
-              label: `${tax.name}${tax.hsnCode ? ` · HSN ${tax.hsnCode}` : ''}`,
-              disabled: !tax.isActive,
-            }))}
-          />
-        </FormSection>
-        <div className="flex justify-end gap-2">
-          <Button asChild variant="outline">
-            <Link href="/catalog/products">Cancel</Link>
-          </Button>
-          <Button type="submit" loading={isSubmitting}>
-            Create draft
-          </Button>
-        </div>
-      </form>
+            {/* Publishing needs one; choosing it here spares a visit to the Pricing tab. */}
+            <SelectField<Values>
+              name="taxClassId"
+              label="Tax class"
+              placeholder="Choose later"
+              description="Needed before publishing: the GST rate and HSN code come from it."
+              options={(taxClasses.data ?? []).map((tax) => ({
+                value: tax.id,
+                label: `${tax.name}${tax.hsnCode ? ` · HSN ${tax.hsnCode}` : ''}`,
+                disabled: !tax.isActive,
+              }))}
+            />
+          </FormSection>
+          <div className="flex justify-end gap-2">
+            <Button asChild variant="outline">
+              <Link href="/catalog/products">Cancel</Link>
+            </Button>
+            <Button type="submit" loading={isSubmitting}>
+              Create draft
+            </Button>
+          </div>
+        </form>
+      </FormLimits>
     </FormProvider>
   );
 }

@@ -9,12 +9,12 @@ import { BrandMark } from '@/components/patterns/app-shell/brand';
 import { FormAlert, FormField, PasswordInput } from '@/components/patterns/form/form-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/surface';
-import { isApiError } from '@/lib/api/errors';
 import { PasswordChangeGate } from '@/lib/auth/guards';
 import { loginHref } from '@/lib/auth/redirects';
 import { useCurrentAdmin, useSession } from '@/lib/auth/session';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { applyServerErrors } from '@/lib/validation/server-errors';
+import { changePasswordLimits } from '@/config/limits/auth';
 
 import {
   PASSWORD_GUIDANCE as GUIDANCE,
@@ -39,16 +39,8 @@ function ChangePasswordForm() {
       await changePassword({ currentPassword, newPassword });
       notifySuccess('Password changed', 'Other devices were signed out. This one stays signed in.');
     } catch (error) {
-      if (isApiError(error) && error.code === 'INVALID_CREDENTIALS') {
-        form.setError(
-          'currentPassword',
-          { type: 'server', message: error.message },
-          { shouldFocus: true },
-        );
-        return;
-      }
+      // c2ec7b5: a wrong current password names `currentPassword`; the policy names `newPassword`.
       const mapped = applyServerErrors(error, form.setError, {
-        aliases: { password: 'newPassword' },
         fields: ['currentPassword', 'newPassword', 'confirmPassword'],
       });
       if (mapped) setFormMessages(mapped.form);
@@ -87,6 +79,7 @@ function ChangePasswordForm() {
                   <PasswordInput
                     {...control}
                     {...form.register('currentPassword')}
+                    maxLength={changePasswordLimits.currentPassword}
                     autoComplete="current-password"
                     autoFocus
                   />
@@ -108,6 +101,7 @@ function ChangePasswordForm() {
                   <PasswordInput
                     {...control}
                     {...form.register('newPassword')}
+                    maxLength={changePasswordLimits.newPassword}
                     autoComplete="new-password"
                   />
                 )}
@@ -117,6 +111,7 @@ function ChangePasswordForm() {
                   <PasswordInput
                     {...control}
                     {...form.register('confirmPassword')}
+                    maxLength={changePasswordLimits.newPassword}
                     autoComplete="new-password"
                   />
                 )}

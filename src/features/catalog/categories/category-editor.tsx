@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { categoryUpdateLimits } from '@/config/limits/catalogAdmin';
 import { ImageField } from '@/features/media/image-field';
 import { auditRoutes } from '@/lib/api/routes/audit';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
@@ -63,7 +64,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LEAD_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const schema = z.object({
-  name: requiredText(2, 160, 'Name'),
+  name: requiredText(2, categoryUpdateLimits.name, 'Name'),
   slug: z.string().trim().regex(SLUG, 'Use lowercase words joined by dashes'),
   kind: z.string(),
   isActive: z.boolean(),
@@ -75,14 +76,14 @@ const schema = z.object({
     .trim()
     .refine((value) => value === '' || LEAD_KEY.test(value), 'Use lowercase words joined by dashes')
     .transform((value) => value || null),
-  shortDescription: optionalText(400),
-  description: optionalText(20_000),
-  iconMediaId: optionalText(40),
-  bannerMediaId: optionalText(40),
-  mobileBannerMediaId: optionalText(40),
-  seoTitle: optionalText(180),
-  seoDescription: optionalText(400),
-  seoKeywords: optionalText(400),
+  shortDescription: optionalText(categoryUpdateLimits.shortDescription),
+  description: optionalText(categoryUpdateLimits.description),
+  iconMediaId: optionalText(categoryUpdateLimits.iconMediaId),
+  bannerMediaId: optionalText(categoryUpdateLimits.bannerMediaId),
+  mobileBannerMediaId: optionalText(categoryUpdateLimits.mobileBannerMediaId),
+  seoTitle: optionalText(categoryUpdateLimits.seoTitle),
+  seoDescription: optionalText(categoryUpdateLimits.seoDescription),
+  seoKeywords: optionalText(categoryUpdateLimits.seoKeywords),
 });
 type Values = z.input<typeof schema>;
 
@@ -242,6 +243,7 @@ function Editor({
         </TabsList>
         <TabsContent value="details" className="pt-4">
           <EditorForm
+            limits={categoryUpdateLimits}
             key={category.version}
             schema={schema}
             defaultValues={{

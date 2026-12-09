@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { discountRuleCreateLimits } from '@/config/limits/pricing';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { catalogApi, catalogKeys } from '../catalog/api';
@@ -60,8 +61,8 @@ const ruleSchema = z
       .trim()
       .regex(/^[A-Z][A-Z0-9_]*$/, 'Use UPPER_SNAKE_CASE, e.g. BIG_CART_5')
       .min(2)
-      .max(40),
-    name: requiredText(2, 160, 'Name'),
+      .max(discountRuleCreateLimits.code),
+    name: requiredText(2, discountRuleCreateLimits.name, 'Name'),
     scope: z.enum(['LINE', 'CART']),
     priority: requiredInt(0, 10_000, 'Priority'),
     stopFurtherRules: z.boolean(),
@@ -106,6 +107,7 @@ export function DiscountRuleDialog({
       wide
     >
       <EditorForm
+        limits={discountRuleCreateLimits}
         schema={ruleSchema}
         defaultValues={{
           code: textInput(rule?.code),

@@ -104,9 +104,10 @@ Client-side codes: `NETWORK_ERROR` (fetch failed / offline), `TIMEOUT` (AbortCon
 | --- | --- | --- |
 | 400 `INVALID_JSON`, `DATABASE_ERROR`, `BAD_REQUEST` | error handler | generic "The request could not be processed" + traceId (a client bug; logged in dev) |
 | 400 `REFRESH_TOKEN_IN_BODY_NOT_ALLOWED` | refresh | never sent by the admin |
+| 400 `MALFORMED_BODY`, `REQUEST_ABORTED`; 415 `UNSUPPORTED_CONTENT_ENCODING`, `UNSUPPORTED_CHARSET` | body parsers (backend 032a466; each was a 500) | "The request could not be read" with the staff sentence: reload and try again, and send the trace id if it keeps happening |
 | 401 `NOT_AUTHENTICATED`, `TOKEN_EXPIRED` | authenticate | one renewal attempt (A3) then sign-out |
 | 401 `TOKEN_INVALID`, `TOKEN_REUSE`, `ACCOUNT_DISABLED`, `ACCOUNT_LOCKED` | authenticate / refresh | sign-out with the specific reason |
-| 401 `INVALID_CREDENTIALS` | login, change-password | form error; **never** a sign-out |
+| 401 `INVALID_CREDENTIALS` | login, change-password | form error; **never** a sign-out. On change-password it names `currentPassword` and shows under it (c2ec7b5); sign-in's names no field, so it shows at the top and never says which half was wrong |
 | 403 `PASSWORD_CHANGE_REQUIRED` | authenticate | redirect `/change-password` |
 | 403 `CSRF_TOKEN_INVALID` | csrf | re-read cookie, retry once; else session-lost |
 | 403 `FORBIDDEN` (+ `details.required`) | requirePermission / handlers | permission state; no retry; background `/auth/me` revalidation |
@@ -115,7 +116,7 @@ Client-side codes: `NETWORK_ERROR` (fetch failed / offline), `TIMEOUT` (AbortCon
 | 404 `NOT_FOUND` | any | detail: "This item no longer exists" + back link; list: refetch |
 | 409 `STALE_RESOURCE` | versioned writes | conflict dialog |
 | 409 `*_IN_USE`, `CATEGORY_HAS_PRODUCTS`, `NAVIGATION_HAS_CHILDREN`, `HELP_CATEGORY_HAS_*`, `GROUP_IS_DEFAULT`, `TAX_CLASS_DEFAULT` | guarded deletes/changes | dialog listing what blocks it (from `details`) and how to resolve |
-| 409 `SLUG_TAKEN`, `SLUG_REDIRECT_CONFLICT`, `DUPLICATE_RESOURCE`, `CONFLICT`, `VARIANT_COMBINATION_EXISTS` | uniqueness | field error on the offending field when identifiable |
+| 409 `SLUG_TAKEN`, `SLUG_REDIRECT_CONFLICT`, `DUPLICATE_RESOURCE`, `CONFLICT`, `VARIANT_COMBINATION_EXISTS` | uniqueness | under the field `details.field` names (§5.2): `SLUG_TAKEN` in the record's words ("Another page already uses this slug. Choose another one."), `DUPLICATE_RESOURCE` "This value is already used by another record.", a taken admin email in the API's sentence |
 | 409 `INVENTORY_CONFLICT`, `STOCK_BELOW_RESERVED`, `VARIANT_RESERVED`, `INSUFFICIENT_STOCK` | inventory | reload snapshot + explanation |
 | 409 `WRITE_CONFLICT` | DB deadlock (P2034) | "Another change landed first — try again" (safe to retry) |
 | 409 `IMPORT_NOT_VALIDATED`, `IMPORT_FILE_MISMATCH` (commit with a different file than the one validated, since b5861fd), `IDEMPOTENCY_*`, `COUPON_EXHAUSTED`, `INVALID_ORDER_TRANSITION` (+ `details.allowed`) | workflows | step-specific message (the API's own sentence) |
@@ -125,14 +126,59 @@ Client-side codes: `NETWORK_ERROR` (fetch failed / offline), `TIMEOUT` (AbortCon
 | 413 `FILE_TOO_LARGE`, `PAYLOAD_TOO_LARGE`, `PAYLOAD_TOO_LARGE_PROXY` | multer / body parser / nginx | "This file is larger than N MB" (N from `/media/config`) |
 | 415 `UNSUPPORTED_FILE_TYPE` | upload validator | "The file's contents aren't a supported type" |
 | 422 `VALIDATION_ERROR` | Zod middleware or services | field mapping (§5.2) |
+| 422 `VALUE_TOO_LONG` | a value past its column (backend 774208c) | under the field it names: "This is too long."; at the top when it names none |
+| 422 `REFUND_CALCULATION_INVALID` | refund preview and request | on the refused line (`lines.N.qty`, `lines.N.orderItemId`, read against the lines sent; b6a8017), else at the top, in the API's sentence |
 | 422 `PRODUCT_NOT_PUBLISHABLE`, `PAGE_NOT_PUBLISHABLE` | publish gates | checklist of every blocker with links to the fixing tab |
 | 422 `VARIANT_MATRIX_TOO_LARGE`, `ATTRIBUTE_NOT_VARIANT_DEFINING`, `VARIANT_OPTIONS_INCONSISTENT`, `CATEGORY_NOT_PURCHASABLE`, `UNSAFE_SVG`, `FILE_INFECTED`, `SEARCH_QUERY_TOO_SHORT` | domain rules | inline explanation |
 | 429 `RATE_LIMITED` | global or scoped limiter | "Too many requests from this network — wait a minute"; queued uploads pause and resume; mutations are not auto-retried |
 | 500 `INTERNAL_SERVER_ERROR` | error handler | "Something went wrong on our side" + traceId; never show `details.hint` |
 | 501 `PRESIGN_NOT_SUPPORTED` | presign | never called |
-| 502/503/504 | proxy, provider, `/ready` 503 | "The API is unavailable" banner with retry; GETs retried once |
+| 503 `SERVICE_UNAVAILABLE` | the database or a dependency out of reach (backend 774208c) | "Service unavailable: The service is briefly unavailable. Try again in a moment."; a form keeps what was typed |
+| 502/503/504 without the API's envelope | proxy, provider, `/ready` 503 | "The API is unavailable" banner with retry; GETs retried once |
 
-### 5.2 Mapping 422 details to fields
+### 5.2 Refusals in place (L4)
+
+One mechanism for every form, in the form layer (`src/lib/validation/server-errors.ts`:
+`mapServerErrors`, `applyServerErrors`), never per screen. `EditorForm` (features/catalog/form-kit)
+calls it for every editor; the other forms call `applyServerErrors` the same way.
+
+- A refusal that names a field shows under that field and moves focus to it. A field is named by
+  `details.field` on any status (409 `SLUG_TAKEN`, 409 `CONFLICT` on `email`, 401
+  `INVALID_CREDENTIALS` on `currentPassword`, 422 `VALUE_TOO_LONG` …; backend c2ec7b5, 41f2e66,
+  774208c) or by each issue's `path` in a 422's `details[]`. A dotted path is a row of a list
+  (`items.2.role`).
+- A refusal that names no field, or a field the form does not show (`fields`; an EditorForm passes
+  `fieldPaths(values)`), shows at the top of the form.
+- The form keeps what was typed, whatever the answer (a 503 too).
+- The words come from the answer, never from a limit copied into the admin:
+  - a length or size issue (A-195, d4b5daa) reads its limit from the issue: "This is too long: at
+    most {maximum} characters.", "This is too short: at least {minimum} characters.", "Choose at
+    most {maximum}.", "Enter at most {maximum}." ("less than" / "more than" for an exclusive bound);
+  - a date that does not exist: "Pick a date that exists." (a day in the query) / "Pick a date and
+    time that exist." (L5);
+  - a code the form has its own words for (`words`: `SLUG_TAKEN` in the record's words), else
+    `VALUE_TOO_LONG` "This is too long." and `DUPLICATE_RESOURCE` "This value is already used by
+    another record.", else the code's words (error-messages.ts), else the API's sentence;
+  - the password policy lists what the password lacks (`{field, issues[]}`).
+- A list sent in the request is read against the request: a refund line refused as `lines.N.qty`
+  (b6a8017) shows on the line the N-th line sent names, with focus there (`refusedRow`).
+- A screen that is not one form uses the same words through `splitRefusal(error, fields)`: what
+  names one of its fields goes under that control (`FieldRefusal`, `refusedControl`, focus by
+  `useRefusalFocus`), the rest at the top; when nothing lands on a field the refusal stays whole at
+  the top, with its title and trace id. So do the order status choice, shipment lines, stock moves,
+  bulk targets, category parents, relations, collection members, the variant matrix, folders, the
+  import file, the search test and the reset-password confirmation. The block dialog's generated
+  config editor lists its own checks at the top by the field's label path ("Items › 2 › Title"); the
+  API's `config.<path>` refusals join that list in the same words, while its own boxes (show from
+  and until, anchor, classes) show theirs underneath.
+
+Limits: every input whose shared schema has a limit takes its `maxLength` from
+`src/config/limits/<module>.ts`, generated from the shared schemas by `npm run limits:gen`
+(scripts/field-limits.ts) and held equal to them by `src/config/limits/limits.test.ts`; never a
+number typed by hand (backend 2a470a8). An EditorForm takes `limits` and its fields read their own;
+a form outside it wraps its fields in `FormLimits`; a plain input reads the table. The form schemas
+take their `max` from the same tables. Left as typed: list counts (`.max(50)` categories) and
+format patterns (a six-digit pincode, a UTR), which are not a string's limit.
 
 | Shape | Source | Mapping |
 | --- | --- | --- |

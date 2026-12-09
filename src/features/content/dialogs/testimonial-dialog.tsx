@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { testimonialCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -26,18 +28,18 @@ import { parseIds } from '../model';
 import { optionalMediaId } from './fields';
 
 const schema = z.object({
-  authorName: requiredText(1, 120, 'Name'),
-  authorLocation: optionalText(120),
-  authorRole: optionalText(120),
-  avatarMediaId: optionalMediaId,
-  quote: requiredText(1, 2_000, 'Quote'),
+  authorName: requiredText(1, testimonialCreateLimits.authorName, 'Name'),
+  authorLocation: optionalText(testimonialCreateLimits.authorLocation),
+  authorRole: optionalText(testimonialCreateLimits.authorRole),
+  avatarMediaId: optionalMediaId(testimonialCreateLimits.avatarMediaId),
+  quote: requiredText(1, testimonialCreateLimits.quote, 'Quote'),
   stars: z
     .string()
     .trim()
     .refine((v) => v === '' || /^[0-5](\.\d)?$/.test(v), 'Enter 0 to 5, e.g. 4.5')
     .transform((v) => (v === '' ? null : Math.round(Number(v) * 10_000)))
     .refine((v) => v === null || v <= 50_000, 'At most 5 stars'),
-  productId: optionalText(40),
+  productId: optionalText(testimonialCreateLimits.productId),
   mediaIds: z.array(z.string()).max(10, 'At most 10 images'),
   isFeatured: z.boolean(),
   isActive: z.boolean(),
@@ -77,6 +79,7 @@ export function TestimonialDialog({
           position: intInput(row?.position ?? 0),
           capturedAt: dateTimeInput(row?.capturedAt),
         }}
+        limits={testimonialCreateLimits}
         successMessage={row ? 'Testimonial saved' : 'Testimonial created'}
         submitLabel={row ? 'Save changes' : 'Create testimonial'}
         onSubmit={async ({ stars, ...values }) => {

@@ -6,6 +6,11 @@ import { useState } from 'react';
 import { z } from 'zod';
 
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { EmptyState, ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Badge } from '@/components/ui/badge';
@@ -19,11 +24,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { attributeCreateLimits, attributeValueCreateLimits } from '@/config/limits/catalogAdmin';
 import { attributesRoutes } from '@/lib/api/routes/attributes';
 import { hasCode } from '@/lib/api/errors';
 import { notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import {
   CheckField,
@@ -54,13 +61,13 @@ import { DATA_TYPE_OPTIONS, HAS_VALUES, INPUT_LABELS, INPUT_OPTIONS, codeFrom } 
 
 const CODE = /^[A-Z][A-Z0-9_]*$/;
 const schema = z.object({
-  name: requiredText(2, 160, 'Name'),
-  code: z.string().trim().min(2, 'At least 2 characters').max(64),
+  name: requiredText(2, attributeCreateLimits.name, 'Name'),
+  code: z.string().trim().min(2, 'At least 2 characters').max(attributeCreateLimits.code),
   groupId: z.string().transform((v) => v || null),
   inputType: z.string(),
   dataType: z.string(),
-  unit: optionalText(24),
-  helpText: optionalText(500),
+  unit: optionalText(attributeCreateLimits.unit),
+  helpText: optionalText(attributeCreateLimits.helpText),
   position: requiredInt(0, 10_000, 'Order'),
   isVariantDefining: z.boolean(),
   isFilterable: z.boolean(),
@@ -169,6 +176,7 @@ function AttributeForm({
 
   return (
     <EditorForm<Values, Output, AttributeRow>
+      limits={attributeCreateLimits}
       schema={validator as unknown as z.ZodType<Output, z.ZodTypeDef, Values>}
       defaultValues={{
         name: textInput(attribute?.name),
@@ -294,9 +302,9 @@ function AttributeForm({
 }
 
 const valueSchema = z.object({
-  label: requiredText(1, 160, 'Label'),
-  code: z.string().trim().min(1, 'Required').max(64),
-  description: optionalText(1_000),
+  label: requiredText(1, attributeValueCreateLimits.label, 'Label'),
+  code: z.string().trim().min(1, 'Required').max(attributeValueCreateLimits.code),
+  description: optionalText(attributeValueCreateLimits.description),
   colorHex: z
     .string()
     .trim()
@@ -342,6 +350,12 @@ function ValuesPanel({ attribute }: { attribute: AttributeRow }) {
   const suggested = codeTouched ? code : codeFrom(label);
   const codeValid = VALUE_CODE.test(suggested);
   const swatch = attribute.inputType === 'SWATCH_COLOR';
+  // 0ea0960: a taken code names `code`; it shows under the code box.
+  const refusal = splitRefusal(add.error, ['label', 'code']);
+  useRefusalFocus(
+    add.error,
+    refusal.fields.label ? 'value-label' : refusal.fields.code ? 'value-code' : null,
+  );
 
   return (
     <section aria-labelledby="values-heading" className="flex flex-col gap-3">
@@ -407,32 +421,37 @@ function ValuesPanel({ attribute }: { attribute: AttributeRow }) {
             <Input
               id="value-label"
               value={label}
-              maxLength={160}
+              maxLength={attributeValueCreateLimits.label}
               onChange={(event) => setLabel(event.target.value)}
+              {...refusedControl('value-label-refusal', refusal.fields.label)}
             />
+            <FieldRefusal id="value-label-refusal" message={refusal.fields.label} />
           </div>
           <div className="flex flex-1 flex-col gap-1.5">
             <Label htmlFor="value-code">Code</Label>
             <Input
               id="value-code"
               value={suggested}
-              maxLength={64}
-              aria-invalid={Boolean(suggested) && !codeValid}
+              maxLength={attributeValueCreateLimits.code}
+              aria-invalid={(Boolean(suggested) && !codeValid) || Boolean(refusal.fields.code)}
+              aria-describedby={refusal.fields.code ? 'value-code-refusal' : undefined}
               onChange={(event) => {
                 setCodeTouched(true);
                 setCode(event.target.value.toUpperCase());
               }}
             />
+            <FieldRefusal id="value-code-refusal" message={refusal.fields.code} />
           </div>
           <Button type="submit" disabled={!label.trim() || !codeValid} loading={add.isPending}>
             Add value
           </Button>
-          <FormAlert error={add.error} className="sm:basis-full" />
+          <FormAlert error={refusal.top} messages={refusal.messages} className="sm:basis-full" />
         </form>
       ) : null}
       {editing ? (
         <RecordDialog title={`Edit ${editing.label}`} onClose={() => setEditing(null)}>
           <EditorForm<ValueValues, ValueOutput, AttributeValueRow>
+            limits={attributeValueCreateLimits}
             schema={
               valueSchema.refine((v) => v.code === editing.code || VALUE_CODE.test(v.code), {
                 path: ['code'],

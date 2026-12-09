@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import {
   FormProvider,
   useForm,
@@ -28,7 +28,8 @@ import { hasCode } from '@/lib/api/errors';
 import { istDateTimeLocal, istLocalToInstant } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { applyServerErrors } from '@/lib/validation/server-errors';
+import { limitAt, type FieldLimits } from '@/lib/validation/limits';
+import { applyServerErrors, fieldPaths, type RefusalWords } from '@/lib/validation/server-errors';
 
 const VersionConflictDialog = dynamic(
   () =>
@@ -120,6 +121,19 @@ export function dateTimeInput(iso: string | null | undefined): string {
 
 /* ------------------------------------------------------------ form controls */
 
+/** The limits of the form a control sits in (EditorForm `limits`). */
+const LimitsContext = createContext<FieldLimits | undefined>(undefined);
+
+/** The most characters a field takes, from `shared` (L4); undefined when the form gives none. */
+function useFieldLimit(name: string): number | undefined {
+  return limitAt(useContext(LimitsContext), name);
+}
+
+/** The limits for the controls of a form that is not an EditorForm (EditorForm takes `limits`). */
+export function FormLimits({ limits, children }: { limits: FieldLimits; children: ReactNode }) {
+  return <LimitsContext.Provider value={limits}>{children}</LimitsContext.Provider>;
+}
+
 interface BaseFieldProps<T extends FieldValues> {
   name: FieldPath<T>;
   label: ReactNode;
@@ -147,6 +161,7 @@ export function TextField<T extends FieldValues>({
   disabled?: boolean;
 }) {
   const { register } = useFormContext<T>();
+  const maxLength = useFieldLimit(props.name);
   const off = disabled ? { disabled: true } : {};
   return (
     <FormField<T> {...props}>
@@ -168,6 +183,7 @@ export function TextField<T extends FieldValues>({
               type={type}
               inputMode={inputMode}
               placeholder={placeholder}
+              maxLength={maxLength}
               className={cn(prefix && 'pl-7', suffix && 'pr-8')}
             />
             {suffix ? (
@@ -187,6 +203,7 @@ export function TextField<T extends FieldValues>({
             type={type}
             inputMode={inputMode}
             placeholder={placeholder}
+            maxLength={maxLength}
           />
         )
       }
@@ -225,9 +242,12 @@ export function TextAreaField<T extends FieldValues>({
   ...props
 }: BaseFieldProps<T> & { rows?: number }) {
   const { register } = useFormContext<T>();
+  const maxLength = useFieldLimit(props.name);
   return (
     <FormField<T> {...props}>
-      {(control) => <Textarea {...control} {...register(props.name)} rows={rows} />}
+      {(control) => (
+        <Textarea {...control} {...register(props.name)} rows={rows} maxLength={maxLength} />
+      )}
     </FormField>
   );
 }
@@ -370,6 +390,10 @@ interface EditorFormProps<Values extends FieldValues, Output, Record> {
   };
   /** Server field names that differ from form names. */
   aliases?: Readonly<{ [server: string]: string }>;
+  /** The form's own words for a refusal's code (SLUG_TAKEN in the record's words, L4). */
+  words?: RefusalWords;
+  /** The most characters each field takes, from `shared` (src/config/limits): sets `maxLength`. */
+  limits?: FieldLimits;
   children: ReactNode;
   submitLabel?: string;
   /** Without permission the form is shown read-only. */
@@ -389,6 +413,8 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
   successMessage,
   conflict,
   aliases,
+  words,
+  limits,
   children,
   submitLabel = 'Save changes',
   readOnly,
@@ -434,7 +460,13 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
         setFormMessages([STALE_NEXT_STEP]);
         return;
       }
-      const mapped = applyServerErrors(error, form.setError, { aliases });
+      // L4: a refusal naming one of this form's fields shows under it (focus moves there); any
+      // other shows at the top. What was typed stays.
+      const mapped = applyServerErrors(error, form.setError, {
+        aliases,
+        words,
+        fields: fieldPaths(form.getValues()),
+      });
       if (mapped && Object.keys(mapped.fields).length > 0) setFormMessages(mapped.form);
       else setSubmitError(error);
     }
@@ -442,29 +474,31 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={submit} noValidate className={cn('flex flex-col gap-5', className)}>
-        {readOnly}
-        <FormAlert error={submitError} messages={formMessages} />
-        {children}
-        {readOnly ? null : (
-          <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background px-1 py-3">
-            <span role="status" className="mr-auto text-sm text-muted-foreground">
-              {isDirty ? 'Unsaved changes' : 'All changes saved'}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={!isDirty || isSubmitting}
-              onClick={() => form.reset()}
-            >
-              Discard
-            </Button>
-            <Button type="submit" loading={isSubmitting} disabled={!isDirty || stale}>
-              {submitLabel}
-            </Button>
-          </div>
-        )}
-      </form>
+      <LimitsContext.Provider value={limits}>
+        <form onSubmit={submit} noValidate className={cn('flex flex-col gap-5', className)}>
+          {readOnly}
+          <FormAlert error={submitError} messages={formMessages} />
+          {children}
+          {readOnly ? null : (
+            <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background px-1 py-3">
+              <span role="status" className="mr-auto text-sm text-muted-foreground">
+                {isDirty ? 'Unsaved changes' : 'All changes saved'}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!isDirty || isSubmitting}
+                onClick={() => form.reset()}
+              >
+                Discard
+              </Button>
+              <Button type="submit" loading={isSubmitting} disabled={!isDirty || stale}>
+                {submitLabel}
+              </Button>
+            </div>
+          )}
+        </form>
+      </LimitsContext.Provider>
       {conflict && conflicted ? (
         <VersionConflictDialog<Record>
           open

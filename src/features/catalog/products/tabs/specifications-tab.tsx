@@ -20,6 +20,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
+import { productAttributeValuesLimits } from '@/config/limits/catalogAdmin';
 import { hasCode } from '@/lib/api/errors';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { productsRoutes } from '@/lib/api/routes/products';
@@ -454,7 +455,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                         <Textarea
                           id={id}
                           rows={3}
-                          maxLength={500}
+                          maxLength={productAttributeValuesLimits.values.valueText}
                           disabled={!canEdit}
                           value={entry.text}
                           aria-invalid={isRefused || undefined}
@@ -463,7 +464,7 @@ export function SpecificationsTab({ product }: { product: AdminProductDetailDto 
                       ) : (
                         <Input
                           id={id}
-                          maxLength={500}
+                          maxLength={productAttributeValuesLimits.values.valueText}
                           disabled={!canEdit}
                           value={entry.text}
                           aria-invalid={isRefused || undefined}

@@ -29,6 +29,7 @@
     "coverage:check": "tsx scripts/check-coverage.ts",
     "coverage:doc": "tsx scripts/coverage-doc.ts",
     "matrix:doc": "tsx scripts/capability-matrix.ts",
+    "limits:gen": "tsx scripts/field-limits.ts",
     "bundle:report": "node scripts/bundle-report.mjs",
     "ux:capture": "playwright test -c playwright.ux.config.ts && node scripts/ux-gallery.mjs",
     "ux:gallery": "node scripts/ux-gallery.mjs",

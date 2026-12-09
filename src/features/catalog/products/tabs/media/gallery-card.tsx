@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { productMediaUpdateLimits } from '@/config/limits/media';
 import { cn } from '@/lib/utils';
 
 import { renditionUrl } from '@/features/media/api';
@@ -189,7 +190,7 @@ export function GalleryCard({
               <Input
                 aria-label={`Alt text for image ${n}`}
                 placeholder={item.media.altText ?? 'Describe the image for screen readers'}
-                maxLength={300}
+                maxLength={productMediaUpdateLimits.altText}
                 value={draft.altText}
                 onChange={(event) => onChange({ altText: event.target.value })}
                 className="h-11 text-sm font-normal lg:h-8"

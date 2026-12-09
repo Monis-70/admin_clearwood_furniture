@@ -20,7 +20,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { adminPasswordSetLimits } from '@/config/limits/auth';
 import { notifySuccess } from '@/lib/notify';
+import { mapServerErrors } from '@/lib/validation/server-errors';
 
 import { roleKeys } from '../roles/api';
 
@@ -129,11 +131,15 @@ function ResetPasswordFlow({ user, onDone }: { user: AdminUserDto; onDone(): voi
   const [password, setPassword] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
+  // L4: a refusal naming the password (c2ec7b5: `newPassword`) shows under it.
+  const [refusal, setRefusal] = useState<string | null>(null);
   const tooShort = password.length > 0 && password.length < PASSWORD_MIN_LENGTH;
   const control: FieldControlProps = {
     id: 'reset-password',
-    'aria-invalid': tooShort || undefined,
-    'aria-describedby': 'reset-password-help',
+    'aria-invalid': tooShort || Boolean(refusal) || undefined,
+    'aria-describedby': refusal
+      ? 'reset-password-help reset-password-error'
+      : 'reset-password-help',
     'aria-required': true,
   };
 
@@ -172,10 +178,23 @@ function ResetPasswordFlow({ user, onDone }: { user: AdminUserDto; onDone(): voi
             *
           </span>
         </Label>
-        <TemporaryPasswordInput control={control} value={password} onChange={setPassword} />
+        <TemporaryPasswordInput
+          control={control}
+          value={password}
+          maxLength={adminPasswordSetLimits.newPassword}
+          onChange={(next) => {
+            setPassword(next);
+            setRefusal(null);
+          }}
+        />
         <p id="reset-password-help" className="text-xs text-muted-foreground">
           At least {PASSWORD_MIN_LENGTH} characters. Use Generate for a strong one.
         </p>
+        {refusal ? (
+          <p id="reset-password-error" className="text-xs font-medium text-destructive">
+            {refusal}
+          </p>
+        ) : null}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onDone}>
@@ -202,8 +221,20 @@ function ResetPasswordFlow({ user, onDone }: { user: AdminUserDto; onDone(): voi
         }
         confirmLabel="Reset password"
         level="destructive"
+        onCloseAutoFocus={(event) => {
+          if (!refusal) return;
+          event.preventDefault();
+          document.getElementById('reset-password')?.focus();
+        }}
         onConfirm={async () => {
-          await adminUsersApi.setPassword(user.id, { newPassword: password });
+          try {
+            await adminUsersApi.setPassword(user.id, { newPassword: password });
+          } catch (error) {
+            const words = mapServerErrors(error, { fields: ['newPassword'] })?.fields.newPassword;
+            if (!words) throw error;
+            setRefusal(words);
+            return;
+          }
           void invalidate();
           notifySuccess('Password reset', `${user.name} must choose a new password at sign-in.`);
           setDone(true);

@@ -8,6 +8,7 @@ import type { CatalogSettingsUpdateInput } from '@shared/schemas/catalogAdmin';
 import type { AdminCatalogSettingsDto } from '@shared/types/catalogAdmin';
 
 import { Alert } from '@/components/ui/alert';
+import { catalogSettingsUpdateLimits } from '@/config/limits/catalogAdmin';
 
 import { catalogApi, catalogKeys } from '../api';
 import {
@@ -108,6 +109,7 @@ export function CatalogSettingsForm({
   const data = settings;
   return (
     <EditorForm<Values, Output, AdminCatalogSettingsDto>
+      limits={catalogSettingsUpdateLimits}
       key={JSON.stringify(data)}
       schema={schema}
       defaultValues={toValues(data)}

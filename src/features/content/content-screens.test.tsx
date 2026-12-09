@@ -144,6 +144,47 @@ describe('PagesScreen', () => {
     expect(await screen.findByText("You don't have access to pages")).toBeInTheDocument();
     expect(callsTo(`${V1}/cms/pages`, 'GET')).toHaveLength(0);
   });
+
+  it('shows a slug another page uses under the URL slug, in its words, keeping what was typed', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/pages`,
+        guarded(() => ok([], 200, meta(0))),
+      ),
+      http.post(
+        `${API}/admin/cms/pages`,
+        guarded(
+          () =>
+            errorBody(409, 'SLUG_TAKEN', 'Slug "summer-sale" is already used by another page', {
+              slug: 'summer-sale',
+              field: 'slug',
+            }),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<PagesScreen />, 'CONTENT_MANAGER', '/content/pages');
+
+    await user.click(await screen.findByRole('button', { name: 'New page' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Title/), 'Summer sale');
+    const slug = within(dialog).getByLabelText(/URL slug/);
+    // The limit is the schema's (src/config/limits), never typed into the admin.
+    expect(slug).toHaveAttribute('maxLength', '140');
+    await user.type(slug, 'summer-sale');
+    await user.click(within(dialog).getByRole('button', { name: 'Create page' }));
+
+    expect(
+      await within(dialog).findByText('Another page already uses this slug. Choose another one.'),
+    ).toBeVisible();
+    expect(slug).toHaveAttribute('aria-invalid', 'true');
+    expect(slug).toHaveFocus();
+    expect(slug).toHaveValue('summer-sale');
+    expect(within(dialog).getByLabelText(/Title/)).toHaveValue('Summer sale');
+    // Under its field, not at the top of the form.
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('PageEditorScreen', () => {

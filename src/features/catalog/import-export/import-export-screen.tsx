@@ -10,6 +10,11 @@ import type { ImportJobDto } from '@shared/types/catalogAdmin';
 
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table/data-table';
 import { useListParams } from '@/components/patterns/data-table/use-list-params';
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { PageHeader } from '@/components/patterns/page-header';
 import {
@@ -30,6 +35,7 @@ import { formatCount, formatDateTime, formatNumber } from '@/lib/format/datetime
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { JobProgress } from '../../jobs/job-progress';
 import { importResult, isActiveJob } from '../../jobs/model';
@@ -198,6 +204,9 @@ function ImportPanel({
       onJob(job.id);
     },
   });
+  // 0ea0960: a refused file names `files`: under the file box.
+  const refusal = splitRefusal(check.error, ['files']);
+  useRefusalFocus(check.error, refusal.fields.files ? 'import-file' : null);
   return (
     <section
       aria-labelledby="import-heading"
@@ -236,9 +245,11 @@ function ImportPanel({
             type="file"
             accept=".csv,text/csv"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            {...refusedControl('import-file-refusal', refusal.fields.files)}
           />
+          <FieldRefusal id="import-file-refusal" message={refusal.fields.files} />
         </div>
-        <FormAlert error={check.error} />
+        <FormAlert error={refusal.top} messages={refusal.messages} />
         <Button type="submit" className="w-fit" disabled={!file} loading={check.isPending}>
           Check file
         </Button>

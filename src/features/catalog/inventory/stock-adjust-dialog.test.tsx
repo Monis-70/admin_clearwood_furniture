@@ -106,6 +106,33 @@ describe('StockAdjustDialog', () => {
     expect(within(dialog).getByText(/below the 2 reserved/)).toBeInTheDocument();
   });
 
+  it('shows a refused stock move under the quantity, with focus there (0ea0960)', async () => {
+    serveLedger(() =>
+      errorBody(
+        409,
+        'STOCK_BELOW_RESERVED',
+        'Stock cannot go below the 2 units reserved for open orders',
+        { reservedQty: 2, field: 'delta' },
+      ),
+    );
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'Adjust stock' });
+    const user = userEvent.setup();
+    await user.click(await within(dialog).findByLabelText('Remove'));
+    const quantity = within(dialog).getByLabelText('Quantity');
+    await user.type(quantity, '9');
+    await user.click(within(dialog).getByRole('button', { name: 'Save stock change' }));
+
+    // The code's own words (error-messages.ts), under the field the API named.
+    const words = 'Stock cannot go below what is reserved for open orders.';
+    expect(await within(dialog).findByText(words)).toBeVisible();
+    expect(quantity).toHaveAttribute('aria-invalid', 'true');
+    expect(quantity).toHaveAccessibleDescription(expect.stringContaining(words));
+    await waitFor(() => expect(quantity).toHaveFocus());
+    expect(quantity).toHaveValue('9');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
   it('retries a failed attempt with the same key, so the API cannot count it twice', async () => {
     let fail = true;
     serveLedger(() => {

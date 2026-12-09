@@ -6,15 +6,22 @@ import { useState } from 'react';
 
 import type { SearchResponseDto } from '@shared/types/storefront';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { SectionLoader } from '@/components/patterns/states';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/surface';
+import { searchQueryLimits } from '@/config/limits/storefront';
 import { apiRequest } from '@/lib/api/client';
 import { searchRoutes } from '@/lib/api/routes/search';
 import { formatNumber } from '@/lib/format/datetime';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 /** Runs one real storefront search, so the effect of synonyms can be checked at once. */
 export function SearchTest() {
@@ -37,6 +44,9 @@ export function SearchTest() {
     retry: false,
   });
   const count = (groups: { total: number }[]) => groups.reduce((sum, g) => sum + g.total, 0);
+  // 87d80ed: a query too short names `q`: under the search words.
+  const refusal = splitRefusal(result.error, ['q']);
+  useRefusalFocus(result.error, refusal.fields.q ? 'search-test-term' : null);
   return (
     <Card>
       <CardHeader>
@@ -60,10 +70,12 @@ export function SearchTest() {
             <Input
               id="search-test-term"
               value={draft}
-              maxLength={100}
+              maxLength={searchQueryLimits.q}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="e.g. couch"
+              {...refusedControl('search-test-term-refusal', refusal.fields.q)}
             />
+            <FieldRefusal id="search-test-term-refusal" message={refusal.fields.q} />
           </div>
           <Button type="submit" variant="outline" disabled={!draft.trim()}>
             <Search aria-hidden />
@@ -73,7 +85,9 @@ export function SearchTest() {
         {run === null ? null : result.isPending ? (
           <SectionLoader label="Searching…" />
         ) : result.error ? (
-          <FormAlert error={result.error} />
+          refusal.fields.q ? null : (
+            <FormAlert error={refusal.top} messages={refusal.messages} />
+          )
         ) : (
           <div className="flex flex-col gap-3 text-sm" aria-live="polite">
             <p>

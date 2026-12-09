@@ -3,6 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 
+import { collectionCreateLimits } from '@/config/limits/catalogAdmin';
+
 import { EditorForm } from '../form-kit';
 
 import { collectionKeys, collectionsApi } from './api';
@@ -14,6 +16,7 @@ export function CollectionCreateForm() {
   const queryClient = useQueryClient();
   return (
     <EditorForm
+      limits={collectionCreateLimits}
       schema={collectionSchema}
       defaultValues={collectionDefaults(null)}
       successMessage="Collection created"

@@ -2,16 +2,18 @@
 
 import { z } from 'zod';
 
+import { pageCreateLimits, pageDuplicateLimits } from '@/config/limits/cms';
+
 import { EditorForm, SelectField, TextField, requiredText } from '../../catalog/form-kit';
 import { RecordDialog } from '../../catalog/record-dialog';
 import { contentApi, type CmsPage, type CmsPageRow } from '../api';
 import { PAGE_TYPE_LABELS, options } from '../model';
 
-import { slugField } from './fields';
+import { PAGE_SLUG_TAKEN, slugField } from './fields';
 
 const createSchema = z.object({
-  title: requiredText(1, 200, 'Title'),
-  slug: slugField,
+  title: requiredText(1, pageCreateLimits.title, 'Title'),
+  slug: slugField(pageCreateLimits.slug),
   type: z.enum(['STANDARD', 'LANDING', 'POLICY', 'HOME', 'CATEGORY_LANDING', 'HELP']),
 });
 type CreateValues = z.input<typeof createSchema>;
@@ -35,6 +37,8 @@ export function NewPageDialog({
         defaultValues={{ title: '', slug: '', type: 'STANDARD' }}
         successMessage="Page created"
         submitLabel="Create page"
+        limits={pageCreateLimits}
+        words={{ SLUG_TAKEN: PAGE_SLUG_TAKEN }}
         onSubmit={async (values) => onCreated(await contentApi.createPage(values))}
       >
         <TextField<CreateValues> name="title" label="Title" required />
@@ -50,7 +54,10 @@ export function NewPageDialog({
   );
 }
 
-const duplicateSchema = z.object({ title: requiredText(1, 200, 'Title'), slug: slugField });
+const duplicateSchema = z.object({
+  title: requiredText(1, pageDuplicateLimits.title, 'Title'),
+  slug: slugField(pageDuplicateLimits.slug),
+});
 type DuplicateValues = z.input<typeof duplicateSchema>;
 
 export function DuplicatePageDialog({
@@ -73,6 +80,8 @@ export function DuplicatePageDialog({
         defaultValues={{ title: `${page.title} (copy)`, slug: `${page.slug}-copy` }}
         successMessage="Page duplicated"
         submitLabel="Duplicate"
+        limits={pageDuplicateLimits}
+        words={{ SLUG_TAKEN: PAGE_SLUG_TAKEN }}
         onSubmit={async (values) => onCreated(await contentApi.duplicatePage(page.id, values))}
       >
         <TextField<DuplicateValues> name="title" label="Title" required />

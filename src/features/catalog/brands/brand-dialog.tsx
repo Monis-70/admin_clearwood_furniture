@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { brandCreateLimits } from '@/config/limits/catalogAdmin';
+
 import {
   CheckField,
   EditorForm,
@@ -20,13 +22,13 @@ import { brandsApi, type BrandRow } from '../taxonomy/api';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const schema = z.object({
-  name: requiredText(2, 160, 'Name'),
+  name: requiredText(2, brandCreateLimits.name, 'Name'),
   slug: z
     .string()
     .trim()
     .refine((v) => v === '' || SLUG.test(v), 'Use lowercase words joined by dashes')
     .transform((v) => v || undefined),
-  description: optionalText(4_000),
+  description: optionalText(brandCreateLimits.description),
   position: requiredInt(0, 10_000, 'Position'),
   isActive: z.boolean(),
 });
@@ -45,6 +47,7 @@ export function BrandDialog({
   return (
     <RecordDialog title={brand ? `Edit ${brand.name}` : 'New brand'} onClose={onClose}>
       <EditorForm
+        limits={brandCreateLimits}
         schema={schema}
         defaultValues={{
           name: textInput(brand?.name),

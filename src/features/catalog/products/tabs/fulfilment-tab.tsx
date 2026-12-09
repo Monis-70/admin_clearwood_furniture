@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
+import { productUpdateLimits } from '@/config/limits/catalogAdmin';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -29,10 +30,10 @@ const schema = z.object({
   leadTimeDays: optionalInt(0, 365, 'Lead time'),
   allowCustomization: z.boolean(),
   manufacturedInHouse: z.boolean(),
-  manufacturingNote: optionalText(2_000),
+  manufacturingNote: optionalText(productUpdateLimits.manufacturingNote),
   assemblyRequired: z.boolean(),
   warrantyMonths: optionalInt(0, 600, 'Warranty'),
-  careInstructions: optionalText(4_000),
+  careInstructions: optionalText(productUpdateLimits.careInstructions),
   weightGrams: optionalInt(0, 10_000_000, 'Weight'),
   lengthMm: optionalInt(0, 100_000, 'Length'),
   widthMm: optionalInt(0, 100_000, 'Width'),
@@ -50,6 +51,7 @@ export function FulfilmentTab({ product }: { product: AdminProductDetailDto }) {
 
   return (
     <EditorForm
+      limits={productUpdateLimits}
       key={product.version}
       schema={schema}
       defaultValues={{

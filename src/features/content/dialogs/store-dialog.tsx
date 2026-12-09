@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { storeCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -20,7 +22,7 @@ import { ImageListField } from '../../media/image-list-field';
 import { contentApi, type OpeningHours, type StoreRow } from '../api';
 import { parseIds } from '../model';
 
-import { optionalLink, slugField } from './fields';
+import { STORE_SLUG_TAKEN, optionalLink, slugField } from './fields';
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 const DAY_LABELS: Record<(typeof DAYS)[number], string> = {
@@ -53,20 +55,20 @@ const day = z
   );
 
 const schema = z.object({
-  name: requiredText(1, 160, 'Name'),
-  slug: slugField,
-  addressLine1: requiredText(1, 200, 'Address'),
-  addressLine2: optionalText(200),
-  city: requiredText(1, 80, 'City'),
-  state: requiredText(1, 80, 'State'),
+  name: requiredText(1, storeCreateLimits.name, 'Name'),
+  slug: slugField(storeCreateLimits.slug),
+  addressLine1: requiredText(1, storeCreateLimits.addressLine1, 'Address'),
+  addressLine2: optionalText(storeCreateLimits.addressLine2),
+  city: requiredText(1, storeCreateLimits.city, 'City'),
+  state: requiredText(1, storeCreateLimits.state, 'State'),
   stateCode: z.string().trim().toUpperCase().length(2, 'The two-letter state code, e.g. KA'),
   pincode: z
     .string()
     .trim()
     .regex(/^\d{6}$/, 'A six-digit pincode'),
-  phone: optionalText(30),
-  email: optionalText(160),
-  mapsUrl: optionalLink,
+  phone: optionalText(storeCreateLimits.phone),
+  email: optionalText(storeCreateLimits.email),
+  mapsUrl: optionalLink(storeCreateLimits.mapsUrl),
   latitude: coordinate(90, 'Latitude'),
   longitude: coordinate(180, 'Longitude'),
   hours: z.object(
@@ -130,6 +132,8 @@ export function StoreDialog({
           isFlagship: row?.isFlagship ?? false,
           position: intInput(row?.position ?? 0),
         }}
+        limits={storeCreateLimits}
+        words={{ SLUG_TAKEN: STORE_SLUG_TAKEN }}
         successMessage={row ? 'Store saved' : 'Store created'}
         submitLabel={row ? 'Save changes' : 'Create store'}
         onSubmit={async ({ hours, ...values }) => {

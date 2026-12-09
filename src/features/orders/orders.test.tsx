@@ -517,7 +517,13 @@ describe('Orders', () => {
               action === 'CANCEL'
                 ? 'Use Cancel order instead: it puts the stock back and starts any refund.'
                 : 'Refunds are made from the order’s refunds, not by changing its status.',
-              { from: 'CONFIRMED', to: 'SHIPPED', action, allowed: ['PROCESSING'] },
+              {
+                from: 'CONFIRMED',
+                to: 'SHIPPED',
+                action,
+                allowed: ['PROCESSING'],
+                field: 'status',
+              },
             ),
           { csrf: true },
         ),
@@ -540,6 +546,12 @@ describe('Orders', () => {
         'Use Cancel order instead: it puts the stock back and starts any refund.',
       ),
     ).toBeInTheDocument();
+    // b5bd676 names `status`: under the choice, with focus there.
+    const choice = within(dialog).getByLabelText('New status');
+    expect(choice).toHaveAccessibleDescription(
+      expect.stringContaining('Use Cancel order instead: it puts the stock back'),
+    );
+    await waitFor(() => expect(choice).toHaveFocus());
     await expectNoA11yViolations(container);
     await user.click(within(dialog).getByRole('button', { name: 'Open Cancel order' }));
     expect(await screen.findByRole('dialog', { name: 'Cancel CW-1001?' })).toBeInTheDocument();
@@ -1020,6 +1032,96 @@ describe('Orders', () => {
       ).toBeVisible();
       expect(within(dialog).getByRole('button', { name: 'Ask for this refund' })).toBeDisabled();
       expect(callsTo(`${V1}/orders/CW-1001/refunds`, 'POST')).toHaveLength(0);
+    });
+
+    // b6a8017: `lines.N` counts the lines sent; only the chair is sent, so N = 0 is the chair.
+    const nook = { ...item, id: 'oi_2', sku: 'NOOK-1', productName: 'Nook chair', qty: 1 };
+    const twoLines = () => {
+      const base = paidOrder([]);
+      return { ...base, order: { ...base.order, items: [item, nook] } };
+    };
+    const lineRefusal = (available: number, requested: number) =>
+      errorBody(
+        422,
+        'REFUND_CALCULATION_INVALID',
+        `Only ${available} unit(s) of NOOK-1 can still be refunded`,
+        { orderItemId: 'oi_2', requested, available, field: 'lines.0.qty' },
+      );
+
+    it('shows the preview refusing a line on that line, read against the lines sent (b6a8017)', async () => {
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(twoLines())),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds/preview`,
+          guarded(() => lineRefusal(1, 2), { csrf: true }),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(await screen.findByRole('button', { name: 'Raise a refund' }));
+      const dialog = await screen.findByRole('dialog');
+      const chair = within(dialog).getByLabelText('Units of Nook chair to refund');
+      await user.type(chair, '2');
+      const words = 'Only 1 unit(s) of NOOK-1 can still be refunded';
+      expect(await within(dialog).findByText(words)).toBeVisible();
+      expect(within(dialog).getAllByText(words)).toHaveLength(1);
+      expect(chair).toHaveAttribute('aria-invalid', 'true');
+      expect(chair).toHaveAccessibleDescription(words);
+      expect(within(dialog).getByText(words).closest('tr')).toBe(chair.closest('tr'));
+      expect(within(dialog).getByLabelText('Units of Oslo sofa to refund')).not.toHaveAttribute(
+        'aria-invalid',
+      );
+      expect(
+        within(dialog).getByText('Fix the line marked above to see what the refund comes to.'),
+      ).toBeVisible();
+      expect(within(dialog).getByRole('button', { name: 'Ask for this refund' })).toBeDisabled();
+    });
+
+    it('puts the request refusing a line on that line, with focus there and the units kept (b6a8017)', async () => {
+      server.use(
+        http.get(
+          `${API}/admin/orders/ord_1`,
+          guarded(() => ok(twoLines())),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds/preview`,
+          guarded(
+            () =>
+              ok({
+                computation: computation({
+                  lines: [{ orderItemId: 'oi_2', sku: 'NOOK-1', qty: 1, amountPaise: 1_249_950 }],
+                }),
+                canExecute: true,
+                blockedReason: null,
+              }),
+            { csrf: true },
+          ),
+        ),
+        http.post(
+          `${API}/admin/orders/CW-1001/refunds`,
+          guarded(() => lineRefusal(0, 1), { csrf: true }),
+        ),
+      );
+      const user = userEvent.setup();
+      render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=payments');
+      await user.click(await screen.findByRole('button', { name: 'Raise a refund' }));
+      const dialog = await screen.findByRole('dialog');
+      const chair = within(dialog).getByLabelText('Units of Nook chair to refund');
+      await user.type(chair, '1');
+      const ask = within(dialog).getByRole('button', { name: 'Ask for this refund' });
+      await waitFor(() => expect(ask).toBeEnabled());
+      await user.click(ask);
+
+      const words = 'Only 0 unit(s) of NOOK-1 can still be refunded';
+      expect(await within(dialog).findByText(words)).toBeVisible();
+      // On its line only: not at the top of the dialog as well.
+      expect(within(dialog).getAllByText(words)).toHaveLength(1);
+      expect(chair).toHaveAccessibleDescription(words);
+      await waitFor(() => expect(chair).toHaveFocus());
+      expect(chair).toHaveValue('1');
     });
 
     it('approves a requested refund, then records its payout with the UTR, typed and keyed', async () => {
@@ -1598,6 +1700,66 @@ describe('Orders', () => {
       within(again).queryByRole('button', { name: 'Create shipment' }),
     ).not.toBeInTheDocument();
     expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')).toHaveLength(0);
+  });
+
+  it('shows a refused shipment line on that line, read against the items sent (b5bd676)', async () => {
+    const chair = {
+      ...left({ shipped: 0, remaining: 1 }),
+      orderItemId: 'oi_2',
+      sku: 'NOOK-1',
+      productName: 'Nook chair',
+      ordered: 1,
+    };
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() =>
+          ok({ shipments: [], remaining: [left({ shipped: 0, remaining: 2 }), chair] }),
+        ),
+      ),
+      http.post(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(
+          () =>
+            errorBody(422, 'SHIPMENT_OVER_QUANTITY', 'Only 1 of NOOK-1 is left to ship', {
+              orderItemId: 'oi_2',
+              requested: 2,
+              remaining: 1,
+              field: 'items.0.qty',
+            }),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=fulfilment');
+
+    await user.click(await screen.findByRole('button', { name: 'Ship items' }));
+    const dialog = await screen.findByRole('dialog');
+    // Only the chair is sent, so `items.0` is the chair, not the table's first row.
+    await user.clear(await within(dialog).findByLabelText('Quantity of Oslo sofa to ship'));
+    const units = within(dialog).getByLabelText('Quantity of Nook chair to ship');
+    await user.clear(units);
+    await user.type(units, '2');
+    await user.click(within(dialog).getByRole('button', { name: 'Create shipment' }));
+
+    const words = 'Only 1 of NOOK-1 is left to ship';
+    expect(await within(dialog).findByText(words)).toBeVisible();
+    expect(within(dialog).getAllByText(words)).toHaveLength(1);
+    expect(units).toHaveAccessibleDescription(words);
+    expect(units).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(units).toHaveFocus());
+    expect(units).toHaveValue('2');
+    expect(within(dialog).getByLabelText('Quantity of Oslo sofa to ship')).not.toHaveAttribute(
+      'aria-invalid',
+    );
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')[0]!.body).toMatchObject({
+      items: [{ orderItemId: 'oi_2', qty: 2 }],
+    });
   });
 
   it('says which units a refund took off the shipping before dispatch (A-078)', async () => {

@@ -44,9 +44,11 @@ describe('DetailErrorState', () => {
         backLabel="Back to orders"
       />,
     );
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'The service is temporarily unavailable',
-    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Service unavailable');
+    // 774208c: the 503 sentence.
+    expect(
+      screen.getByText('The service is briefly unavailable. Try again in a moment.'),
+    ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/orders');
   });

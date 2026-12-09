@@ -5,6 +5,8 @@ import { z } from 'zod';
 
 import { NAVIGATION_MENU_COLUMN_MAX } from '@shared/constants';
 
+import { navigationItemCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -36,20 +38,20 @@ import { MediaField } from './form-fields';
 
 const schema = z
   .object({
-    label: requiredText(1, 120, 'Label'),
+    label: requiredText(1, navigationItemCreateLimits.label, 'Label'),
     type: z.enum(['CATEGORY', 'COLLECTION', 'URL', 'LEAD_FORM', 'PAGE']),
     categoryId: z.string(),
     collectionId: z.string(),
-    url: z.string().trim().max(500),
-    pageSlug: z.string().trim().toLowerCase().max(140),
-    leadFormKey: z.string().trim().max(60),
+    url: z.string().trim().max(navigationItemCreateLimits.url),
+    pageSlug: z.string().trim().toLowerCase().max(navigationItemCreateLimits.pageSlug),
+    leadFormKey: z.string().trim().max(navigationItemCreateLimits.leadFormKey),
     parentId: z.string(),
     position: requiredInt(0, 999, 'Order'),
     isActive: z.boolean(),
     isHighlighted: z.boolean(),
-    badgeText: optionalText(40),
-    badgeColor: optionalText(20),
-    iconMediaId: optionalMediaId,
+    badgeText: optionalText(navigationItemCreateLimits.badgeText),
+    badgeColor: optionalText(navigationItemCreateLimits.badgeColor),
+    iconMediaId: optionalMediaId(navigationItemCreateLimits.iconMediaId),
     menuColumn: optionalInt(0, NAVIGATION_MENU_COLUMN_MAX, 'Column'),
     openInNewTab: z.boolean(),
   })
@@ -178,6 +180,7 @@ export function MenuItemDialog({
           menuColumn: intInput(row?.menuColumn),
           openInNewTab: row?.openInNewTab ?? false,
         }}
+        limits={navigationItemCreateLimits}
         successMessage={row ? 'Menu item saved' : 'Menu item added'}
         submitLabel={row ? 'Save changes' : 'Add item'}
         onSubmit={async (values) => {

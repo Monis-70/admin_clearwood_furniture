@@ -6,6 +6,11 @@ import { useState } from 'react';
 import type { InventoryAdjustInput } from '@shared/schemas/catalogAdmin';
 import type { InventorySnapshotDto } from '@shared/types/catalogAdmin';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { SectionLoader } from '@/components/patterns/states';
 import { Button } from '@/components/ui/button';
@@ -20,11 +25,13 @@ import {
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { inventoryAdjustLimits } from '@/config/limits/catalogAdmin';
 import { hasCode } from '@/lib/api/errors';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../api';
 import { inventoryApi, productKeys } from '../products/api';
@@ -103,6 +110,10 @@ export function StockAdjustDialog({
   });
 
   const valid = quantity !== null && (mode === 'set' || quantity > 0) && after !== null;
+  // 0ea0960: a refused stock move names `delta` or `absolute`, both the quantity typed here.
+  const refusal = splitRefusal(adjust.error, ['delta', 'absolute']);
+  const amountRefusal = refusal.fields.delta ?? refusal.fields.absolute;
+  useRefusalFocus(adjust.error, amountRefusal ? 'stock-amount' : null);
 
   return (
     <Dialog open onOpenChange={(open) => (open || adjust.isPending ? undefined : onClose())}>
@@ -123,7 +134,7 @@ export function StockAdjustDialog({
               if (valid && snapshot.data) adjust.mutate(snapshot.data);
             }}
           >
-            <FormAlert error={adjust.error} />
+            <FormAlert error={refusal.top} messages={refusal.messages} />
             <dl className="grid grid-cols-3 gap-2 rounded-md border bg-muted/40 p-3 text-center text-sm">
               <div>
                 <dt className="text-xs text-muted-foreground">In stock</dt>
@@ -175,7 +186,7 @@ export function StockAdjustDialog({
                 autoFocus
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                aria-describedby="stock-result"
+                {...refusedControl('stock-amount-refusal', amountRefusal, 'stock-result')}
               />
               <p id="stock-result" role="status" className="text-sm">
                 {after === null ? (
@@ -193,6 +204,7 @@ export function StockAdjustDialog({
                   </>
                 )}
               </p>
+              <FieldRefusal id="stock-amount-refusal" message={amountRefusal} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="stock-reason">Reason</Label>
@@ -213,7 +225,7 @@ export function StockAdjustDialog({
               <Textarea
                 id="stock-note"
                 rows={2}
-                maxLength={500}
+                maxLength={inventoryAdjustLimits.note}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="e.g. Invoice 4417 from the timber yard"

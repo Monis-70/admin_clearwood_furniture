@@ -13,6 +13,8 @@ interface TemporaryPasswordInputProps {
   onChange(value: string): void;
   onBlur?: () => void;
   name?: string;
+  /** The most characters the password takes, from `shared`. */
+  maxLength?: number;
 }
 
 /** Password box with Generate and Copy: the admin shares it once, the owner replaces it. */
@@ -22,6 +24,7 @@ export function TemporaryPasswordInput({
   onChange,
   onBlur,
   name,
+  maxLength,
 }: TemporaryPasswordInputProps) {
   return (
     <div className="flex items-start gap-2">
@@ -32,6 +35,7 @@ export function TemporaryPasswordInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
+          maxLength={maxLength}
           autoComplete="new-password"
           spellCheck={false}
         />

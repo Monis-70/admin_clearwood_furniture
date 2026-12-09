@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
+import { productUpdateLimits } from '@/config/limits/catalogAdmin';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { formatDateTime } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -31,7 +32,7 @@ const schema = z.object({
   isNewArrival: z.boolean(),
   isBestSeller: z.boolean(),
   isSpecialCollection: z.boolean(),
-  badgeText: optionalText(40),
+  badgeText: optionalText(productUpdateLimits.badgeText),
   badgeColor: z
     .string()
     .trim()
@@ -49,6 +50,7 @@ export function MerchandisingTab({ product }: { product: AdminProductDetailDto }
 
   return (
     <EditorForm
+      limits={productUpdateLimits}
       key={product.version}
       schema={schema}
       defaultValues={{

@@ -5,6 +5,11 @@ import { useState } from 'react';
 import { BLOCK_REGISTRY } from '@shared/cms/blockRegistry';
 import type { BlockType } from '@shared/enums';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -19,7 +24,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { blockCreateLimits } from '@/config/limits/cms';
 import { notifySuccess } from '@/lib/notify';
+import { mapServerErrors } from '@/lib/validation/server-errors';
 
 import { contentApi, type BlockTypeInfo, type CmsPage, type PageBlock } from '../api';
 import { DEVICE_LABELS } from '../model';
@@ -33,6 +40,13 @@ const clone = (value: unknown): Obj =>
   value && typeof value === 'object' ? (JSON.parse(JSON.stringify(value)) as Obj) : {};
 
 /** Add or edit one block: its settings (generated from the shared schema) and when it shows. */
+/** The fields this dialog shows itself; everything else it lists at the top. */
+const BOXES: ReadonlySet<string> = new Set(['startsAt', 'endsAt', 'anchorId', 'cssClass']);
+
+/** A config path in the words the dialog's own checks use: "Items › 2 › Title". */
+const pathWords = (segments: readonly string[]) =>
+  segments.map((p) => (/^\d+$/.test(p) ? String(Number(p) + 1) : labelOf(p))).join(' › ');
+
 export function BlockDialog({
   page,
   block,
@@ -74,6 +88,33 @@ export function BlockDialog({
       set(v);
       setDirty(true);
     };
+
+  // 87d80ed: the API names `config.<path>` for a config its schema refuses and `type` for a block
+  // over the page's cap. The generated config editor lists every check at the top by the field's
+  // label path, its own and the API's alike; the dialog's own boxes show theirs underneath.
+  const mapped = mapServerErrors(error);
+  const named = mapped?.fields ?? {};
+  const atTop = Object.entries(named).flatMap(([path, words]) =>
+    BOXES.has(path)
+      ? []
+      : path.startsWith('config.')
+        ? [`${pathWords(path.slice('config.'.length).split('.'))}: ${words}`]
+        : [words],
+  );
+  const onFields = Object.keys(named).length > 0;
+  const advancedRefused = Boolean(named.anchorId ?? named.cssClass);
+  useRefusalFocus(
+    error,
+    named.startsAt
+      ? 'block-starts'
+      : named.endsAt
+        ? 'block-ends'
+        : named.anchorId
+          ? 'block-anchor'
+          : named.cssClass
+            ? 'block-css'
+            : null,
+  );
 
   const save = async () => {
     setError(null);
@@ -142,7 +183,10 @@ export function BlockDialog({
               &quot;Show on the page&quot; to prepare it first.
             </Alert>
           ) : null}
-          <FormAlert error={error} messages={problems} />
+          <FormAlert
+            error={onFields ? null : error}
+            messages={onFields ? [...problems, ...atTop, ...(mapped?.form ?? [])] : problems}
+          />
           <ConfigEditor
             schema={definition.configSchema}
             value={config}
@@ -181,7 +225,9 @@ export function BlockDialog({
                   type="datetime-local"
                   value={startsAt}
                   onChange={(e) => touch(setStartsAt)(e.target.value)}
+                  {...refusedControl('block-starts-refusal', named.startsAt)}
                 />
+                <FieldRefusal id="block-starts-refusal" message={named.startsAt} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="block-ends">Show until</Label>
@@ -190,10 +236,12 @@ export function BlockDialog({
                   type="datetime-local"
                   value={endsAt}
                   onChange={(e) => touch(setEndsAt)(e.target.value)}
+                  {...refusedControl('block-ends-refusal', named.endsAt)}
                 />
+                <FieldRefusal id="block-ends-refusal" message={named.endsAt} />
               </div>
             </div>
-            <details>
+            <details open={advancedRefused || undefined}>
               <summary className="cursor-pointer text-sm text-muted-foreground">Advanced</summary>
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
@@ -201,21 +249,25 @@ export function BlockDialog({
                   <Input
                     id="block-anchor"
                     value={anchorId}
-                    maxLength={60}
+                    maxLength={blockCreateLimits.anchorId}
                     onChange={(e) => touch(setAnchorId)(e.target.value)}
+                    {...refusedControl('block-anchor-refusal', named.anchorId, 'block-anchor-help')}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p id="block-anchor-help" className="text-xs text-muted-foreground">
                     Lets a link jump here, e.g. /page#offers.
                   </p>
+                  <FieldRefusal id="block-anchor-refusal" message={named.anchorId} />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="block-css">Style classes</Label>
                   <Input
                     id="block-css"
                     value={cssClass}
-                    maxLength={120}
+                    maxLength={blockCreateLimits.cssClass}
                     onChange={(e) => touch(setCssClass)(e.target.value)}
+                    {...refusedControl('block-css-refusal', named.cssClass)}
                   />
+                  <FieldRefusal id="block-css-refusal" message={named.cssClass} />
                 </div>
               </div>
             </details>

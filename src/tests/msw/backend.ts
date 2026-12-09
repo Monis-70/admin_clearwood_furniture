@@ -294,7 +294,9 @@ export const handlers = [
         const refused = refuseUnknownKeys(changePasswordSchema, body);
         if (refused) return refused;
         if (body.currentPassword !== a.password) {
-          return errorBody(401, 'INVALID_CREDENTIALS', 'Your current password is incorrect');
+          return errorBody(401, 'INVALID_CREDENTIALS', 'Your current password is incorrect', {
+            field: 'currentPassword',
+          });
         }
         if (body.newPassword === body.currentPassword) {
           return errorBody(
@@ -306,7 +308,7 @@ export const handlers = [
         }
         if (/password/i.test(body.newPassword)) {
           return errorBody(422, 'VALIDATION_ERROR', 'Password is too common', {
-            field: 'password',
+            field: 'newPassword',
             issues: ['is too common'],
           });
         }

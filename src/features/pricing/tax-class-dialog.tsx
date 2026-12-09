@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { taxClassCreateLimits } from '@/config/limits/catalogAdmin';
+
 import {
   CheckField,
   EditorForm,
@@ -19,14 +21,14 @@ const schema = z.object({
     .string()
     .trim()
     .regex(/^[A-Z][A-Z0-9_]{1,31}$/, 'Use UPPER_SNAKE_CASE, e.g. GST_18'),
-  name: requiredText(2, 160, 'Name'),
+  name: requiredText(2, taxClassCreateLimits.name, 'Name'),
   rate: z
     .string()
     .trim()
     .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Enter a percentage like 18 or 12.5')
     .transform((v) => Math.round(Number(v) * 100))
     .refine((bp) => bp <= 10_000, 'At most 100%'),
-  hsnCode: optionalText(16),
+  hsnCode: optionalText(taxClassCreateLimits.hsnCode),
   isDefault: z.boolean(),
   isActive: z.boolean(),
 });
@@ -49,6 +51,7 @@ export function TaxClassDialog({
       onClose={onClose}
     >
       <EditorForm
+        limits={taxClassCreateLimits}
         schema={schema}
         defaultValues={{
           code: textInput(taxClass?.code),

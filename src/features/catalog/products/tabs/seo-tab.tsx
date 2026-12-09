@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
+import { productUpdateLimits } from '@/config/limits/catalogAdmin';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { formatDate, formatNumber } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
@@ -33,10 +34,10 @@ const PathCheck = dynamic(() => import('../../path-check').then((m) => m.PathChe
 });
 
 const schema = z.object({
-  seoTitle: optionalText(180),
-  seoDescription: optionalText(400),
-  seoKeywords: optionalText(400),
-  searchKeywords: optionalText(1_000),
+  seoTitle: optionalText(productUpdateLimits.seoTitle),
+  seoDescription: optionalText(productUpdateLimits.seoDescription),
+  seoKeywords: optionalText(productUpdateLimits.seoKeywords),
+  searchKeywords: optionalText(productUpdateLimits.searchKeywords),
 });
 type Values = z.input<typeof schema>;
 
@@ -48,6 +49,7 @@ export function SeoTab({ product }: { product: AdminProductDetailDto }) {
   return (
     <div className="flex flex-col gap-6">
       <EditorForm
+        limits={productUpdateLimits}
         key={product.version}
         schema={schema}
         defaultValues={{

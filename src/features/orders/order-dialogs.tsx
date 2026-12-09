@@ -7,6 +7,11 @@ import { useState } from 'react';
 
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { OnHoldNotice } from '@/components/patterns/on-hold-notice';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
@@ -15,10 +20,13 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { shipmentCreateLimits } from '@/config/limits/fulfilment';
+import { adminOrderStatusLimits, orderCancelLimits } from '@/config/limits/order';
 import { ApiError } from '@/lib/api/errors';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
 import { cachePolicy } from '@/lib/query/policies';
+import { refusedRow, splitRefusal } from '@/lib/validation/server-errors';
 
 import { orderKeys, ordersApi, type ShipmentRemainingLine } from './api';
 import { Frame } from './dialog-frame';
@@ -88,6 +96,9 @@ export function OrderStatusDialog({
       setBusy(false);
     }
   };
+  // b5bd676: STATUS_REQUIRES_ACTION names `status`; it shows under the choice, with its way on.
+  const refusal = splitRefusal(error, ['status']);
+  useRefusalFocus(error, refusal.fields.status ? 'order-status' : null);
   return (
     <Frame
       title={`Change the status of ${order.orderNumber}`}
@@ -105,26 +116,7 @@ export function OrderStatusDialog({
         </>
       }
     >
-      <FormAlert error={error} />
-      {requiredAction(error) === 'CANCEL' && onUseCancel ? (
-        order.order.cancellable ? (
-          <Button variant="outline" className="justify-self-start" onClick={onUseCancel}>
-            <Ban aria-hidden />
-            Open Cancel order
-          </Button>
-        ) : (
-          <p className="text-sm">{cancelBlockedText(order.order.cancelBlockedReason)}</p>
-        )
-      ) : null}
-      {requiredAction(error) === 'REFUND' ? (
-        <Link
-          href={viewHref(order.id, 'payments')}
-          onClick={onClose}
-          className="justify-self-start text-sm font-medium underline underline-offset-4"
-        >
-          Go to the order&apos;s refunds
-        </Link>
-      ) : null}
+      <FormAlert error={refusal.top} messages={refusal.messages} />
       {allowed ? (
         <p className="text-sm">
           From {ORDER_STATUS[order.status]?.label ?? order.status} the order can move to:{' '}
@@ -141,6 +133,7 @@ export function OrderStatusDialog({
             id="order-status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
+            {...refusedControl('order-status-refusal', refusal.fields.status, 'order-status-help')}
           >
             <option value="">Choose…</option>
             {Object.entries(ORDER_STATUS)
@@ -156,18 +149,38 @@ export function OrderStatusDialog({
                 </option>
               ))}
           </NativeSelect>
-          <p className="text-xs text-muted-foreground">
+          <p id="order-status-help" className="text-xs text-muted-foreground">
             Only fulfilment steps are offered here. To cancel, use Cancel order. Refunded, expired
             and payment-failed are set by their own actions. Confirming an unpaid order is refused
             unless it is cash on delivery.
           </p>
+          <FieldRefusal id="order-status-refusal" message={refusal.fields.status} />
+          {requiredAction(error) === 'CANCEL' && onUseCancel ? (
+            order.order.cancellable ? (
+              <Button variant="outline" className="justify-self-start" onClick={onUseCancel}>
+                <Ban aria-hidden />
+                Open Cancel order
+              </Button>
+            ) : (
+              <p className="text-sm">{cancelBlockedText(order.order.cancelBlockedReason)}</p>
+            )
+          ) : null}
+          {requiredAction(error) === 'REFUND' ? (
+            <Link
+              href={viewHref(order.id, 'payments')}
+              onClick={onClose}
+              className="justify-self-start text-sm font-medium underline underline-offset-4"
+            >
+              Go to the order&apos;s refunds
+            </Link>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="order-note">Note (optional)</Label>
           <Textarea
             id="order-note"
             rows={2}
-            maxLength={500}
+            maxLength={adminOrderStatusLimits.note}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -270,7 +283,7 @@ export function CancelOrderDialog({
           <Textarea
             id="cancel-note"
             rows={2}
-            maxLength={500}
+            maxLength={orderCancelLimits.note}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -323,6 +336,7 @@ export function CreateShipmentDialog({
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [sent, setSent] = useState<{ orderItemId: string; qty: number }[]>([]);
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
@@ -358,6 +372,7 @@ export function CreateShipmentDialog({
       notifySuccess(`Shipment ${shipment.shipmentNumber} created`);
       onDone(shipment.shipmentNumber);
     } catch (e) {
+      setSent(items);
       setError(e);
       void left.refetch();
     } finally {
@@ -366,6 +381,15 @@ export function CreateShipmentDialog({
   };
 
   const nothingLeft = left.isSuccess && lines.length === 0;
+  // b5bd676: `items.N` counts the items sent (an empty quantity is not sent), so it is read against
+  // them; a row no longer listed after the re-read keeps the refusal at the top.
+  const refusal = splitRefusal(
+    error,
+    sent.flatMap((_, i) => [`items.${i}.qty`, `items.${i}.orderItemId`]),
+  );
+  const named = refusedRow(refusal.fields, 'items', sent);
+  const onRow = named && lines.some((l) => l.orderItemId === named.row.orderItemId) ? named : null;
+  useRefusalFocus(error, onRow ? `ship-qty-${onRow.row.orderItemId}` : null);
   return (
     <Frame
       wide
@@ -398,7 +422,10 @@ export function CreateShipmentDialog({
         </Alert>
       ) : (
         <>
-          <FormAlert error={error} messages={problem ? [problem] : []} />
+          <FormAlert
+            error={onRow ? refusal.top : error}
+            messages={[...(problem ? [problem] : []), ...(onRow ? refusal.messages : [])]}
+          />
           <table className="w-full text-sm">
             <caption className="sr-only">Items to ship</caption>
             <thead>
@@ -409,31 +436,41 @@ export function CreateShipmentDialog({
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => (
-                <tr key={l.orderItemId} className="border-t">
-                  <td className="py-1.5">
-                    {l.productName}
-                    <span className="block text-xs text-muted-foreground">
-                      {[l.variantName, l.sku].filter(Boolean).join(' · ')}
-                    </span>
-                    {l.withdrawn > 0 ? (
+              {lines.map((l) => {
+                const lineRefusal = onRow?.row.orderItemId === l.orderItemId ? onRow.message : null;
+                return (
+                  <tr key={l.orderItemId} className="border-t">
+                    <td className="py-1.5">
+                      {l.productName}
                       <span className="block text-xs text-muted-foreground">
-                        Refunded before dispatch: {l.withdrawn}
+                        {[l.variantName, l.sku].filter(Boolean).join(' · ')}
                       </span>
-                    ) : null}
-                  </td>
-                  <td className="tabular py-1.5 text-right">{l.remaining}</td>
-                  <td className="py-1.5 text-right">
-                    <Input
-                      aria-label={`Quantity of ${l.productName} to ship`}
-                      inputMode="numeric"
-                      className="ml-auto w-20 text-right"
-                      value={qtyOf(l)}
-                      onChange={(e) => setQty((q) => ({ ...q, [l.orderItemId]: e.target.value }))}
-                    />
-                  </td>
-                </tr>
-              ))}
+                      {l.withdrawn > 0 ? (
+                        <span className="block text-xs text-muted-foreground">
+                          Refunded before dispatch: {l.withdrawn}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="tabular py-1.5 text-right">{l.remaining}</td>
+                    <td className="py-1.5 text-right">
+                      <Input
+                        id={`ship-qty-${l.orderItemId}`}
+                        aria-label={`Quantity of ${l.productName} to ship`}
+                        inputMode="numeric"
+                        className="ml-auto w-20 text-right"
+                        value={qtyOf(l)}
+                        onChange={(e) => setQty((q) => ({ ...q, [l.orderItemId]: e.target.value }))}
+                        {...refusedControl(`ship-qty-${l.orderItemId}-refusal`, lineRefusal)}
+                      />
+                      <FieldRefusal
+                        id={`ship-qty-${l.orderItemId}-refusal`}
+                        message={lineRefusal}
+                        className="mt-1"
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <fieldset className="grid gap-3 rounded-md border p-3 sm:grid-cols-5">
@@ -465,7 +502,7 @@ export function CreateShipmentDialog({
             <Textarea
               id="shipment-note"
               rows={2}
-              maxLength={500}
+              maxLength={shipmentCreateLimits.note}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />

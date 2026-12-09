@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ProductUpdateInput } from '@shared/schemas/catalogAdmin';
 import type { AdminProductDetailDto } from '@shared/types/catalogAdmin';
 
+import { productUpdateLimits } from '@/config/limits/catalogAdmin';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -29,9 +30,9 @@ import { ReadOnlyNotice, productConflict, saveProduct } from './shared';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const schema = z.object({
-  name: requiredText(2, 160, 'Name'),
-  subtitle: optionalText(200),
-  sku: requiredText(2, 64, 'SKU'),
+  name: requiredText(2, productUpdateLimits.name, 'Name'),
+  subtitle: optionalText(productUpdateLimits.subtitle),
+  sku: requiredText(2, productUpdateLimits.sku, 'SKU'),
   slug: z
     .string()
     .trim()
@@ -39,8 +40,8 @@ const schema = z.object({
   productType: z.string(),
   visibility: z.string(),
   brandId: z.string().transform((value) => value || null),
-  shortDescription: optionalText(600),
-  description: optionalText(40_000),
+  shortDescription: optionalText(productUpdateLimits.shortDescription),
+  description: optionalText(productUpdateLimits.description),
 });
 type Values = z.input<typeof schema>;
 
@@ -65,6 +66,7 @@ export function GeneralTab({ product }: { product: AdminProductDetailDto }) {
   return (
     <div className="flex flex-col gap-6">
       <EditorForm
+        limits={productUpdateLimits}
         key={product.version}
         schema={schema}
         defaultValues={defaults}

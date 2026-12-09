@@ -6,6 +6,11 @@ import { useState } from 'react';
 import type { VariantMatrixInput } from '@shared/schemas/catalogAdmin';
 import type { AdminProductDetailDto, VariantMatrixPreviewDto } from '@shared/types/catalogAdmin';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -20,9 +25,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { variantMatrixLimits } from '@/config/limits/catalogAdmin';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatNumber } from '@/lib/format/datetime';
 import { notifySuccess } from '@/lib/notify';
+import { mapServerErrors } from '@/lib/validation/server-errors';
 
 import type { AttributeRow } from '../../taxonomy/api';
 import { variantsApi } from '../api';
@@ -73,11 +80,11 @@ export function MatrixGenerator({
   const expected = chosen.reduce((total, a) => total * (selected[a.id]?.length ?? 0), 1);
 
   const runPreview = useMutation({
-    mutationFn: () => variantsApi.preview(product.id, input),
+    mutationFn: (sent: VariantMatrixInput) => variantsApi.preview(product.id, sent),
     onSuccess: setPreview,
   });
   const generate = useMutation({
-    mutationFn: () => variantsApi.generate(product.id, input, keyFor(input)),
+    mutationFn: (sent: VariantMatrixInput) => variantsApi.generate(product.id, sent, keyFor(sent)),
     onSuccess: (result) => {
       notifySuccess(
         result.created === 0
@@ -89,6 +96,37 @@ export function MatrixGenerator({
       onClose();
     },
   });
+
+  // 0ea0960: the matrix names `attributeIds.N` (N counting the attributes sent),
+  // `selectedValueIdsByAttribute.<id>.N` or `skuPattern`: each shows on its attribute or box.
+  const error = runPreview.error ?? generate.error;
+  const sent = runPreview.error ? runPreview.variables : generate.variables;
+  const mapped = mapServerErrors(error);
+  let refusedAttribute: { id: string; words: string } | null = null;
+  const elsewhere: string[] = [];
+  for (const [path, words] of Object.entries(mapped?.fields ?? {})) {
+    if (path === 'skuPattern') continue;
+    const index = /^attributeIds\.(\d+)$/.exec(path)?.[1];
+    const id =
+      index !== undefined
+        ? sent?.attributeIds[Number(index)]
+        : /^selectedValueIdsByAttribute\.([^.]+)/.exec(path)?.[1];
+    if (id && !refusedAttribute && candidates.some((a) => a.id === id)) {
+      refusedAttribute = { id, words };
+    } else {
+      elsewhere.push(words);
+    }
+  }
+  const skuRefusal = mapped?.fields.skuPattern;
+  const placed = Boolean(refusedAttribute ?? skuRefusal);
+  useRefusalFocus(
+    error,
+    refusedAttribute
+      ? `matrix-attribute-${refusedAttribute.id}`
+      : skuRefusal
+        ? 'sku-pattern'
+        : null,
+  );
 
   const toggle = (attributeId: string, valueId: string, on: boolean) => {
     setPreview(null);
@@ -111,14 +149,27 @@ export function MatrixGenerator({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
-          <FormAlert error={runPreview.error ?? generate.error} />
+          <FormAlert
+            error={placed ? null : error}
+            messages={placed ? [...elsewhere, ...(mapped?.form ?? [])] : []}
+          />
           {candidates.length === 0 ? (
             <Alert tone="warning" title="No option attributes">
               Mark an attribute as &ldquo;defines variants&rdquo; and give it values first.
             </Alert>
           ) : (
             candidates.map((attribute) => (
-              <fieldset key={attribute.id} className="flex flex-col gap-2 rounded-md border p-3">
+              <fieldset
+                key={attribute.id}
+                id={`matrix-attribute-${attribute.id}`}
+                tabIndex={refusedAttribute?.id === attribute.id ? -1 : undefined}
+                aria-describedby={
+                  refusedAttribute?.id === attribute.id
+                    ? `matrix-attribute-${attribute.id}-refusal`
+                    : undefined
+                }
+                className="flex flex-col gap-2 rounded-md border p-3"
+              >
                 <legend className="px-1 text-sm font-medium">
                   {attribute.name}
                   {(selected[attribute.id]?.length ?? 0) > 0 ? (
@@ -157,6 +208,10 @@ export function MatrixGenerator({
                       );
                     })}
                 </div>
+                <FieldRefusal
+                  id={`matrix-attribute-${attribute.id}-refusal`}
+                  message={refusedAttribute?.id === attribute.id ? refusedAttribute.words : null}
+                />
               </fieldset>
             ))
           )}
@@ -165,15 +220,17 @@ export function MatrixGenerator({
             <Input
               id="sku-pattern"
               value={skuPattern}
+              maxLength={variantMatrixLimits.skuPattern}
               onChange={(event) => {
                 setPreview(null);
                 setSkuPattern(event.target.value);
               }}
-              aria-describedby="sku-pattern-help"
+              {...refusedControl('sku-pattern-refusal', skuRefusal, 'sku-pattern-help')}
             />
             <p id="sku-pattern-help" className="text-xs text-muted-foreground">
               Placeholders such as {'{PRODUCT_SKU}'} and {'{INDEX}'} are filled in by the server.
             </p>
+            <FieldRefusal id="sku-pattern-refusal" message={skuRefusal} />
           </div>
           <p role="status" className="text-sm">
             {chosen.length === 0
@@ -252,7 +309,7 @@ export function MatrixGenerator({
               type="button"
               disabled={preview.newCount === 0}
               loading={generate.isPending}
-              onClick={() => generate.mutate()}
+              onClick={() => generate.mutate(input)}
             >
               Create {preview.newCount} variant{preview.newCount === 1 ? '' : 's'}
             </Button>
@@ -261,7 +318,7 @@ export function MatrixGenerator({
               type="button"
               disabled={chosen.length === 0 || !skuPattern.trim()}
               loading={runPreview.isPending}
-              onClick={() => runPreview.mutate()}
+              onClick={() => runPreview.mutate(input)}
             >
               Preview combinations
             </Button>

@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { helpArticleCreateLimits, helpCategoryCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -22,13 +24,13 @@ import { contentApi, type HelpArticleRow, type HelpCategoryNode } from '../api';
 import { ChecklistField, MediaField } from './form-fields';
 import { CONTENT_STATUS_LABELS, flattenHelp, options, parseIds } from '../model';
 
-import { optionalMediaId, slugField } from './fields';
+import { ARTICLE_SLUG_TAKEN, optionalMediaId, slugField } from './fields';
 
 const categorySchema = z.object({
-  name: requiredText(1, 120, 'Name'),
-  slug: slugField,
-  description: optionalText(600),
-  iconMediaId: optionalMediaId,
+  name: requiredText(1, helpCategoryCreateLimits.name, 'Name'),
+  slug: slugField(helpCategoryCreateLimits.slug),
+  description: optionalText(helpCategoryCreateLimits.description),
+  iconMediaId: optionalMediaId(helpCategoryCreateLimits.iconMediaId),
   parentId: z.string().transform((v) => (v === '' ? null : v)),
   position: requiredInt(0, 999, 'Order'),
   isActive: z.boolean(),
@@ -60,6 +62,7 @@ export function HelpCategoryDialog({
           position: intInput(row?.position ?? 0),
           isActive: row?.isActive ?? true,
         }}
+        limits={helpCategoryCreateLimits}
         successMessage={row ? 'Category saved' : 'Category created'}
         submitLabel={row ? 'Save changes' : 'Create category'}
         onSubmit={async (values) => {
@@ -92,17 +95,26 @@ export function HelpCategoryDialog({
   );
 }
 
+/** An article's refusals in its words (41f2e66, 2a470a8). */
+const ARTICLE_WORDS = {
+  SLUG_TAKEN: ARTICLE_SLUG_TAKEN,
+  VALUE_TOO_LONG: (field: string) =>
+    field === 'bodyMarkdown'
+      ? 'This article is too long once formatted. Shorten it or split it in two.'
+      : 'This is too long.',
+};
+
 const articleSchema = z.object({
   helpCategoryId: z.string().min(1, 'Choose a category'),
-  slug: slugField,
-  title: requiredText(1, 200, 'Title'),
-  excerpt: optionalText(500),
-  bodyMarkdown: z.string().min(1, 'Write the article').max(60_000),
+  slug: slugField(helpArticleCreateLimits.slug),
+  title: requiredText(1, helpArticleCreateLimits.title, 'Title'),
+  excerpt: optionalText(helpArticleCreateLimits.excerpt),
+  bodyMarkdown: z.string().min(1, 'Write the article').max(helpArticleCreateLimits.bodyMarkdown),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']),
   position: requiredInt(0, 999, 'Order'),
   relatedArticleIds: z.array(z.string()).max(20, 'At most 20 related articles'),
-  seoTitle: optionalText(200),
-  seoDescription: optionalText(400),
+  seoTitle: optionalText(helpArticleCreateLimits.seoTitle),
+  seoDescription: optionalText(helpArticleCreateLimits.seoDescription),
 });
 type ArticleValues = z.input<typeof articleSchema>;
 
@@ -137,6 +149,8 @@ export function HelpArticleDialog({
           seoTitle: textInput(row?.seoTitle),
           seoDescription: textInput(row?.seoDescription),
         }}
+        limits={helpArticleCreateLimits}
+        words={ARTICLE_WORDS}
         successMessage={row ? 'Article saved' : 'Article created'}
         submitLabel={row ? 'Save changes' : 'Create article'}
         onSubmit={async ({ relatedArticleIds, ...values }) => {

@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { customerGroupCreateLimits } from '@/config/limits/pricing';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { customersRoutes } from '@/lib/api/routes/customers';
 import { formatDateTime } from '@/lib/format/datetime';
@@ -43,8 +44,8 @@ const schema = z.object({
     .string()
     .trim()
     .regex(/^[A-Z][A-Z0-9_]{1,31}$/, 'Use UPPER_SNAKE_CASE, e.g. TRADE'),
-  name: requiredText(2, 120, 'Name'),
-  description: optionalText(500),
+  name: requiredText(2, customerGroupCreateLimits.name, 'Name'),
+  description: optionalText(customerGroupCreateLimits.description),
   isDefault: z.boolean(),
   priority: requiredInt(0, 10_000, 'Priority'),
   discountBp: optionalPercentBp('Group discount'),
@@ -64,6 +65,7 @@ export function GroupDialog({
   return (
     <RecordDialog title={group ? `Edit ${group.name}` : 'New customer group'} onClose={onClose}>
       <EditorForm
+        limits={customerGroupCreateLimits}
         schema={schema}
         defaultValues={{
           code: textInput(group?.code),

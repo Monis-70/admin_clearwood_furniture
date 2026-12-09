@@ -19,6 +19,7 @@ import {
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { inventoryBulkAdjustLimits } from '@/config/limits/catalogAdmin';
 import { humanizeCode } from '@/lib/api/error-messages';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatCount, formatNumber } from '@/lib/format/datetime';
@@ -206,7 +207,7 @@ export function BulkAdjustDialog({ rows, onClose }: { rows: Row[] | null; onClos
               <Label htmlFor="bulk-note">Note (optional)</Label>
               <Input
                 id="bulk-note"
-                maxLength={500}
+                maxLength={inventoryBulkAdjustLimits.items.note}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import type { AdminEnquiryDto } from '@shared/types/enquiry';
 
+import { enquiryUpdateLimits } from '@/config/limits/enquiry';
 import { enquiriesRoutes } from '@/lib/api/routes/enquiries';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 
@@ -24,7 +25,7 @@ import { ENQUIRY_STATUS } from './model';
 const schema = z.object({
   status: z.enum(['NEW', 'CONTACTED', 'QUOTED', 'CLOSED', 'SPAM']),
   assignedToId: z.string(),
-  adminNote: optionalText(5_000),
+  adminNote: optionalText(enquiryUpdateLimits.adminNote),
 });
 type Values = z.input<typeof schema>;
 
@@ -54,6 +55,7 @@ export function EnquiryActions({ enquiry }: { enquiry: AdminEnquiryDto }) {
         Follow-up
       </h3>
       <EditorForm<Values, z.output<typeof schema>, AdminEnquiryDto>
+        limits={enquiryUpdateLimits}
         key={`${enquiry.id}:${enquiry.version}`}
         schema={schema}
         defaultValues={{

@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { announcementCreateLimits } from '@/config/limits/cms';
+
 import {
   CheckField,
   EditorForm,
@@ -27,9 +29,9 @@ import { DEVICE_LABELS, options } from '../model';
 import { CLICK_LINK_HELP, optionalClickLink, optionalHex } from './fields';
 
 const schema = z.object({
-  message: requiredText(1, 300, 'Message'),
-  linkUrl: optionalClickLink,
-  linkLabel: optionalText(60),
+  message: requiredText(1, announcementCreateLimits.message, 'Message'),
+  linkUrl: optionalClickLink(announcementCreateLimits.linkUrl),
+  linkLabel: optionalText(announcementCreateLimits.linkLabel),
   backgroundHex: optionalHex,
   textHex: optionalHex,
   isDismissible: z.boolean(),
@@ -72,6 +74,7 @@ export function AnnouncementDialog({
           position: intInput(row?.position ?? 0),
           deviceVisibility: (row?.deviceVisibility as Values['deviceVisibility']) ?? 'ALL',
         }}
+        limits={announcementCreateLimits}
         successMessage={row ? 'Announcement saved' : 'Announcement created'}
         submitLabel={row ? 'Save changes' : 'Create announcement'}
         onSubmit={async (values) => {

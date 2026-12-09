@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/surface';
+import { mediaUpdateLimits } from '@/config/limits/media';
 import { describeError } from '@/lib/api/error-messages';
 import { mediaRoutes } from '@/lib/api/routes/media';
 import { notifySuccess } from '@/lib/notify';
@@ -314,7 +315,7 @@ function AltText({ asset, editable }: { asset: MediaAssetDto; editable: boolean 
             <Input
               id={id}
               value={text}
-              maxLength={300}
+              maxLength={mediaUpdateLimits.altText}
               aria-describedby={`${id}-help`}
               className="min-w-48 flex-1"
               onChange={(event) => setText(event.target.value)}

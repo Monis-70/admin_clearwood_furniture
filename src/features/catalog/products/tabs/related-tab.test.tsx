@@ -111,6 +111,42 @@ describe('RelatedTab', () => {
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
+  it('shows a refused relation on its row, read against the relations sent (0ea0960)', async () => {
+    serve();
+    server.use(
+      http.put(
+        `${API}/admin/catalog/products/:id/relations`,
+        guarded(
+          () =>
+            errorBody(422, 'VALIDATION_ERROR', 'That product no longer exists', {
+              field: 'relations.2.relatedProductId',
+            }),
+          { csrf: true },
+        ),
+      ),
+    );
+    renderTab();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Relation'), 'SIMILAR');
+    await user.type(screen.getByLabelText('Find a product by name or SKU'), 'lamp');
+    const matches = await screen.findByRole('list', { name: 'Matching products' });
+    await user.click(
+      await within(matches).findByRole('button', { name: 'Add Diya Lamp as Similar' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save related products' }));
+
+    // Sent: Related chair (0), Related table (1), Similar lamp (2).
+    const words = await screen.findByText('That product no longer exists');
+    const lamp = screen
+      .getByRole('button', { name: 'Remove Diya Lamp from Similar' })
+      .closest('li')!;
+    expect(lamp).toContainElement(words);
+    expect(lamp).toHaveAccessibleDescription('That product no longer exists');
+    await waitFor(() => expect(lamp).toHaveFocus());
+    expect(screen.getAllByText('That product no longer exists')).toHaveLength(1);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
   it('is read-only for a role that cannot change products', async () => {
     serve();
     renderTab('CONTENT_MANAGER');

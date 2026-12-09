@@ -2624,19 +2624,31 @@ function computeRefund(
     requested.push({ orderItemId: line.orderItemId, qty: line.qty as number });
   }
   if (requested.length === 0 && s.order.items.some((item) => refundableUnits(s, item) > 0)) {
-    return calc('A refund must include at least one line', { orderId: s.order.id });
+    return calc('A refund must include at least one line', {
+      orderId: s.order.id,
+      field: 'lines',
+    });
   }
   const lines: Line[] = [];
-  for (const want of requested) {
+  for (const [index, want] of requested.entries()) {
     if (lines.some((line) => line.item.id === want.orderItemId)) {
-      return calc('The same line was listed twice', { orderItemId: want.orderItemId });
+      return calc('The same line was listed twice', {
+        orderItemId: want.orderItemId,
+        field: `lines.${index}.orderItemId`,
+      });
     }
     const item = s.order.items.find((candidate) => candidate.id === want.orderItemId);
-    if (!item) return calc('That line is not on this order', { orderItemId: want.orderItemId });
+    if (!item) {
+      return calc('That line is not on this order', {
+        orderItemId: want.orderItemId,
+        field: `lines.${index}.orderItemId`,
+      });
+    }
     if (want.qty <= 0) {
       return calc('A refund quantity must be at least one', {
         orderItemId: want.orderItemId,
         qty: want.qty,
+        field: `lines.${index}.qty`,
       });
     }
     const available = refundableUnits(s, item);
@@ -2645,6 +2657,7 @@ function computeRefund(
         orderItemId: item.id,
         requested: want.qty,
         available,
+        field: `lines.${index}.qty`,
       });
     }
     lines.push({ item, qty: want.qty });
@@ -4112,6 +4125,7 @@ function shipmentLines(w: World, s: OrderState, raw: unknown): Parsed<Line[]> {
         ok: false,
         reply: refused('SHIPMENT_ITEM_INVALID', 'That line is not on this order', {
           orderItemId: id,
+          field: `items.${index}.orderItemId`,
         }),
       };
     }
@@ -4129,7 +4143,12 @@ function shipmentLines(w: World, s: OrderState, raw: unknown): Parsed<Line[]> {
         reply: refused(
           'SHIPMENT_OVER_QUANTITY',
           `Only ${available} of ${item.sku} is left to ship`,
-          { orderItemId: item.id, requested: qty, remaining: available },
+          {
+            orderItemId: item.id,
+            requested: qty,
+            remaining: available,
+            field: `items.${index}.qty`,
+          },
         ),
       };
     }
@@ -4381,6 +4400,7 @@ export function registerOrders(api: FakeApi): void {
             ? `POST /api/v1/admin/orders/${encodeURIComponent(s.order.orderNumber)}/refunds`
             : `POST /api/v1/admin/orders/${s.order.id}/cancel`,
         allowed,
+        field: 'status',
       });
     }
     if (!allowed.includes(status)) {

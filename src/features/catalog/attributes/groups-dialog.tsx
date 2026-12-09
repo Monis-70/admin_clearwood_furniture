@@ -4,15 +4,22 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { LazyConfirmDialog } from '@/components/patterns/lazy-confirm-dialog';
 import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { attributeGroupCreateLimits } from '@/config/limits/catalogAdmin';
 import { attributesRoutes } from '@/lib/api/routes/attributes';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { useAttributeGroups } from '../lookups';
 import { RecordDialog } from '../record-dialog';
@@ -53,6 +60,11 @@ export function GroupsDialog({ onClose }: { onClose(): void }) {
     },
     onError: (error) => notifyError(error, 'Could not rename the group'),
   });
+
+  // 0ea0960: a taken code names `code`; the code is made from the name, so both show under it.
+  const refusal = splitRefusal(create.error, ['name', 'code']);
+  const nameRefusal = refusal.fields.name ?? refusal.fields.code;
+  useRefusalFocus(create.error, nameRefusal ? 'group-name' : null);
 
   return (
     <RecordDialog
@@ -110,10 +122,12 @@ export function GroupsDialog({ onClose }: { onClose(): void }) {
             <Input
               id="group-name"
               value={name}
-              maxLength={160}
+              maxLength={attributeGroupCreateLimits.name}
               onChange={(event) => setName(event.target.value)}
+              {...refusedControl('group-name-refusal', nameRefusal)}
             />
             {name ? <span className="text-xs text-muted-foreground">Code: {code}</span> : null}
+            <FieldRefusal id="group-name-refusal" message={nameRefusal} />
           </div>
           <Button
             type="submit"
@@ -124,7 +138,7 @@ export function GroupsDialog({ onClose }: { onClose(): void }) {
           </Button>
         </form>
       ) : null}
-      <FormAlert error={create.error} />
+      <FormAlert error={refusal.top} messages={refusal.messages} />
       {removing ? (
         <LazyConfirmDialog
           open
