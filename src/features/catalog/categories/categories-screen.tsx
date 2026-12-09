@@ -34,7 +34,7 @@ import { Label } from '@/components/ui/label';
 import { catalogRoutes } from '@/lib/api/routes/catalog';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { formatCount, formatNumber, formatRelative } from '@/lib/format/datetime';
-import { notifyError, notifySuccess } from '@/lib/notify';
+import { notifyError, notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { cn } from '@/lib/utils';
@@ -292,7 +292,10 @@ function TreeItem({
     onSuccess: () => {
       refresh();
       void queryClient.invalidateQueries({ queryKey: taxonomyKeys.categories });
-      notifySuccess(node.isActive ? `${node.name} deactivated` : `${node.name} activated`);
+      notifySuccess(
+        STOREFRONT_SOON,
+        node.isActive ? `${node.name} deactivated.` : `${node.name} activated.`,
+      );
     },
     onError: (error) => notifyError(error, 'Could not change the category'),
   });
@@ -516,7 +519,7 @@ function ListView({
                     try {
                       await categoriesApi.restore(row.original.id);
                       refresh();
-                      notifySuccess(`${row.original.name} restored`);
+                      notifySuccess(STOREFRONT_SOON, `${row.original.name} restored.`);
                     } catch (error) {
                       notifyError(error, 'Could not restore');
                     }
@@ -559,7 +562,8 @@ function ListView({
                         refresh();
                         clear();
                         notifySuccess(
-                          `${result.updated} of ${formatCount(result.requested, 'category', 'categories')} ${action === 'ACTIVATE' ? 'activated' : 'deactivated'}`,
+                          STOREFRONT_SOON,
+                          `${result.updated} of ${formatCount(result.requested, 'category', 'categories')} ${action === 'ACTIVATE' ? 'activated' : 'deactivated'}.`,
                         );
                       } catch (error) {
                         notifyError(error, 'Could not update the categories');

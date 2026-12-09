@@ -182,7 +182,7 @@ function SearchIndex() {
         ) : jobs.data.length === 0 ? (
           <EmptyState
             title="No rebuilds yet"
-            description="Rebuilds you start appear here with their status and how long they took."
+            description="Rebuilds you start appear here with their status and how long they took, and stay for 90 days after they finish."
             compact
           />
         ) : (

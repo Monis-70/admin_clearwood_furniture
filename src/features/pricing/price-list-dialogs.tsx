@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { priceListCreateLimits } from '@/config/limits/pricing';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
-import { notifySuccess } from '@/lib/notify';
+import { notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -90,7 +90,7 @@ export function PriceListDialog({
           endsAt: dateTimeInput(list?.endsAt),
           isActive: list?.isActive ?? true,
         }}
-        successMessage={list ? 'Price list saved' : 'Price list created'}
+        successMessage={STOREFRONT_SOON}
         submitLabel={list ? 'Save changes' : 'Create price list'}
         onSubmit={async (values) => {
           const input = { ...values, channel: values.channel as 'WEB' };
@@ -185,7 +185,7 @@ function ItemsEditor({ id, rows }: { id: string; rows: PriceListItemRow[] }) {
       }),
     onSuccess: ({ items }) => {
       void queryClient.invalidateQueries({ queryKey: rulesKeys.all });
-      notifySuccess(`${items} price${items === 1 ? '' : 's'} saved`);
+      notifySuccess(STOREFRONT_SOON, `${items} price${items === 1 ? '' : 's'} saved.`);
     },
   });
   const check = () => {

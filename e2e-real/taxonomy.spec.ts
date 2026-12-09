@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { apiData, csrfHeader, toast } from './catalog-helpers';
+import { apiData, csrfHeader, SAVED_SOON, toast } from './catalog-helpers';
 import { RUN, expectAccessible, signInAsSuperAdmin } from './stack';
 
 /**
@@ -57,7 +57,7 @@ test('attributes: create, add and remove a value, change behaviour, delete', asy
   await expect(sheet.getByText('Use UPPER_SNAKE_CASE, e.g. SEAT_MATERIAL')).toBeVisible();
   await sheet.getByLabel(/^Code/).fill(CODE);
   await sheet.getByRole('button', { name: 'Create attribute' }).click();
-  await expect(toast(page, 'Attribute created')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   const editor = page.getByRole('dialog', { name: ATTRIBUTE });
   await expect(editor).toBeVisible();
@@ -70,7 +70,7 @@ test('attributes: create, add and remove a value, change behaviour, delete', asy
 
   await editor.getByLabel('Storefront filter').uncheck();
   await editor.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Attribute saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   const saved = await apiData<{
     code: string;
     isFilterable: boolean;
@@ -111,7 +111,7 @@ test('brands: create with a derived slug, a stale edit is refused, deactivate, d
   await expect(dialog.getByText('Use lowercase words joined by dashes')).toBeVisible();
   await dialog.getByLabel('URL slug').fill('');
   await dialog.getByRole('button', { name: 'Create brand' }).click();
-  await expect(toast(page, 'Brand created')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   await page.getByLabel('Search brands').fill(RUN);
   const row = page.getByRole('row', { name: new RegExp(BRAND) });
@@ -139,7 +139,7 @@ test('brands: create with a derived slug, a stale edit is refused, deactivate, d
   await expect(edit.getByLabel('Description')).toHaveValue('Changed elsewhere');
   await edit.getByLabel('Active').uncheck();
   await edit.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Brand saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   await expect(row.getByText('Inactive')).toBeVisible();
 
   await row.getByRole('button', { name: `Actions for ${BRAND}` }).click();

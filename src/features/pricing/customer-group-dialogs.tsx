@@ -16,7 +16,7 @@ import { customerGroupCreateLimits } from '@/config/limits/pricing';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { customersRoutes } from '@/lib/api/routes/customers';
 import { formatDateTime } from '@/lib/format/datetime';
-import { notifySuccess } from '@/lib/notify';
+import { notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -76,7 +76,7 @@ export function GroupDialog({
           discountBp: bpInput(group?.discountBp),
           isActive: group?.isActive ?? true,
         }}
-        successMessage={group ? 'Group saved' : 'Group created'}
+        successMessage={STOREFRONT_SOON}
         submitLabel={group ? 'Save changes' : 'Create group'}
         onSubmit={async ({ code, ...values }) => {
           if (group)
@@ -151,7 +151,7 @@ export function Members({ id, canManage }: { id: string; canManage: boolean }) {
     onSuccess: ({ added }) => {
       setText('');
       refresh();
-      notifySuccess(`${added} customer${added === 1 ? '' : 's'} added`);
+      notifySuccess(STOREFRONT_SOON, `${added} customer${added === 1 ? '' : 's'} added.`);
     },
   });
 
@@ -276,7 +276,7 @@ export function Members({ id, canManage }: { id: string; canManage: boolean }) {
             const { removed } = await customerGroupsApi.removeMembers(id, [...selected]);
             setSelected(new Set());
             refresh();
-            notifySuccess(`${removed} removed`);
+            notifySuccess(STOREFRONT_SOON, `${removed} removed.`);
           }}
         />
       ) : null}

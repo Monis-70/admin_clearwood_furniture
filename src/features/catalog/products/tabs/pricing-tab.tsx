@@ -11,6 +11,7 @@ import { ErrorState, SectionLoader } from '@/components/patterns/states';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
 import { productsRoutes } from '@/lib/api/routes/products';
+import { STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -65,7 +66,7 @@ export function PricingTab({ product }: { product: AdminProductDetailDto }) {
           costPricePaise: paiseInput(product.costPricePaise),
           taxClassId: product.taxClassId ?? '',
         }}
-        successMessage="Pricing saved"
+        successMessage={STOREFRONT_SOON}
         readOnly={canEdit ? undefined : <ReadOnlyNotice product={product} />}
         conflict={productConflict(product, queryClient, [
           { key: 'basePricePaise', label: 'Base price', format: (v) => formatRupees(v as number) },

@@ -28,7 +28,7 @@ import { auditRoutes } from '@/lib/api/routes/audit';
 import { categoriesRoutes } from '@/lib/api/routes/categories';
 import { hasCode } from '@/lib/api/errors';
 import { formatCount, formatDate, formatNumber, formatRelative } from '@/lib/format/datetime';
-import { notifyError, notifySuccess } from '@/lib/notify';
+import { notifyError, notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -264,7 +264,7 @@ function Editor({
               seoDescription: textInput(category.seoDescription),
               seoKeywords: textInput(category.seoKeywords),
             }}
-            successMessage="Category saved"
+            successMessage={STOREFRONT_SOON}
             readOnly={
               canEdit ? undefined : <p className="text-sm text-muted-foreground">View only.</p>
             }
@@ -405,7 +405,7 @@ function CategoryAttributes({
     onSuccess: () => {
       refresh();
       setAdding('');
-      notifySuccess('Attribute settings saved');
+      notifySuccess(STOREFRONT_SOON, 'Attribute settings saved.');
     },
     onError: (error) => notifyError(error, 'Could not save the attribute'),
   });
@@ -413,7 +413,7 @@ function CategoryAttributes({
     mutationFn: (attributeId: string) => categoriesApi.unlinkAttribute(category.id, attributeId),
     onSuccess: () => {
       refresh();
-      notifySuccess('Attribute removed from the category');
+      notifySuccess(STOREFRONT_SOON, 'Attribute removed from the category.');
     },
     onError: (error) => notifyError(error, 'Could not remove the attribute'),
   });

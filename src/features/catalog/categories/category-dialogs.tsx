@@ -29,7 +29,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { categoryCreateLimits } from '@/config/limits/catalogAdmin';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatNumber } from '@/lib/format/datetime';
-import { notifySuccess } from '@/lib/notify';
+import { notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { catalogKeys } from '../api';
@@ -260,7 +260,7 @@ function MoveDialog({
     mutationFn: () =>
       categoriesApi.move(category.id, { parentId: parent || null, version: category.version }),
     onSuccess: (moved) => {
-      notifySuccess('Category moved', `Now at ${moved.path.split('/').join(' › ')}.`);
+      notifySuccess(STOREFRONT_SOON, `Now at ${moved.path.split('/').join(' › ')}.`);
       onMoved();
       onClose();
     },

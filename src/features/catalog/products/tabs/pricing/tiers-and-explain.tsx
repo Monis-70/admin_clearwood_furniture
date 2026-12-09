@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
-import { notifySuccess } from '@/lib/notify';
+import { notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -212,7 +212,7 @@ export function ProductTiers({ product }: { product: AdminProductDetailDto }) {
           onConfirm={async () => {
             await rulesApi.removeTier(removing.id);
             refresh();
-            notifySuccess('Tier deleted');
+            notifySuccess(STOREFRONT_SOON, 'Tier deleted.');
           }}
         />
       ) : null}
@@ -245,7 +245,7 @@ export function TierDialog({
           customerGroupId: tier?.customerGroupId ?? '',
           isActive: tier?.isActive ?? true,
         }}
-        successMessage={tier ? 'Tier saved' : 'Tier added'}
+        successMessage={STOREFRONT_SOON}
         submitLabel={tier ? 'Save changes' : 'Add tier'}
         onSubmit={async ({ kind, pricePaise, discountBp, ...rest }) => {
           const value =

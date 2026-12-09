@@ -4,6 +4,8 @@ import { http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
+import type * as Notify from '@/lib/notify';
+import { notifySuccess } from '@/lib/notify';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
@@ -12,6 +14,11 @@ import { expectNoA11yViolations, renderWithProviders } from '@/tests/render';
 import type { BrandRow } from '../taxonomy/api';
 
 import { BrandsScreen } from './brands-screen';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 const brand = (id: string, name: string, overrides: Partial<BrandRow> = {}): BrandRow => ({
   id,
@@ -136,6 +143,10 @@ describe('BrandsScreen', () => {
     >;
     expect(body).toMatchObject({ name: 'Clearwood Studio', position: 0, isActive: true });
     expect(body).not.toHaveProperty('slug');
+    // A-129: a brand change reaches the storefront through the worker; always said.
+    expect(notifySuccess).toHaveBeenCalledWith(
+      'Saved. The storefront shows the change within a few seconds.',
+    );
   });
 
   it('sends the version it edited, so a concurrent change is refused by the API', async () => {

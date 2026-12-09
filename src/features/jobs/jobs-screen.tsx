@@ -174,7 +174,7 @@ function JobsList({ kinds }: { kinds: JobKind[] }) {
           <EmptyState
             icon={ServerCog}
             title="No background jobs yet"
-            description="Rebuilds, applied imports, collection refreshes and purges appear here once someone starts one."
+            description="Rebuilds, applied imports, collection refreshes and purges appear here once someone starts one, and stay for 90 days after they finish."
           />
         }
       />

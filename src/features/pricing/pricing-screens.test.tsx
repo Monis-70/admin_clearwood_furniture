@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AuthGate } from '@/lib/auth/guards';
+import type * as Notify from '@/lib/notify';
+import { notifySuccess } from '@/lib/notify';
 import { productDetail } from '@/tests/fixtures/catalog';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
@@ -17,6 +19,11 @@ import { DiscountRulesScreen } from './discount-rules-screen';
 import { PriceRulesScreen } from './price-rules-screen';
 import type { CouponRow } from './promotions-api';
 import { SimulatorScreen } from './simulator-screen';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 const page = (items: unknown[]) =>
   ok(items, 200, {
@@ -608,6 +615,13 @@ describe('CustomerGroupsScreen', () => {
       ).toEqual({
         customerIds: ['cmuhdg3og008dr9gkp8k4fm0y'],
       }),
+    );
+    // A-129: a customer-group change reaches the storefront through the worker.
+    await waitFor(() =>
+      expect(notifySuccess).toHaveBeenCalledWith(
+        'Saved. The storefront shows the change within a few seconds.',
+        '1 customer added.',
+      ),
     );
   });
 });

@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-import { JOINS, SOFAS, createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
+import {
+  createDraft,
+  JOINS,
+  SAVED_SOON,
+  SOFAS,
+  toast,
+  trashProduct,
+  uniquePng,
+} from './catalog-helpers';
 import { RUN, appears, expectAccessible, signInAsSuperAdmin, trackApi } from './stack';
 
 /**
@@ -169,7 +177,7 @@ test('products: fix every publish blocker, publish, unpublish', async ({ page })
   await expect(page).toHaveURL(/tab=pricing/);
   await page.getByLabel('Tax class').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Pricing saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   // One variant.
   await workbench
@@ -284,7 +292,7 @@ test('categories: create, edit, find in the tree, move and delete', async ({ pag
   await expect(editor.getByRole('complementary', { name: 'Category workbench' })).toBeVisible();
   await editor.getByLabel('Short description').fill('Made by the e2e run');
   await editor.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Category saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   await expectAccessible(page);
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
@@ -298,7 +306,9 @@ test('categories: create, edit, find in the tree, move and delete', async ({ pag
   const move = page.getByRole('dialog', { name: `Move ${name}` });
   await move.getByLabel('New parent').selectOption(SOFAS);
   await move.getByRole('button', { name: 'Move', exact: true }).click();
-  await expect(toast(page, 'Category moved')).toBeVisible();
+  // A-129: the sentence, with where the category now sits.
+  await expect(toast(page, /Now at /)).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   await tree.getByRole('button', { name: `Actions for ${name}` }).click();
   await page.getByRole('menuitem', { name: /^Delete(…|\.\.\.)?$/ }).click();
@@ -469,7 +479,7 @@ test('pricing: create a rule, refuse a bad value, switch it off, delete it', asy
   await dialog.getByLabel(/^Percent/).fill('10');
   await expect(dialog.getByRole('status').filter({ hasText: '10% off' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Create rule' }).click();
-  await expect(toast(page, 'Price rule created')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row.getByText('Active', { exact: true })).toBeVisible();
@@ -478,7 +488,7 @@ test('pricing: create a rule, refuse a bad value, switch it off, delete it', asy
   const edit = page.getByRole('dialog', { name: `Edit ${name}` });
   await edit.getByLabel('Active').uncheck();
   await edit.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Price rule saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   await expect(row.getByText('Off', { exact: true })).toBeVisible();
 
   await row.getByRole('button', { name: `Actions for ${name}` }).click();

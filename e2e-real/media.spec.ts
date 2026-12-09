@@ -1,11 +1,12 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
 import {
-  JOINS,
   apiData,
   createDraft,
   csrfHeader,
   dropFiles,
+  JOINS,
+  SAVED_SOON,
   toast,
   trashProduct,
   uniquePng,
@@ -316,7 +317,7 @@ test('6. a variant image, checked through the storefront gallery resolver', asyn
   await page.goto(`/catalog/products/edit?id=${id}&tab=pricing`);
   await page.getByLabel('Tax class').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Pricing saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   await page.goto(`/catalog/products/edit?id=${id}&tab=variants`);
   await page.getByRole('button', { name: 'Generate combinations' }).click();
   const matrix = page.getByRole('dialog', { name: 'Generate combinations' });

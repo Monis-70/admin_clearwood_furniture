@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { brandCreateLimits } from '@/config/limits/catalogAdmin';
+import { STOREFRONT_SOON } from '@/lib/notify';
 
 import {
   CheckField,
@@ -56,7 +57,7 @@ export function BrandDialog({
           position: intInput(brand?.position ?? 0),
           isActive: brand?.isActive ?? true,
         }}
-        successMessage={brand ? 'Brand saved' : 'Brand created'}
+        successMessage={STOREFRONT_SOON}
         submitLabel={brand ? 'Save changes' : 'Create brand'}
         onSubmit={async (values) => {
           if (brand) await brandsApi.update(brand.id, { ...values, version: brand.version });

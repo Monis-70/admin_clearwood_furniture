@@ -172,7 +172,7 @@ function Notifications() {
           <EmptyState
             icon={Bell}
             title="Nothing sent yet"
-            description="Order e-mails and messages are listed here once the API sends them."
+            description="Order e-mails and messages are listed here once the API sends them, and kept for 365 days."
           />
         }
         emptyFiltered={

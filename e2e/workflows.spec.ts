@@ -292,7 +292,9 @@ test.describe('top workflows (Pass 4)', () => {
     );
     await expect(dialog).toBeHidden();
     // The confirmation opens below the header: it never covers the account menu.
-    const toast = page.getByText('Price rule created').first();
+    const toast = page
+      .getByText('Saved. The storefront shows the change within a few seconds.')
+      .first();
     await expect(toast).toBeVisible();
     await settle(page); // measured once it has slid in
     const [toastBox, bannerBox] = await Promise.all([

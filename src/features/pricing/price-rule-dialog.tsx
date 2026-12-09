@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { priceAdjustmentCreateLimits } from '@/config/limits/catalogAdmin';
 import { priceAdjustmentsRoutes } from '@/lib/api/routes/priceAdjustments';
 import { istLocalToInstant } from '@/lib/format/datetime';
+import { STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
@@ -179,7 +180,7 @@ export function PriceRuleDialog({
           endsAt: dateTimeInput(rule?.endsAt),
           note: textInput(rule?.note),
         }}
-        successMessage={rule ? 'Price rule saved' : 'Price rule created'}
+        successMessage={STOREFRONT_SOON}
         submitLabel={rule ? 'Save changes' : 'Create rule'}
         aliases={{ valuePaise: 'amount', valueBp: 'amount' }}
         onSubmit={async (values) => {

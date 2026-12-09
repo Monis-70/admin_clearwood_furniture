@@ -510,7 +510,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
 | 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A6) |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after A7) |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | done | this commit |
@@ -548,9 +548,9 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `0272fea` | done (A6) | a file or video icon for DOCUMENT and VIDEO, with the sentence (library, drawer, pickers, image fields, product gallery, upload hint) |
 | · `d073e84` | done (A6) | HEIC / HEIF 415 words, also when the admin stops the file before sending |
 | · `281913a` | done (A6) | roles a kind can fill (a cited copy of the backend's ROLES_BY_KIND: an ask); MEDIA_KIND_NOT_ALLOWED under the role; image-only pickers (they were); the product gallery lists every kind |
-| A7 after a save | pending | |
-| · `cd934bc`, `a6510df`, `1d5ac47` | pending | "Saved. The storefront shows the change within a few seconds."; real specs poll up to 15 s |
-| · `ed85169`, `3ea8e65`, `6c5d79f`, `60e2917` | pending | nothing to change; an empty list may say how long its records are kept |
+| A7 after a save | done | this commit |
+| · `cd934bc`, `a6510df`, `1d5ac47` | done (A7) | "Saved. The storefront shows the change within a few seconds."; real specs poll up to 15 s (their run waits for C1) |
+| · `ed85169`, `3ea8e65`, `6c5d79f`, `60e2917` | done (A7) | empty lists say how long records are kept: notifications 365 days, searches 180, imports, rebuilds and jobs 90 after they finish |
 | A8 local stack and the sweep | pending | dev-data's public calls send no Origin; the sweep fails on any same-origin 404 |
 | A9 headroom (L11) | pending | /pricing/price-lists and /pricing/customer-groups to at most 250 KB |
 | A10 Part A's proofs | pending | fake API shapes, sweep and baselines, "Rebuild the search index as a job", generated docs |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A7 |
+| next | Part A | A8 |

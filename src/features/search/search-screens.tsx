@@ -144,7 +144,9 @@ function Insights() {
               </CardHeader>
               <CardContent>
                 {report.data.topQueries.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No searches in this period.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No searches in this period. Searches are kept for 180 days.
+                  </p>
                 ) : (
                   <table className="w-full text-sm">
                     <caption className="sr-only">Top searches</caption>

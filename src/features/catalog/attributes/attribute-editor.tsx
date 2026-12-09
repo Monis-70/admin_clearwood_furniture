@@ -27,7 +27,7 @@ import {
 import { attributeCreateLimits, attributeValueCreateLimits } from '@/config/limits/catalogAdmin';
 import { attributesRoutes } from '@/lib/api/routes/attributes';
 import { hasCode } from '@/lib/api/errors';
-import { notifySuccess } from '@/lib/notify';
+import { notifySuccess, STOREFRONT_SOON } from '@/lib/notify';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 import { splitRefusal } from '@/lib/validation/server-errors';
@@ -195,7 +195,7 @@ function AttributeForm({
         showInSwatch: attribute?.showInSwatch ?? false,
         isActive: attribute?.isActive ?? true,
       }}
-      successMessage={attribute ? 'Attribute saved' : 'Attribute created'}
+      successMessage={STOREFRONT_SOON}
       submitLabel={attribute ? 'Save changes' : 'Create attribute'}
       readOnly={canSave ? undefined : <p className="text-sm text-muted-foreground">View only.</p>}
       conflict={
@@ -340,7 +340,7 @@ function ValuesPanel({ attribute }: { attribute: AttributeRow }) {
         isActive: true,
       }),
     onSuccess: (value) => {
-      notifySuccess(`${value.label} added`);
+      notifySuccess(STOREFRONT_SOON, `${value.label} added.`);
       setLabel('');
       setCode('');
       setCodeTouched(false);
@@ -467,7 +467,7 @@ function ValuesPanel({ attribute }: { attribute: AttributeRow }) {
               position: intInput(editing.position),
               isActive: editing.isActive,
             }}
-            successMessage="Value saved"
+            successMessage={STOREFRONT_SOON}
             onSubmit={async ({ code: nextCode, ...rest }) => {
               await attributesApi.updateValue(editing.id, {
                 ...rest,
@@ -509,7 +509,7 @@ function ValuesPanel({ attribute }: { attribute: AttributeRow }) {
           onConfirm={async () => {
             await attributesApi.removeValue(removing.id);
             refresh();
-            notifySuccess('Value deleted');
+            notifySuccess(STOREFRONT_SOON, 'Value deleted.');
           }}
         />
       ) : null}

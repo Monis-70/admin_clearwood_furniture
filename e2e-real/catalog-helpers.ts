@@ -11,6 +11,9 @@ export const SOFAS = 'cmuhdg3og008dr9gkp8k4fm0y';
 export const JOINS = 'In the media library; joins this product when the gallery is saved';
 
 /** The toast region the app announces saves in. */
+/** A-129: what a save the storefront hears of through the worker says (the admin's STOREFRONT_SOON). */
+export const SAVED_SOON = 'Saved. The storefront shows the change within a few seconds.';
+
 export const toast = (page: Page, text: string | RegExp) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text }).first();
 

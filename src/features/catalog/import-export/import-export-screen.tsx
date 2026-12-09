@@ -525,7 +525,7 @@ function JobsList({ onOpen }: { onOpen(id: string): void }) {
         empty={
           <EmptyState
             title="No imports yet"
-            description="Checked and applied files appear here."
+            description="Checked and applied files appear here, and stay for 90 days after they finish."
             compact
           />
         }

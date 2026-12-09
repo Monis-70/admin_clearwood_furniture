@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
-import { JOINS, createDraft, toast, trashProduct, uniquePng } from './catalog-helpers';
+import { createDraft, JOINS, SAVED_SOON, toast, trashProduct, uniquePng } from './catalog-helpers';
 import {
   API_FRESHNESS,
   STOREFRONT,
@@ -29,6 +29,29 @@ async function publicJson<T>(request: APIRequestContext, path: string): Promise<
   const response = await request.get(`/api/v1${path}`);
   expect(response.status(), `${path} answered ${response.status()}`).toBe(200);
   return ((await response.json()) as { data: T }).data;
+}
+
+/**
+ * A-129: what follows a save reaches the public answers after the save's response (within about
+ * 10 s through the worker), so a read right after a save asks again for up to 15 s.
+ */
+async function settled<T>(
+  request: APIRequestContext,
+  path: string,
+  ready: (answer: T) => boolean,
+  message: string,
+): Promise<T> {
+  let answer: T | undefined;
+  await expect
+    .poll(
+      async () => {
+        answer = await publicJson<T>(request, path);
+        return ready(answer);
+      },
+      { timeout: 15_000, message },
+    )
+    .toBe(true);
+  return answer!;
 }
 
 async function publicStatus(request: APIRequestContext, path: string): Promise<number> {
@@ -84,7 +107,7 @@ test('a product published in the admin is served to the storefront with its own 
   await workbench.getByRole('link', { name: /^Go to Pricing\s*: Assign a tax class/ }).click();
   await page.getByLabel('Tax class').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Pricing saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   await workbench
     .getByRole('link', { name: /^Go to Variants\s*: Add at least one variant/ })
@@ -114,26 +137,32 @@ test('a product published in the admin is served to the storefront with its own 
   await workbench.getByRole('button', { name: 'Publish now' }).click();
   await expect(toast(page, 'Product published')).toBeVisible();
 
-  const detail = await publicJson<{ name: string; sku: string; subtitle: string | null }>(
+  const detail = await settled<{ name: string; sku: string; subtitle: string | null }>(
     request,
     `/catalog/products/${state.slug}`,
+    (product) => product.name === NAME,
+    'the published product is not on the storefront',
   );
   expect(detail.name).toBe(NAME);
   expect(detail.sku).toBe(SKU);
   expect(detail.subtitle).toBe('Sheesham frame, storefront check');
 
-  const gallery = await publicJson<{ items: { url: string; role: string }[] }>(
+  const gallery = await settled<{ items: { url: string; role: string }[] }>(
     request,
     `/catalog/products/${state.slug}/gallery`,
+    (answer) => answer.items.length === 2,
+    'both uploaded images reach the storefront gallery',
   );
   expect(gallery.items.length, 'both uploaded images reach the storefront gallery').toBe(2);
   expect(gallery.items.filter((image) => image.role === 'PRIMARY')).toHaveLength(1);
   for (const image of gallery.items) expect(image.url).toMatch(/^https?:\/\//);
 
   // The price comes from the pricing engine; the test only records what the API answers.
-  const price = await publicJson<{ lines: { unitPricePaise: number }[] }>(
+  const price = await settled<{ lines: { unitPricePaise: number }[] }>(
     request,
     `/catalog/products/${state.slug}/price`,
+    (answer) => (answer.lines[0]?.unitPricePaise ?? 0) > 0,
+    'the storefront has no price for the product',
   );
   expect(price.lines[0]!.unitPricePaise).toBeGreaterThan(0);
 });
@@ -248,7 +277,7 @@ test('a price rule created in the admin changes the price the storefront quotes'
   await expect(dialog.getByText(`Product: ${NAME} (${SKU})`)).toBeVisible();
   await dialog.getByLabel(/^Percent/).fill('10');
   await dialog.getByRole('button', { name: 'Create rule' }).click();
-  await expect(toast(page, 'Price rule created')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
 
   // The engine decides the number; the test only requires that the public answer moved.
   await expect
@@ -318,18 +347,26 @@ test('a category created in the admin joins the storefront tree with its banner,
     timeout: 30_000,
   });
   await editor.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Category saved')).toBeVisible();
-  const banner = await publicJson<{
-    bannerMediaId: string | null;
-    bannerMedia: { url: string } | null;
-  }>(request, `/catalog/categories/${slug}`);
-  expect(banner.bannerMediaId, 'the storefront category has no banner').toBeTruthy();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
+  const category = () =>
+    publicJson<{ bannerMediaId: string | null; bannerMedia: { url: string } | null }>(
+      request,
+      `/catalog/categories/${slug}`,
+    );
+  // A-129: the storefront hears of a category change within a few seconds.
+  await expect
+    .poll(async () => (await category()).bannerMediaId, {
+      timeout: 15_000,
+      message: 'the storefront category has no banner',
+    })
+    .toBeTruthy();
+  const banner = await category();
   expect(banner.bannerMedia?.url).toMatch(/^https?:\/\//);
   expect((await request.get(banner.bannerMedia!.url)).status()).toBe(200);
 
   await editor.getByLabel('Active', { exact: true }).uncheck();
   await editor.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Category saved')).toBeVisible();
+  await expect(toast(page, SAVED_SOON)).toBeVisible();
   await expect
     .poll(slugs, { timeout: 15_000, message: 'an inactive category is still on the storefront' })
     .not.toContain(slug);
@@ -373,17 +410,21 @@ test('a collection curated in the admin is the collection the storefront lists, 
   await page.getByRole('button', { name: 'Save products' }).click();
   await expect(toast(page, 'Collection products saved')).toBeVisible();
 
-  const all = await publicJson<{ slug: string; name: string; productCount: number }[]>(
+  const all = await settled<{ slug: string; name: string; productCount: number }[]>(
     request,
     '/catalog/collections',
+    (collections) => collections.find((c) => c.name === name)?.productCount === 2,
+    'the new collection is not on the storefront with its two products',
   );
   const mine = all.find((c) => c.name === name);
   expect(mine, 'the new collection is not on the storefront').toBeDefined();
   expect(mine!.productCount).toBe(2);
 
-  const detail = await publicJson<{ products: { items: { name: string }[] } }>(
+  const detail = await settled<{ products: { items: { name: string }[] } }>(
     request,
     `/catalog/collections/${mine!.slug}`,
+    (collection) => collection.products.items.length === 2,
+    'the collection page does not list its two products',
   );
   const shown = detail.products.items.map((p) => p.name);
   expect(shown.some((n) => n.includes('Trikon'))).toBe(true);

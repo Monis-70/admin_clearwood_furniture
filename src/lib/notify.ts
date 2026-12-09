@@ -7,6 +7,13 @@ import { isAbortError } from '@/lib/api/errors';
 const loadToast = () => import('sonner').then((module) => module.toast);
 
 /** Success of an action that leaves the screen or affects other screens. */
+/**
+ * A-129 (cd934bc): after a save whose storefront update the worker may deliver (a customer group,
+ * price list or tier; a category move; a brand, attribute, price or category change). The admin
+ * cannot count the products a save reaches, so these saves always say it.
+ */
+export const STOREFRONT_SOON = 'Saved. The storefront shows the change within a few seconds.';
+
 export function notifySuccess(message: string, description?: string): void {
   void loadToast().then((toast) => toast.success(message, { description }));
 }
