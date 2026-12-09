@@ -581,6 +581,11 @@ limit), downloaded as a file; spreadsheet formulas are neutralised by the server
   stock still held, reserved-stock mismatches, failed steps); 409 `RECONCILIATION_RUNNING` says it is
   already running. The queue and the orders read again after a run.
 
+Owner decision (2026-12-09): no cash on delivery (lead decision L1, pass 6). The shop opens with online
+payment only, once Razorpay is live. K1 and K2 stay built and tested, neither deleted nor hidden: with
+cash on delivery switched off in Payment settings there are no COD orders, so their actions never
+appear. The local stack keeps it on, because the real-stack specs place orders that way.
+
 ### K1 Cash on delivery: the cash recorded (pass 5, backend Phase 3)
 
 - The order's **Payments** tab shows the cash-on-delivery payment in words: "Cash due ₹… — collection

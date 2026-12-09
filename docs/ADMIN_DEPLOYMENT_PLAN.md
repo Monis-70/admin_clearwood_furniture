@@ -156,6 +156,10 @@ server {
 8. CSP reports no violations on every route; HSTS present.
 9. On-hold integrations show as inactive on System status; no on-hold screen is reachable by URL.
 10. Rate-limit behaviour verified with two admins on one network.
+11. Owner decision (2026-12-09): no cash on delivery (lead decision L1, pass 6). Before opening,
+    Payment settings → cash on delivery is off. On a fresh install the backend's COD_ENABLED=false`n    seeds that setting off; an existing database keeps what was saved, so check the screen.
+12. Opening needs online payment: Razorpay live (backend Phase 9) and the admin's integrations pass,
+    which takes the online money screens off hold.
 
 ## 7. Operations
 

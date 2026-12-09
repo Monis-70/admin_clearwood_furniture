@@ -512,7 +512,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | 0.2 baseline | in progress | `npm run verify` and `npx playwright test --workers=1` on `e34fbbf` |
 | 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked 9 Dec 20:36) |
 | 0.4 checklist | done | this commit |
-| A1 O1 in the docs (L1) | pending | |
+| A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | pending | |
 | · `6005bec` | pending | the job form: POST /admin/jobs, poll every 2 s, its words, "Start it again", 202 = the running job, JOB_QUEUE_CONFLICT |
 | · `53fbe47` | pending | "Commit import" as a job; IMPORT_FILE_MISSING, IMPORT_NOT_VALIDATED, IMPORT_ROWS_FAILED |
@@ -568,4 +568,4 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | C2 e2e:ratelimit after each fast-forward | pending | |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | Part A | A1, then A2 |
+| next | Part A | A2 |
