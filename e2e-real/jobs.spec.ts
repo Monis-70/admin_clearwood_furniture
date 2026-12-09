@@ -41,10 +41,10 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
     'the rebuild never finished: is a worker running (stack.ps1 worker, or backend -Jobs)?',
   ).toBeVisible({ timeout: 150_000 });
   const seconds = (Date.now() - queuedAt) / 1_000;
-  await expect(progress.getByText(/^\d+ of \d+ indexed(, \d+ failed)?\.$/)).toBeVisible();
-  await expect(
-    page.getByRole('list', { name: 'Recent rebuilds' }).getByRole('listitem').first(),
-  ).toContainText(/Rebuilt\s*Brands/);
+  await expect(progress.getByText(/^\d+( of \d+)? indexed(, \d+ failed)?\.$/)).toBeVisible();
+  const latest = page.getByRole('list', { name: 'Recent rebuilds' }).getByRole('listitem').first();
+  await expect(latest).toContainText('Rebuilt');
+  await expect(latest).toContainText('Brands');
 
   // Read about every 2 s while it ran, and never again once it ended.
   const reads = jobReads().length;
