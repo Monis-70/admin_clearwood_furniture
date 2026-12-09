@@ -69,7 +69,14 @@ test('attributes: create, add and remove a value, change behaviour, delete', asy
   await expect(editor.getByText('Solid oak', { exact: true })).toBeVisible();
 
   await editor.getByLabel('Storefront filter').uncheck();
+  // The create said the same sentence a moment ago (A-129): wait for this save's own answer.
+  const saving = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'PATCH' &&
+      new URL(r.url()).pathname === `/api/v1/admin/catalog/attributes/${id}`,
+  );
   await editor.getByRole('button', { name: 'Save changes' }).click();
+  expect((await saving).status()).toBe(200);
   await expect(toast(page, SAVED_SOON)).toBeVisible();
   const saved = await apiData<{
     code: string;
