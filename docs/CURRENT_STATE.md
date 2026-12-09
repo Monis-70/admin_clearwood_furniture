@@ -493,3 +493,79 @@ Checklist (the work tree's copy is the newest; each row names its commit):
 | Push 2 | done | `1518d5c..484fdfa` (fast-forward). The main checkout fast-forwarded and rebuilt; C2 `e2e:ratelimit` there then failed: its proof reloaded before saving the gallery (UX-49's draft; the suite runs only at C2, so not since A1) |
 | C2 e2e:ratelimit (pass-5 tree) | done | `be3cbea`: the proof saves the gallery before the reload; 1 passed from the main checkout |
 | final push | this commit | `484fdfa..` this commit to origin/main (fast-forward); then the main checkout fast-forwards and rebuilds, C2 runs there again and the gallery is refreshed |
+
+### Pass 6: backend Phases 4–5 for operators (from 9 Dec 2026)
+
+Supersedes the rows above where they differ. Decisions: ADMIN_ARCHITECTURE §23 "Pass 6". Work tree
+`C:\Users\mansuri.268\cw-admin-pass6`, branch `pass6` from origin/main `e34fbbf` (pass 5's final
+push); the main checkout moves only by fast-forward to what is pushed. Lock label
+`admin-p6-20261209-2036-001f`. Pinned to backend `07d3c2e` (Phases 4–5 Part A). Owner decision
+(2026-12-09): no cash on delivery (lead decision L1, pass 6). Nothing is deployed.
+
+Checklist (the work tree's copy is the newest). Each item is "pending", "in progress", "waiting for
+backend Part X" or "done" with its commits; under each item, its contract rows (Part A's from
+CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "done" with its commit.
+
+| Item | State | Commits or note |
+| --- | --- | --- |
+| 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
+| 0.2 baseline | in progress | `npm run verify` and `npx playwright test --workers=1` on `e34fbbf` |
+| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked 9 Dec 20:36) |
+| 0.4 checklist | done | this commit |
+| A1 O1 in the docs (L1) | pending | |
+| A2 the job form (L3) | pending | |
+| · `6005bec` | pending | the job form: POST /admin/jobs, poll every 2 s, its words, "Start it again", 202 = the running job, JOB_QUEUE_CONFLICT |
+| · `53fbe47` | pending | "Commit import" as a job; IMPORT_FILE_MISSING, IMPORT_NOT_VALIDATED, IMPORT_ROWS_FAILED |
+| · `4ac4117` | pending | the search rebuild answers 202 PENDING: "Rebuild queued", poll, its words |
+| · `9a3745d`, `2ab0792` | pending | the deprecated commit and evaluate-all routes: both buttons move to the job form |
+| · `b33179d`, `97a4ae4` | pending | "Run retention purge now" (`system.setting.update`): deleted per table, `unfinished`, INCOMPLETE's `failed` |
+| · `4e35246`, `df5d019` | pending | the reapers' messages word for word; an import error with row 0 has no row number |
+| A3 India time (L5) | pending | |
+| · `3b88cef` | pending | ISO only; a 422 for a date: "Pick a date and time that exist." |
+| · `0493f94` | pending | a datetime-local value is sent as typed (India wall-clock time); an end picked as a day includes it |
+| · `3ee962a` | pending | the IST range bounds: a 422's words |
+| · `ea03bcb` | pending | every list's day filter date-only, `to` the last day; "Pick a date that exists." |
+| · `c2737cd` | pending | reports date-only, `to` the last day; the 366-day cap's sentence |
+| · `b285be9` | pending | document dates through `formatIstDate` / `istDateString` |
+| · `4b99f4a` | pending | IST days labelled as dates in India time (search trend, banner stats, export file names) |
+| · `5f0a854` | pending | "Day of the week (India time)" |
+| A4 refusals in place (L4) | pending | |
+| · `774208c` | pending | 503 words, the input kept; VALUE_TOO_LONG and DUPLICATE_RESOURCE on their field |
+| · `41f2e66` | pending | SLUG_TAKEN under the URL slug, in each record's words |
+| · `d4b5daa` | pending | `too_big` / `too_small` words built from the issue |
+| · `2a470a8` | pending | `maxLength` from `shared`; `bodyMarkdown` VALUE_TOO_LONG words |
+| · `b6a8017` | pending | a refund refusal on the line it names |
+| · `87d80ed` | pending | `details.field`: navigation, content settings, blocks, help categories, enquiries, pricing codes, synonyms, search |
+| · `0ea0960` | pending | `details.field`: the catalogue and media routes (a dotted path is a list row) |
+| · `c2ec7b5` | pending | `details.field`: admin users, roles, profile and passwords |
+| · `032a466` | pending | the body codes' staff sentence |
+| · `b5bd676` | pending | `details.field` where an admin screen shows it (status, shipment draft lines; split accounts, quotes and returns are on hold) |
+| A5 who, where, which | pending | |
+| · `867b7cf` | pending | UX-16: "Open order CW/…", "Order not found"; the interim lookup goes |
+| · `81ba358`, `4231cd2` | pending | UX-75: "Held by N admins", Delete only at 0, the 409's words |
+| · `ab9ebcb` | pending | UX-77: the session line, "Signed out of {n} sessions." |
+| A6 media of every kind | pending | |
+| · `0272fea` | pending | a file or video icon for DOCUMENT and VIDEO, with the sentence |
+| · `d073e84` | pending | HEIC / HEIF 415 words |
+| · `281913a` | pending | roles a kind can fill; MEDIA_KIND_NOT_ALLOWED under the role; image-only pickers |
+| A7 after a save | pending | |
+| · `cd934bc`, `a6510df`, `1d5ac47` | pending | "Saved. The storefront shows the change within a few seconds."; real specs poll up to 15 s |
+| · `ed85169`, `3ea8e65`, `6c5d79f`, `60e2917` | pending | nothing to change; an empty list may say how long its records are kept |
+| A8 local stack and the sweep | pending | dev-data's public calls send no Origin; the sweep fails on any same-origin 404 |
+| A9 headroom (L11) | pending | /pricing/price-lists and /pricing/customer-groups to at most 250 KB |
+| A10 Part A's proofs | pending | fake API shapes, sweep and baselines, "Rebuild the search index as a job", generated docs |
+| Done in pass 5 | done | `b275f69`, `ece6ad7` (`289c16f`) |
+| O1, not built | skipped (L1) | `6406e17`: the COD confirmation template's label and `{{amountDue}}` |
+| Nothing for the admin | done | `3a33ffd`; `1a22d9e`; `bc09c5f`; `a74e59f`, `045827b`; `b2d25dd`; `d530600`; `1e5120b` (`stack.ps1` already sets `NODE_ENV`) |
+| Push A | pending | |
+| B0 re-pin | waiting for backend Part B | |
+| B1 manual fulfilment | waiting for backend Part B | |
+| B2 returns and documents | waiting for backend Part C | |
+| B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E | |
+| B4 catalogue, pricing, media, CMS, search | waiting for backend Parts F and G | |
+| B5 audit, lists, exports | waiting for backend Part H | |
+| C1 e2e:real at every push | pending | |
+| C2 e2e:ratelimit after each fast-forward | pending | |
+| C3 e2e:u6 from the first B0 | waiting for B0 | |
+| D closing pass 6 | waiting for B5 | |
+| next | Part A | A1, then A2 |
