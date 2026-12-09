@@ -15,6 +15,7 @@ import { renderWithProviders } from '@/tests/render';
 
 import { ProductTiers } from '../catalog/products/tabs/pricing/tiers-and-explain';
 
+import { redemptionWords } from './coupon-dialogs';
 import { DeliveryScreen } from './delivery-screen';
 import { PriceListsScreen } from './price-lists-screen';
 import { PricingSettingsPanel } from './pricing-settings-panel';
@@ -358,6 +359,15 @@ describe('PricingSettingsPanel', () => {
         sellerStateCode: 'MH',
         roundTotalToRupee: false,
       }),
+    );
+  });
+});
+
+describe("a coupon's redemptions in words (U6)", () => {
+  it('leaves out the zero counts the API always sends, and says None yet when all are zero', () => {
+    expect(redemptionWords({ reserved: 0, confirmed: 0, released: 0 })).toBe('None yet');
+    expect(redemptionWords({ reserved: 1, confirmed: 3, released: 0 })).toBe(
+      '1 reserved, 3 confirmed',
     );
   });
 });

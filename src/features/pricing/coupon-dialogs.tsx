@@ -406,6 +406,17 @@ export function GenerateDialog({ onClose, onDone }: { onClose(): void; onDone():
   );
 }
 
+/**
+ * A coupon's redemptions by status in words ("3 confirmed, 1 reserved"), or "None yet". The API
+ * always sends all three counts, zeros included (`couponRedemptionService.countFor`, U6).
+ */
+export function redemptionWords(counts: Record<string, number> | null | undefined): string {
+  const used = Object.entries(counts ?? {}).filter(([, count]) => count > 0);
+  return used.length === 0
+    ? 'None yet'
+    : used.map(([status, count]) => `${count} ${status.toLowerCase()}`).join(', ');
+}
+
 export function CouponSheet({
   id,
   onClose,
@@ -473,13 +484,7 @@ export function CouponSheet({
                 {coupon.data.endsAt ? formatDateTime(coupon.data.endsAt) : 'no end'}
               </dd>
               <dt className="text-muted-foreground">Redemptions</dt>
-              <dd>
-                {Object.entries(coupon.data.redemptions ?? {}).length === 0
-                  ? 'None yet'
-                  : Object.entries(coupon.data.redemptions)
-                      .map(([status, count]) => `${count} ${status.toLowerCase()}`)
-                      .join(', ')}
-              </dd>
+              <dd>{redemptionWords(coupon.data.redemptions)}</dd>
             </dl>
             <section aria-labelledby="redemptions" className="flex flex-col gap-2">
               <h3 id="redemptions" className="text-sm font-semibold">
