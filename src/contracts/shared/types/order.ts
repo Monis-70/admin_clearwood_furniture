@@ -1,10 +1,12 @@
 import type {
+  AuthRealm,
   CancelBlockedReason,
   CheckoutStep,
   CheckoutUnavailableCode,
   CodGuestVerificationMode,
   CodPayoutMethod,
   FulfillmentStatus,
+  OrderAction,
   OrderChannel,
   OrderStatus,
   PaymentAttentionKind,
@@ -97,10 +99,24 @@ export interface OrderTimelineEntryDto {
   id: string;
   fromStatus: OrderStatus | null;
   toStatus: OrderStatus;
+  /**
+   * A-200: what the entry's writer noted. A shopper (`GET /me/orders/{orderNumber}/timeline`,
+   * `POST /orders/track`) reads it only when `noteIsCustomerVisible`, else null; staff read all.
+   */
   note: string | null;
   actorType: string;
+  /**
+   * A-200: who wrote the entry; null for a shopper on every entry the customer did not write, and
+   * on `POST /orders/track` null on every entry, the customer's own too.
+   */
   actorName: string | null;
   isCustomerVisible: boolean;
+  /**
+   * A-200: whether the customer reads `note`: the customer or the shop itself wrote it, or staff
+   * chose to show it. A note staff wrote is for the team unless they did; an unmarked cancellation
+   * (staff cancels were written by the system before) only when the customer cancelled.
+   */
+  noteIsCustomerVisible?: boolean;
   createdAt: string;
 }
 
@@ -149,7 +165,10 @@ export interface OrderDto {
   placedAt: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
-  /** Why the order WAS cancelled (a refund reason code), once it is. */
+  /**
+   * Why the order WAS cancelled (a refund reason code), once it is. A-200: a shopper reads it only
+   * when they cancelled the order themselves, or staff chose to show them why; else null.
+   */
   cancelReason: string | null;
   /**
    * BC-9: whether `POST /me/orders/{orderNumber}/cancel` would accept this order now - the same
@@ -627,6 +646,39 @@ export interface PaymentAttentionOutboxDto extends PaymentAttentionEntryBase {
   failedAt: string;
 }
 
+/**
+ * A-020 (lead decision D5): SIGN_IN_MANY_CLIENTS - an account that saw failed sign-ins from more
+ * than `LOGIN_ALARM_CLIENTS` browsers or networks within `LOGIN_ALARM_WINDOW_MINUTES`. Nobody is
+ * locked out: each client is slowed down on its own. Listed for `LOGIN_THROTTLE_DECAY_HOURS`
+ * after the alarm, or until a super admin clears the account's sign-in blocks. `orderId` and
+ * `orderNumber` are null; `canRetry` is false.
+ */
+export interface PaymentAttentionSignInDto extends PaymentAttentionEntryBase {
+  realm: AuthRealm;
+  /** The AdminUser or Customer id: the admin user's or the customer's page. */
+  accountId: string;
+  /** Who the account is, in words: its email, else its phone; null when it no longer has one. */
+  account: string | null;
+  /** How many clients had failed within the window when the alarm sounded. */
+  clients: number;
+  /** When it last sounded (it sounds again each window while the failures go on). */
+  raisedAt: string;
+}
+
+/**
+ * A-020 (lead decision D5): OTP_CEILING_REACHED - a number or address sent the hourly ceiling of
+ * one-time codes (`OTP_DESTINATION_MAX_PER_HOUR`) in the last hour, from every client together;
+ * each requester also has budgets of its own, so this took several. Nobody can get a code for it
+ * until the hour has passed. Listed while it lasts; `orderId` and `orderNumber` are null.
+ */
+export interface PaymentAttentionOtpDto extends PaymentAttentionEntryBase {
+  /** The phone number (digits) or email address. */
+  destination: string;
+  /** Codes sent to it in the last hour. */
+  sent: number;
+  ceiling: number;
+}
+
 /** `GET /api/v1/admin/payments/attention` (BC-40). */
 export interface PaymentAttentionDto {
   refunds: PaymentAttentionRefundDto[];
@@ -639,7 +691,17 @@ export interface PaymentAttentionDto {
   cod: PaymentAttentionCodDto[];
   /** A-129: background updates that failed on every attempt, newest first (at most 100). */
   outbox: PaymentAttentionOutboxDto[];
-  /** Every entry above. */
+  /**
+   * A-020: accounts failing to sign in from many clients - an admin account's only to staff
+   * holding `system.user.read`, a customer's only to staff holding `order.customer.read`.
+   */
+  signIns: PaymentAttentionSignInDto[];
+  /**
+   * A-020: numbers and addresses at the hourly ceiling of one-time codes - only to staff holding
+   * `order.customer.read` (a number or address is personal data).
+   */
+  oneTimeCodes: PaymentAttentionOtpDto[];
+  /** Every entry above that this viewer sees. */
   total: number;
 }
 
@@ -759,4 +821,15 @@ export interface AdminOrderDetailDto extends AdminOrderRowDto {
   refunds: RefundDto[];
   timeline: OrderTimelineEntryDto[];
   integrity: LedgerCheckDto;
+  /**
+   * D10 (UX-03, BC-49): what the admin can do to this order now, from the same tables and rules
+   * the routes enforce. A hint: a change in between still answers with the route's refusal.
+   */
+  allowedActions?: OrderAllowedAction[];
+}
+
+/** D10: one action the admin can take now; CHANGE_STATUS names the statuses it may set. */
+export interface OrderAllowedAction {
+  action: OrderAction;
+  toStatuses?: OrderStatus[];
 }

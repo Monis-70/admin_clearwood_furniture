@@ -18,11 +18,12 @@ import { paymentsRoutes } from '@/lib/api/routes/payments';
 import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
-import { ORDER_MONEY_ERRORS } from './error-words';
+import { ORDER_MONEY_ERRORS, PARCEL_ERRORS } from './error-words';
 import { readNdr, readShipment, type NdrRow } from './shipment-wire';
 
 // Every orders screen and dialog reads through this module, so its refusals have words there.
 registerErrorRules(ORDER_MONEY_ERRORS);
+registerErrorRules(PARCEL_ERRORS);
 
 export interface OrderListQuery {
   page: number;

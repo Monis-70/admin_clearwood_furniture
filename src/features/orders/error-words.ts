@@ -2,6 +2,8 @@ import type { ErrorRule } from '@/lib/api/error-messages';
 import type { ApiError } from '@/lib/api/errors';
 import { formatDateTime } from '@/lib/format/datetime';
 
+import { SHIPMENT_STATUS } from './model';
+
 const detail = (error: ApiError, key: string): unknown =>
   error.details && typeof error.details === 'object'
     ? (error.details as Record<string, unknown>)[key]
@@ -137,5 +139,68 @@ export const ORDER_MONEY_ERRORS: Readonly<Record<string, ErrorRule>> = {
     message: 'Reconciliation is already running. Try again in a minute.',
     action: 'wait',
     tone: 'info',
+  },
+};
+
+const statusWords = (status: unknown): string | null =>
+  typeof status === 'string' ? (SHIPMENT_STATUS[status]?.label ?? status).toLowerCase() : null;
+
+/**
+ * The parcel refusals of backend Part B (7368b77, a3f689c, cee0d24, 55d03fc, 63c8ac3, 332888c),
+ * in the handoff's words. A parcel that moved under the operator, a tracking number or pickup
+ * already booked, or a failed delivery already settled all say what it is now, then reload.
+ */
+export const PARCEL_ERRORS: Readonly<Record<string, ErrorRule>> = {
+  SHIPMENT_CHANGED: {
+    title: 'The parcel changed',
+    message: 'This parcel changed while you were working on it. Reload and try again.',
+    fromDetails: (error) => {
+      const now = statusWords(detail(error, 'actual'));
+      return now
+        ? `This parcel changed while you were working on it: it is ${now} now. Reload and try again.`
+        : null;
+    },
+    action: 'reload',
+    tone: 'warning',
+  },
+  AWB_ALREADY_ASSIGNED: {
+    title: 'Tracking number already on the parcel',
+    message: 'This parcel already has a tracking number.',
+    fromDetails: (error) => {
+      const awb = detail(error, 'awbNumber');
+      return typeof awb === 'string' ? `This parcel already has tracking number ${awb}.` : null;
+    },
+    action: 'reload',
+    tone: 'info',
+  },
+  PROVIDER_OPERATION_DUPLICATE: {
+    title: 'Pickup already booked',
+    message: 'This pickup is already booked for that day. Choose another day to move it.',
+    action: 'fix-input',
+    tone: 'info',
+  },
+  NDR_NOT_ACTIONABLE: {
+    title: 'Nothing left to decide',
+    message: 'There is no failed delivery left to decide on this parcel. Reload the order.',
+    fromDetails: (error) => {
+      const now = statusWords(detail(error, 'shipmentStatus'));
+      return now
+        ? `This parcel is ${now} now, so there is no failed delivery left to decide. Reload the order.`
+        : null;
+    },
+    action: 'reload',
+    tone: 'info',
+  },
+  NDR_ALREADY_RESOLVED: {
+    title: 'Already decided',
+    useServerMessage: true,
+    action: 'reload',
+    tone: 'info',
+  },
+  SHIPPING_PROVIDER_DISABLED: {
+    title: 'Courier not available',
+    message: "This courier can't be used here. Choose another, or ship it by hand.",
+    action: 'fix-input',
+    tone: 'warning',
   },
 };

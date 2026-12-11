@@ -64,7 +64,11 @@ export interface LineBreakdown {
 export interface PriceBreakdown {
   currency: 'INR';
   lines: LineBreakdown[];
-  /** Cart-level components: cart discounts, coupon, shipping, rounding. */
+  /**
+   * Cart-level components: cart discounts, coupon, shipping, rounding. BC-44: free delivery is a
+   * zero-amount SHIPPING component (`SHIP_<method>`, `meta.free` THRESHOLD, COUPON or RATE); there
+   * is none when there is no delivery at all (no rate, or SELF_PICKUP).
+   */
   components: PriceComponent[];
   subtotalPaise: number;
   discountPaise: number;
@@ -339,6 +343,24 @@ export interface ServiceabilityResult {
   etaMinDays: number | null;
   etaMaxDays: number | null;
   matchedBy: 'PINCODE' | 'RANGE' | 'DEFAULT' | 'NONE';
+}
+
+/**
+ * A-152 - one pincode range as `GET`, `POST`, `PATCH /admin/pricing/shipping-pincode-ranges`
+ * answer it. Where a pincode has no row of its own, the narrowest range holding it decides its
+ * zone, the newest of equal widths.
+ */
+export interface ShippingPincodeRangeDto {
+  id: string;
+  zoneId: string;
+  zoneCode: string;
+  zoneName: string;
+  fromPincode: string;
+  toPincode: string;
+  stateCode: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One step of the admin simulator trace: every candidate rule and why it did or did not apply. */

@@ -102,6 +102,12 @@ export interface AdminCustomerSummaryDto {
 export interface AdminCustomerDto extends AdminCustomerSummaryDto {
   marketingOptIn: boolean;
   acceptsWhatsapp: boolean;
+  /**
+   * A-020: when the latest sign-in cooldown on this account ends - on ONE browser or network,
+   * which may not be the customer's; null when none is running. The account itself is never
+   * locked: every other device signs in as usual. Each cooldown is in
+   * `GET /admin/customers/{id}/sign-in-throttles`.
+   */
   lockedUntil: string | null;
   /** Why an admin last blocked or unblocked the account, and when. */
   statusReason: string | null;
@@ -200,4 +206,38 @@ export interface OtpRequestResponse {
   resendAfterSeconds: number;
   /** Development convenience only — never present when NODE_ENV=production. */
   devCode?: string;
+}
+
+/**
+ * A-020 (lead decision D5): the `details` of 429 SIGN_IN_COOLDOWN. A sign-in (both realms), a
+ * one-time-code sign-in and the password check of change-password and close-account answer it
+ * while this browser or network is cooling down on the account - never the account itself, which
+ * signs in as usual from anywhere else. `Retry-After` carries the same seconds.
+ */
+export interface SignInCooldownDetails {
+  retryAfterSeconds: number;
+  /** When the cooldown ends (ISO 8601). */
+  until: string;
+}
+
+/**
+ * A-020 (ADM-45): one browser or network's sign-in throttle on an account
+ * (`GET /admin/users/{id}/sign-in-throttles`, `GET /admin/customers/{id}/sign-in-throttles`).
+ */
+export interface SignInThrottleDto {
+  id: string;
+  /** The client: an IPv4 address, or an IPv6 /64 such as `2001:db8:1:2::/64`. */
+  client: string;
+  /** Failed attempts counted since its last cooldown (up to `LOGIN_MAX_ATTEMPTS`). */
+  failures: number;
+  /** Cooldowns served since its last success or 24 quiet hours; the next is 2^level minutes. */
+  level: number;
+  /** When its running cooldown ends; null when none is running. */
+  cooldownUntil: string | null;
+  lastFailureAt: string | null;
+}
+
+/** A-020: `DELETE /admin/{users|customers}/{id}/sign-in-throttles` - how many were cleared. */
+export interface SignInThrottlesClearedDto {
+  cleared: number;
 }

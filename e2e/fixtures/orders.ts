@@ -3697,6 +3697,9 @@ function attentionOf(w: World): PaymentAttentionDto {
     orders: [],
     cod,
     outbox: [],
+    // A-020 (86dba3f, 0f01162): the D1 groups; this world has no sign-in alarm or code ceiling.
+    signIns: [],
+    oneTimeCodes: [],
   };
   return { ...queue, total: Object.values(queue).reduce((n, entries) => n + entries.length, 0) };
 }

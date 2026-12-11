@@ -84,6 +84,23 @@ describe('describeError', () => {
     expect(result.message).toContain('15:42 IST');
   });
 
+  it('says how long a sign-in cooldown lasts, once, and who can clear it (A-020)', () => {
+    const cooldown = (seconds: number) =>
+      describeError(
+        error(429, 'SIGN_IN_COOLDOWN', 'Too many failed attempts.', {
+          retryAfterSeconds: seconds,
+          details: { retryAfterSeconds: seconds, until: '2026-12-11T10:12:00.000Z' },
+        }),
+      );
+    expect(cooldown(125).title).toBe('Too many attempts');
+    expect(cooldown(125).message).toBe(
+      'Too many attempts from this device. Please try again in 3 minutes, or ask a super admin to clear it.',
+    );
+    expect(cooldown(45).message).toBe(
+      'Too many attempts from this device. Please try again in a minute, or ask a super admin to clear it.',
+    );
+  });
+
   it('handles non-API errors and aborts', () => {
     expect(describeError(new Error('boom')).title).toBe('Something went wrong');
     expect(describeError(Object.assign(new Error('x'), { name: 'AbortError' })).title).toBe(

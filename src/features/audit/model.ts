@@ -22,6 +22,10 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   IMPORT: 'Imported',
   PUBLISH: 'Published',
   UNPUBLISH: 'Unpublished',
+  // A-020 (c5fc753, 77be6e0): sign-in cooldowns, the many-clients alarm, a super admin's clear.
+  SIGN_IN_THROTTLED: 'Sign-in slowed down',
+  SIGN_IN_ALARM: 'Sign-in failures from many devices',
+  SIGN_IN_THROTTLE_CLEARED: 'Sign-in blocks cleared',
 };
 
 export const AUDIT_SEVERITY: StatusRegistry<AuditSeverity> = {

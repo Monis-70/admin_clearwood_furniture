@@ -49,7 +49,7 @@ export function readShipment(raw: unknown, orderNumber?: string): ShipmentDto {
 }
 
 /** A delivery problem as the screens read it: the order by number when known, else by id. */
-export interface NdrRow extends Omit<NdrRecordDto, 'orderNumber'> {
+export interface NdrRow extends Omit<NdrRecordDto, 'orderNumber' | 'orderId'> {
   orderNumber: string | null;
   orderId: string | null;
 }

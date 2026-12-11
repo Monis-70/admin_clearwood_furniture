@@ -2,10 +2,9 @@ import { z } from 'zod';
 
 import {
   COD_PAYOUT_METHODS,
-  COURIER_STRATEGIES,
   DOCUMENT_TYPES,
   NDR_ACTIONS,
-  NDR_POLICIES,
+  NDR_STATUSES,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_EVENTS,
   PACKAGING_TYPES,
@@ -14,10 +13,14 @@ import {
   RETURN_REASONS,
   RETURN_RESOLUTIONS,
   RETURN_STATUSES,
+  SHIPMENT_ACTIONS,
+  SHIPMENT_DIRECTIONS,
+  SHIPMENT_EVENT_SOURCES,
   SHIPMENT_STATUSES,
   SHIPPING_PROVIDER_DRIVERS,
 } from '../enums';
 import { istInstantSchema, istRangeEndSchema, istRangeStartSchema } from '../time';
+import type { NdrActionResultDto, NdrRecordDto, ShipmentDto } from '../types/fulfilment';
 
 import { indianPhoneSchema, pincodeSchema, stateCodeSchema } from './cart';
 import { booleanQuerySchema, idSchema, listQuerySchema, paiseSchema } from './common';
@@ -47,6 +50,33 @@ export const shipmentPackageSchema = z.object({
   packagingType: z.enum(PACKAGING_TYPES).optional(),
 });
 
+/**
+ * B4 (UX-46) - a docket or air waybill number as couriers print it, trimmed and upper-cased
+ * (couriers read them without regard to case, and the same docket typed twice must compare equal):
+ * a letter or a digit first, then letters, digits, spaces and `. / _ -`.
+ */
+export const awbNumberSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(3)
+  .max(60)
+  .regex(
+    /^[A-Z0-9][A-Z0-9 ./_-]*$/,
+    'An AWB is letters, digits, spaces and . / _ - only, starting with a letter or a digit',
+  );
+
+/** B4 - the page where the customer follows a hand-arranged parcel: an https link only. */
+export const trackingUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .url()
+  .refine((value) => /^https:\/\//i.test(value), 'A tracking link must start with https://');
+
+/** B4 - the fields that book a manual parcel in the same call that drafts it. */
+const ONE_STEP_BOOKING = ['courierName', 'awbNumber', 'trackingUrl'] as const;
+
 export const shipmentCreateSchema = z
   .object({
     /** Omitted means "everything still unfulfilled". */
@@ -56,11 +86,55 @@ export const shipmentCreateSchema = z
     package: shipmentPackageSchema.optional(),
     /** Skip the provider entirely and record a shipment somebody arranged by hand. */
     manual: z.boolean().default(false),
+    /**
+     * B4 (UX-46) - a manual parcel booked in the same call: the courier it went with and its docket
+     * (both or neither), and optionally where the customer can follow it. The parcel is then
+     * packed and booked at once (AWB_ASSIGNED); without them it stays a DRAFT for the AWB route.
+     */
+    courierName: z.string().trim().min(2).max(80).optional(),
+    awbNumber: awbNumberSchema.optional(),
+    trackingUrl: trackingUrlSchema.optional(),
     courierId: z.string().trim().max(60).optional(),
     note: z.string().trim().max(500).optional(),
   })
   .strict();
 export type ShipmentCreateInput = z.infer<typeof shipmentCreateSchema>;
+
+/**
+ * B4 (UX-46) - what `POST /admin/orders/{orderNumber}/shipments` validates: the object above, and
+ * the one-step booking's rule - `courierName` and `awbNumber` together (a `trackingUrl` with
+ * them), and only on a manual shipment; each refusal names its field. Kept apart so
+ * `shipmentCreateSchema` stays an object a form can extend.
+ */
+export const shipmentCreateBodySchema = shipmentCreateSchema.superRefine((value, ctx) => {
+  const booking = ONE_STEP_BOOKING.filter((key) => value[key] !== undefined);
+  if (booking.length === 0) return;
+
+  if (!value.manual) {
+    for (const key of booking) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [key],
+        message: 'Only a manual shipment is booked here: a courier booking assigns its own AWB',
+      });
+    }
+    return;
+  }
+  if (!value.courierName) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['courierName'],
+      message: 'An AWB needs the courier it belongs to',
+    });
+  }
+  if (!value.awbNumber) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['awbNumber'],
+      message: 'A courier and a tracking link go with the AWB they belong to',
+    });
+  }
+});
 
 export const serviceabilityQuerySchema = z
   .object({
@@ -77,8 +151,11 @@ export type ServiceabilityQuery = z.infer<typeof serviceabilityQuerySchema>;
 export const assignAwbSchema = z
   .object({
     courierId: z.string().trim().min(1).max(60).optional(),
-    /** Recording an AWB that was arranged outside the system. */
-    manualAwb: z.string().trim().min(3).max(60).optional(),
+    /**
+     * Recording an AWB that was arranged outside the system: trimmed and upper-cased, as the
+     * one-step booking keeps it (B4).
+     */
+    manualAwb: awbNumberSchema.optional(),
     manualCourierName: z.string().trim().min(2).max(80).optional(),
   })
   .strict()
@@ -117,7 +194,11 @@ export const shipmentStatusSchema = z
     status: z.enum(SHIPMENT_STATUSES),
     description: z.string().trim().max(500).optional(),
     location: z.string().trim().max(120).optional(),
-    /** When it happened: a date-time without a zone is IST, a date-only day 00:00 IST. */
+    /**
+     * When it happened (A-090): the parcel's dated column (`shippedAt`, `deliveredAt`,
+     * `cancelledAt`) and its timeline take it. A date-time without a zone is IST, a date-only day
+     * 00:00 IST; the route refuses a moment more than 5 minutes ahead of the server.
+     */
     occurredAt: istInstantSchema.optional(),
     isCustomerVisible: z.boolean().default(true),
   })
@@ -149,6 +230,134 @@ export const shipmentNumberParamSchema = z.object({
 });
 export type ShipmentNumberParam = z.infer<typeof shipmentNumberParamSchema>;
 
+/** `GET /track/shipments/{awb}`: a tracking number as a courier writes it, 3 to 60 characters. */
+export const awbParamSchema = z.object({ awb: z.string().trim().min(3).max(60) });
+export type AwbParam = z.infer<typeof awbParamSchema>;
+
+const isoInstantSchema = z.string().datetime();
+
+/**
+ * BC-47 - `PublicShipmentTrackingDto` (`@shared/types/fulfilment`), what anyone holding a tracking
+ * number is answered. Strict: nothing that identifies the buyer may appear in it.
+ */
+export const publicShipmentTrackingDtoSchema = z
+  .object({
+    awbNumber: z.string(),
+    status: z.enum(SHIPMENT_STATUSES),
+    courierName: z.string().nullable(),
+    estimatedDeliveryAt: isoInstantSchema.nullable(),
+    deliveredAt: isoInstantSchema.nullable(),
+    trackingUrl: trackingUrlSchema.nullable(),
+    timeline: z.array(
+      z
+        .object({
+          status: z.enum(SHIPMENT_STATUSES).nullable(),
+          description: z.string(),
+          location: z.string().nullable(),
+          occurredAt: isoInstantSchema,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+/**
+ * BC-65 - the Zod twin of `ShipmentDto` (`@shared/types/fulfilment`): what every admin route that
+ * answers a parcel answers - `GET /admin/shipments` and `/{shipmentNumber}`, each write (the draft
+ * and the one-dialog booking, AWB, pickup, status, sync, cancel) and an order's parcels. Strict,
+ * and it requires every field the type names, those the type keeps optional too: the admin routes
+ * send them all.
+ */
+export const shipmentItemDtoSchema = z
+  .object({
+    id: idSchema,
+    orderItemId: idSchema,
+    sku: z.string(),
+    productName: z.string(),
+    variantName: z.string().nullable(),
+    qty: z.number().int().min(1),
+  })
+  .strict();
+
+export const shipmentEventDtoSchema = z
+  .object({
+    id: idSchema,
+    status: z.enum(SHIPMENT_STATUSES).nullable(),
+    providerStatus: z.string().nullable(),
+    providerStatusCode: z.string().nullable(),
+    description: z.string(),
+    location: z.string().nullable(),
+    source: z.enum(SHIPMENT_EVENT_SOURCES),
+    occurredAt: isoInstantSchema,
+    isCustomerVisible: z.boolean(),
+  })
+  .strict();
+
+export const shipmentPackageDtoSchema = z
+  .object({
+    weightGrams: z.number().int().min(0),
+    lengthMm: z.number().int().min(0),
+    widthMm: z.number().int().min(0),
+    heightMm: z.number().int().min(0),
+    packageCount: z.number().int().min(0),
+    packagingType: z.enum(PACKAGING_TYPES),
+    declaredValuePaise: paiseSchema,
+  })
+  .strict();
+
+export const shipmentAllowedActionSchema = z
+  .object({
+    action: z.enum(SHIPMENT_ACTIONS),
+    toStatuses: z.array(z.enum(SHIPMENT_STATUSES)).optional(),
+  })
+  .strict();
+
+export const shipmentDtoSchema = z
+  .object({
+    id: idSchema,
+    shipmentNumber: z.string(),
+    orderId: idSchema,
+    orderNumber: z.string(),
+    direction: z.enum(SHIPMENT_DIRECTIONS),
+    status: z.enum(SHIPMENT_STATUSES),
+    providerCode: z.string(),
+    providerOrderId: z.string().nullable(),
+    providerShipmentId: z.string().nullable(),
+    providerCourierId: z.string().nullable(),
+    providerCourierName: z.string().nullable(),
+    awbNumber: z.string().nullable(),
+    providerStatus: z.string().nullable(),
+    providerStatusCode: z.string().nullable(),
+    isCod: z.boolean(),
+    codAmountPaise: paiseSchema,
+    shippingCostPaise: paiseSchema,
+    package: shipmentPackageDtoSchema,
+    pickupLocationCode: z.string().nullable(),
+    pickupScheduledAt: isoInstantSchema.nullable(),
+    pickupTokenNumber: z.string().nullable(),
+    estimatedDeliveryAt: isoInstantSchema.nullable(),
+    shippedAt: isoInstantSchema.nullable(),
+    deliveredAt: isoInstantSchema.nullable(),
+    cancelledAt: isoInstantSchema.nullable(),
+    cancelReason: z.string().nullable(),
+    labelDocumentId: z.string().nullable(),
+    manifestDocumentId: z.string().nullable(),
+    lastSyncedAt: isoInstantSchema.nullable(),
+    items: z.array(shipmentItemDtoSchema),
+    events: z.array(shipmentEventDtoSchema),
+    version: z.number().int().min(0),
+    createdAt: isoInstantSchema,
+    trackingUrl: trackingUrlSchema.nullable(),
+    allowedActions: z.array(shipmentAllowedActionSchema),
+    courierName: z.string().nullable(),
+    weightGrams: z.number().int().min(0),
+    packageCount: z.number().int().min(0),
+    packagingType: z.enum(PACKAGING_TYPES),
+    internalNote: z.string().nullable(),
+    openNdrs: z.number().int().min(0),
+  })
+  .strict() satisfies z.ZodType<ShipmentDto>;
+
 /* --------------------------------------------------------------------- NDR */
 
 export const ndrListQuerySchema = listQuerySchema.extend({
@@ -168,6 +377,42 @@ export const ndrActionSchema = z
   })
   .strict();
 export type NdrActionInput = z.infer<typeof ndrActionSchema>;
+
+/**
+ * BC-66 - the Zod twin of `NdrRecordDto` (`@shared/types/fulfilment`): one row of
+ * `GET /admin/ndr`. Strict, and it requires every field the type names, those the type keeps
+ * optional too: the route sends them all, the deprecated `shipment` included.
+ */
+export const ndrRecordDtoSchema = z
+  .object({
+    id: idSchema,
+    shipmentId: idSchema,
+    shipmentNumber: z.string(),
+    orderNumber: z.string(),
+    awbNumber: z.string().nullable(),
+    reason: z.string(),
+    reasonCode: z.string().nullable(),
+    attemptCount: z.number().int().min(0),
+    status: z.enum(NDR_STATUSES),
+    actionTaken: z.enum(NDR_ACTIONS).nullable(),
+    actionNote: z.string().nullable(),
+    actedById: z.string().nullable(),
+    actedAt: isoInstantSchema.nullable(),
+    raisedAt: isoInstantSchema,
+    orderId: idSchema,
+    providerNdrId: z.string().nullable(),
+    createdAt: isoInstantSchema,
+    updatedAt: isoInstantSchema,
+    shipment: z
+      .object({ shipmentNumber: z.string(), awbNumber: z.string().nullable(), orderId: idSchema })
+      .strict(),
+  })
+  .strict() satisfies z.ZodType<NdrRecordDto>;
+
+/** BC-66 - `NdrActionResultDto`: what `POST /admin/ndr/{id}/action` answers. */
+export const ndrActionResultDtoSchema = ndrRecordDtoSchema
+  .extend({ providerAccepted: z.boolean() })
+  .strict() satisfies z.ZodType<NdrActionResultDto>;
 
 /* ----------------------------------------------------------------- returns */
 
@@ -328,28 +573,19 @@ export type DocumentListQuery = z.infer<typeof documentListQuerySchema>;
 
 /* ----------------------------------------------------- shipping settings */
 
+/**
+ * A-185 - `PUT /admin/shipping/settings`. Every field is read where it acts: the default courier is
+ * the one a shipment uses when it names none, the default pickup point the one it leaves from, and
+ * the return window the one the returns service enforces and the storefront shows. Cash on delivery
+ * is the payment settings' (A-037); the courier automation (a strategy, a priority list, an NDR
+ * policy, tracking polls, labels and manifests) arrives with Shiprocket in Phase 10, and nothing
+ * would read it before then, so nothing here accepts it.
+ */
 export const shippingSettingsSchema = z
   .object({
     defaultProviderCode: z.string().trim().toUpperCase().min(2).max(40).optional(),
-    manualFallbackEnabled: z.boolean().optional(),
-    autoAssignCourier: z.boolean().optional(),
-    courierStrategy: z.enum(COURIER_STRATEGIES).optional(),
-    courierPriority: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
-    defaultPickupLocationCode: z.string().trim().toUpperCase().max(40).nullish(),
-    codEnabled: z.boolean().optional(),
-    codMinOrderPaise: paiseSchema.optional(),
-    codMaxOrderPaise: paiseSchema.optional(),
-    returnPickupEnabled: z.boolean().optional(),
+    defaultPickupLocationCode: z.string().trim().toUpperCase().min(2).max(40).optional(),
     returnWindowDays: z.number().int().min(0).max(365).optional(),
-    ndrPolicy: z.enum(NDR_POLICIES).optional(),
-    autoGenerateLabel: z.boolean().optional(),
-    autoGenerateManifest: z.boolean().optional(),
-    autoInvoiceOnShip: z.boolean().optional(),
-    trackingSyncMinutes: z.number().int().min(5).max(1440).optional(),
-    providerMaxRetries: z.number().int().min(0).max(10).optional(),
-    providerRetryBackoffMs: z.number().int().min(100).max(60_000).optional(),
-    allowShipmentCancellation: z.boolean().optional(),
-    rtoRestockEnabled: z.boolean().optional(),
   })
   .strict();
 export type ShippingSettingsInput = z.infer<typeof shippingSettingsSchema>;

@@ -189,6 +189,65 @@ const PHASE_3: readonly (readonly [number, string, string, unknown, string, stri
   ],
 ];
 
+/** Backend Part B's parcel refusals (B0, ADM-04): [status, code, the API's sentence, details, title, words]. */
+const PART_B: readonly (readonly [number, string, string, unknown, string, string])[] = [
+  [
+    409,
+    'SHIPMENT_CHANGED',
+    'Shipment CW-1042/S01 is IN_TRANSIT now, not PICKED_UP.',
+    { shipmentNumber: 'CW-1042/S01', expected: 'PICKED_UP', actual: 'IN_TRANSIT' },
+    'The parcel changed',
+    'This parcel changed while you were working on it: it is in transit now. Reload and try again.',
+  ],
+  [
+    409,
+    'AWB_ALREADY_ASSIGNED',
+    'Shipment CW-1042/S01 already has AWB SFX778812.',
+    { awbNumber: 'SFX778812' },
+    'Tracking number already on the parcel',
+    'This parcel already has tracking number SFX778812.',
+  ],
+  [
+    409,
+    'PROVIDER_OPERATION_DUPLICATE',
+    'A pickup is already scheduled for 2026-12-12.',
+    null,
+    'Pickup already booked',
+    'This pickup is already booked for that day. Choose another day to move it.',
+  ],
+  [
+    422,
+    'NDR_NOT_ACTIONABLE',
+    'Shipment CW-1042/S01 is DELIVERED; this NDR cannot be acted on.',
+    { ndrId: 'ndr_1', shipmentNumber: 'CW-1042/S01', shipmentStatus: 'DELIVERED' },
+    'Nothing left to decide',
+    'This parcel is delivered now, so there is no failed delivery left to decide. Reload the order.',
+  ],
+  [
+    409,
+    'NDR_ALREADY_RESOLVED',
+    'This failed delivery was already settled.',
+    null,
+    'Already decided',
+    'This failed delivery was already settled.',
+  ],
+  [
+    422,
+    'SHIPPING_PROVIDER_DISABLED',
+    'Shipping provider MOCK is disabled.',
+    { provider: 'MOCK' },
+    'Courier not available',
+    "This courier can't be used here. Choose another, or ship it by hand.",
+  ],
+];
+
+describe('Part B parcel refusals (B0, ADM-04)', () => {
+  it.each(PART_B)('words %i %s for staff', (status, code, sentence, details, title, text) => {
+    const shown = describeError(refusal(status, code, sentence, details));
+    expect(shown.title).toBe(title);
+    expect(shown.message).toBe(text);
+  });
+});
 describe('Phase 3 money refusals (ADM-04)', () => {
   it.each(PHASE_3)('words %i %s for staff', (status, code, sentence, details, title, text) => {
     const shown = describeError(refusal(status, code, sentence, details));

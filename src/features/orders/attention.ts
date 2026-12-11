@@ -10,7 +10,7 @@ import { formatRupees } from '../catalog/model';
 import { attentionApi } from './api';
 import { ORDER_STATUS, PAYMENT_STATUS, REFUND_STATUS, RESERVATION_STATUS, viewHref } from './model';
 
-/** The 15 kinds of entry (PAYMENT_ATTENTION_KINDS), typed so a new kind needs words (ADM-10). */
+/** The 17 kinds of entry (PAYMENT_ATTENTION_KINDS), typed so a new kind needs words (ADM-10). */
 export const ATTENTION_KIND: Readonly<
   Record<PaymentAttentionKind, { label: string; tone: BadgeTone }>
 > = {
@@ -29,6 +29,9 @@ export const ATTENTION_KIND: Readonly<
   FOLLOW_UP_FAILING: { label: 'Steps after confirmation failing', tone: 'danger' },
   COD_UNCOLLECTED: { label: 'Cash not recorded', tone: 'warning' },
   OUTBOX_DEAD: { label: 'Background update failed', tone: 'danger' },
+  // A-020 (86dba3f, 0f01162).
+  SIGN_IN_MANY_CLIENTS: { label: 'Sign-in failures from many devices', tone: 'warning' },
+  OTP_CEILING_REACHED: { label: 'One-time codes used up for the hour', tone: 'warning' },
 };
 
 /** The API's groups, in its order, each with a heading. */

@@ -2,7 +2,6 @@ import type {
   CourierStrategy,
   DocumentType,
   NdrAction,
-  NdrPolicy,
   NdrStatus,
   NotificationChannel,
   NotificationEvent,
@@ -10,10 +9,12 @@ import type {
   PackagingType,
   ProviderFailureKind,
   ProviderOperationStatus,
+  ReturnAction,
   ReturnItemCondition,
   ReturnReason,
   ReturnResolution,
   ReturnStatus,
+  ShipmentAction,
   ShipmentDirection,
   ShipmentEventSource,
   ShipmentStatus,
@@ -182,6 +183,12 @@ export interface ShipmentPackageDto {
   declaredValuePaise: number;
 }
 
+/**
+ * BC-65 - what every admin route that answers a parcel answers: `GET /admin/shipments` and
+ * `/{shipmentNumber}`, each write (the draft and the one-dialog booking, AWB, pickup, status, sync,
+ * cancel) and an order's parcels (`GET /admin/orders/{orderNumber}/shipments`). Its Zod twin is
+ * `shipmentDtoSchema` (@shared/schemas/fulfilment).
+ */
 export interface ShipmentDto {
   id: string;
   shipmentNumber: string;
@@ -224,6 +231,32 @@ export interface ShipmentDto {
   events: ShipmentEventDto[];
   version: number;
   createdAt: string;
+  /** B4 (UX-46): where the customer follows a hand-arranged parcel, when staff gave a link. */
+  trackingUrl?: string | null;
+  /** D10 (UX-03, BC-49): what the admin can do to this parcel now, from the shipment table. */
+  allowedActions?: ShipmentAllowedAction[];
+  /**
+   * BC-65: the fields below are sent by every admin route too, as they were before BC-65
+   * (`shipmentDtoSchema` in @shared/schemas/fulfilment requires them). The courier's name, the
+   * same as `providerCourierName`: the one the courier gave, or staff for a hand-arranged parcel.
+   */
+  courierName?: string | null;
+  /** BC-65: the same as `package.weightGrams`. */
+  weightGrams?: number;
+  /** BC-65: the same as `package.packageCount`. */
+  packageCount?: number;
+  /** BC-65: the same as `package.packagingType`. */
+  packagingType?: PackagingType;
+  /** BC-65: the note staff kept on the parcel; never shown to the customer. */
+  internalNote?: string | null;
+  /** BC-65: the parcel's failed deliveries still waiting on a decision (OPEN or ACTION_REQUESTED). */
+  openNdrs?: number;
+}
+
+/** D10: one action the admin can take on a parcel now; CHANGE_STATUS names its statuses. */
+export interface ShipmentAllowedAction {
+  action: ShipmentAction;
+  toStatuses?: ShipmentStatus[];
 }
 
 /**
@@ -238,8 +271,51 @@ export interface ShipmentTrackingDto {
   estimatedDeliveryAt: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
+  /**
+   * B4 (UX-46): the courier's own tracking page for a hand-arranged parcel, an https link; null
+   * when staff gave none (track by `awbNumber` then).
+   */
+  trackingUrl?: string | null;
   items: { qty: number; sku: string; productName: string; variantName: string | null }[];
-  /** The customer-visible events, oldest first. */
+  /**
+   * The customer-visible events, oldest first, in the same words as `PublicShipmentTrackingDto`:
+   * an entry staff or the system wrote says the standard words for its status and no `location` (a
+   * cancel reason, a manual description or place, an NDR note never appear); a courier's scan
+   * keeps the courier's own words and place.
+   */
+  timeline: {
+    status: ShipmentStatus | null;
+    description: string;
+    location: string | null;
+    occurredAt: string;
+  }[];
+}
+
+/**
+ * BC-47 - exactly what `GET /track/shipments/{awb}` answers anyone holding the tracking number
+ * (`publicShipmentTrackingDtoSchema` in @shared/schemas/fulfilment): the parcel's progress and
+ * nothing that identifies the buyer - no shipment or order number, no items, no address, no name,
+ * no amount. `status` is any shipment status: on its way, delivered, coming back to us
+ * (RTO_INITIATED), back with us (RTO_DELIVERED), lost, or cancelled (CANCELLATION_REQUESTED,
+ * CANCELLED).
+ */
+export interface PublicShipmentTrackingDto {
+  awbNumber: string;
+  status: ShipmentStatus;
+  courierName: string | null;
+  estimatedDeliveryAt: string | null;
+  /** Set once the parcel was delivered. */
+  deliveredAt: string | null;
+  /**
+   * B4 (UX-46): the courier's own tracking page for a hand-arranged parcel, an https link; null
+   * when staff gave none.
+   */
+  trackingUrl: string | null;
+  /**
+   * The customer-visible events, oldest first. An entry staff or the system wrote says the standard
+   * words for its status and no `location` (a cancel reason, a manual description or place, an NDR
+   * note never appear); a courier's scan keeps the courier's own words and place.
+   */
   timeline: {
     status: ShipmentStatus | null;
     description: string;
@@ -250,6 +326,10 @@ export interface ShipmentTrackingDto {
 
 /* --------------------------------------------------------------------- NDR */
 
+/**
+ * BC-66 - one failed delivery waiting on, or given, a decision: what `GET /admin/ndr` answers per
+ * row. Its Zod twin is `ndrRecordDtoSchema` (@shared/schemas/fulfilment).
+ */
 export interface NdrRecordDto {
   id: string;
   shipmentId: string;
@@ -265,6 +345,28 @@ export interface NdrRecordDto {
   actedById: string | null;
   actedAt: string | null;
   raisedAt: string;
+  /** BC-66: the order the parcel belongs to (`GET /admin/orders/{id}`). */
+  orderId?: string;
+  /** BC-66: the courier's own id for this failed delivery; null for one recorded here. */
+  providerNdrId?: string | null;
+  /** BC-66: when the record was written. */
+  createdAt?: string;
+  /** BC-66: when the record last changed. */
+  updatedAt?: string;
+  /**
+   * BC-66: the parcel, as `GET /admin/ndr` answered it before BC-66.
+   * @deprecated Until Phase 8: read `shipmentNumber`, `awbNumber` and `orderId` instead.
+   */
+  shipment?: { shipmentNumber: string; awbNumber: string | null; orderId: string };
+}
+
+/** BC-66 - what `POST /admin/ndr/{id}/action` answers: the record, decided. */
+export interface NdrActionResultDto extends NdrRecordDto {
+  /**
+   * True when the courier accepted the decision. False when it could not act on one, or refused
+   * it: the decision is recorded all the same.
+   */
+  providerAccepted: boolean;
 }
 
 /* ----------------------------------------------------------------- returns */
@@ -317,6 +419,13 @@ export interface ReturnRequestDto {
   completedAt: string | null;
   createdAt: string;
   version: number;
+  /** D10 (UX-03, BC-49): what the admin can do to this return now, from the return table. */
+  allowedActions?: ReturnAllowedAction[];
+}
+
+/** D10: one action the admin can take on a return now. */
+export interface ReturnAllowedAction {
+  action: ReturnAction;
 }
 
 /* --------------------------------------------------------------- documents */
@@ -368,27 +477,24 @@ export interface NotificationLogDto {
 
 /* ------------------------------------------------------------- settings */
 
+/**
+ * A-185 - what `GET` and `PUT /admin/shipping/settings` answer: the values the server acts on, and
+ * what the two defaults may be set to. The courier automation (strategy, NDR policy, tracking
+ * polls) arrives with Shiprocket in Phase 10; cash on delivery is the payment settings'.
+ */
 export interface ShippingSettingsDto {
-  defaultProviderCode: string;
-  manualFallbackEnabled: boolean;
-  autoAssignCourier: boolean;
-  courierStrategy: CourierStrategy;
-  courierPriority: string[];
+  /** The courier a shipment uses when it names none; null when no usable courier is the default. */
+  defaultProviderCode: string | null;
+  /** The pickup point a shipment leaves from when it names none; null when none is set. */
   defaultPickupLocationCode: string | null;
-  codEnabled: boolean;
-  codMinOrderPaise: number;
-  codMaxOrderPaise: number;
-  returnPickupEnabled: boolean;
+  /** Days after delivery a customer may still return goods (`fulfilment.return_window_days`). */
   returnWindowDays: number;
-  ndrPolicy: NdrPolicy;
-  autoGenerateLabel: boolean;
-  autoGenerateManifest: boolean;
-  autoInvoiceOnShip: boolean;
-  trackingSyncMinutes: number;
-  providerMaxRetries: number;
-  providerRetryBackoffMs: number;
-  allowShipmentCancellation: boolean;
-  rtoRestockEnabled: boolean;
+  options: {
+    /** Couriers this server can use now (active, not on hold, never the demo one in production). */
+    providers: { code: string; name: string; driver: ShippingProviderDriver }[];
+    /** Active pickup points. */
+    pickupLocations: { code: string; name: string; city: string }[];
+  };
 }
 
 /* ---------------------------------------------------------- reconciliation */

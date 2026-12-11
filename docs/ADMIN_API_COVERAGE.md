@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `07d3c2e`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `64b1136`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-328 admin routes are mounted under `/api/v1/admin`; every one is classified. 297 have a screen, 31 are deliberately screen-less (§4).
+337 admin routes are mounted under `/api/v1/admin`; every one is classified. 306 have a screen, 31 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -25,7 +25,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 29 |
-| **Total** | | **328** |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 9 |
+| **Total** | | **337** |
 
 ## 2. Legend
 
@@ -51,7 +52,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/auth/forgot-password` | Email a reset token | — (public) | — | (none) → Forgot password | anyone | — | AU | **hold:email** | MAIL_DRIVER=log: the token is never delivered in production; rate limit: admin-forgot |
 | POST | `/auth/reset-password` | Redeem a reset/invite token | — (public) | — | (none) → Reset password | anyone | — | AU | **hold:email** | Tokens are only delivered by email; rate limit: admin-reset |
 
-### System · Admin users & roles (13)
+### System · Admin users & roles (15)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -61,6 +62,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/users/{id}` | Delete an admin account | `system.user.delete` | yes | /system/users → Delete admin | SA | Irreversible | D | **P1** ✓ | No restore endpoint |
 | POST | `/users/{id}/roles` | Replace an admin's role set | `system.user.update` + `system.role.read` | yes | /system/users → Change roles | SA | — | A | **P1** ✓ | Seeded and custom role codes are accepted; unknown or inactive roles are refused (422). Needs system.user.update + system.role.read, and you can only grant what you hold |
 | POST | `/users/{id}/password` | Set another admin's temporary password; ends their sessions and forces a change at next sign-in | `system.user.update` | yes | /system/users → Reset password | SA AD | Irreversible | A | **P1** ✓ | Not for your own account (use change-password). Only someone holding every permission the target holds, so a SUPER_ADMIN only by a SUPER_ADMIN (403 ADMIN_USER_NOT_MANAGEABLE). Audited CRITICAL |
+| GET | `/users/{id}/sign-in-throttles` | An admin's sign-in blocks: each browser or network, its failures and its cooldown | `system.user.read` | — | /system/users → Sign-in blocks | SA AD | — | L | **P10** | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it |
+| DELETE | `/users/{id}/sign-in-throttles` | Clear an admin's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /system/users → Clear sign-in blocks | any admin | Irreversible | D | **P10** | New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it |
 | GET | `/roles` | List roles (name, system flag, permission count) | `system.role.read` | — | /system/roles → Roles table | SA | — | L | **P1** ✓ |  |
 | GET | `/roles/{id}` | One role with the permission codes it grants | `system.role.read` | — | /system/roles?id= → Role details | SA | — | G | **P1** ✓ |  |
 | POST | `/roles` | Create a custom role | `system.role.create` | yes | /system/roles → New role | SA | — | C | **P1** ✓ | Custom roles are assignable (roleCodeSchema). You can only grant permissions you hold (403 ROLE_NOT_GRANTABLE) |
@@ -270,7 +273,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/pricing/customer-groups/{id}/members` | Add customers by id | `order.customer.update` | yes | /pricing/customer-groups?id= → Add members | SA AD OM | — | A | **P5** ✓ | No customer search API exists: ids must be pasted or picked from Carts |
 | DELETE | `/pricing/customer-groups/{id}/members` | Remove customers by id | `order.customer.update` | yes | /pricing/customer-groups?id= → Remove members | SA AD OM | — | A | **P5** ✓ |  |
 
-### Pricing · Delivery charges (13)
+### Pricing · Delivery charges (16)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -286,6 +289,9 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/pricing/shipping-pincodes` | Add a pincode to a zone | `pricing.tax.update` | yes | /pricing/delivery?zone= → Add pincode | SA AD | — | C | **P5** ✓ |  |
 | DELETE | `/pricing/shipping-pincodes/{id}` | Remove a pincode | `pricing.tax.update` | yes | /pricing/delivery?zone= → Remove pincode | SA AD | Irreversible | D | **P5** ✓ |  |
 | POST | `/pricing/shipping-pincode-ranges` | Add a pincode range to a zone | `pricing.tax.update` | yes | /pricing/delivery?zone= → Add range | SA AD | — | C | **P5** ✓ |  |
+| GET | `/pricing/shipping-pincode-ranges` | A zone's pincode ranges (zoneId), or the ranges holding a pincode in the order they apply | `pricing.tax.read` | — | /pricing/delivery?zone= → Ranges table | SA AD CM | — | L | **P10** | New at backend 9bcd3a5 (A-152, ADM-22, UX-72); pass 6 B1 builds it |
+| PATCH | `/pricing/shipping-pincode-ranges/{id}` | Edit a pincode range (version) | `pricing.tax.update` | yes | /pricing/delivery?zone= → Edit range | SA AD | — | U | **P10** | New at backend 9bcd3a5; 409 STALE_RESOURCE; pass 6 B1 builds it |
+| DELETE | `/pricing/shipping-pincode-ranges/{id}` | Delete a pincode range (its pincodes fall to the next range or the default zone) | `pricing.tax.update` | yes | /pricing/delivery?zone= → Delete range | SA AD | Irreversible | D | **P10** | New at backend 9bcd3a5; pass 6 B1 builds it |
 | POST | `/pricing/shipping-zones/{id}/pincodes/import` | Import pincodes from CSV (multipart "files" or csv field) | `pricing.tax.update` | yes | /pricing/delivery?zone= → Import pincodes | SA AD | — | UP | **P5** ✓ | Rate limited (pincode-import); rate limit: pincode-import |
 
 ### Catalog · Import & export (6)
@@ -416,13 +422,15 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/enquiries/{id}` | One enquiry with details and context | `lead.enquiry.read` | — | /enquiries?id= → Enquiry drawer | SA AD OM CO | — | G | **P8** ✓ |  |
 | PATCH | `/enquiries/{id}` | Move status, assign, add note (version) | `lead.enquiry.update` | yes | /enquiries?id= → Update status / Assign / Note | SA AD CO | — | U | **P8** ✓ | Changing the assignee needs lead.enquiry.assign; pick from GET /enquiries/assignees (eligible admins only, else 422) |
 
-### Customers (3)
+### Customers (5)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers/view?id= → Customer page | SA AD OM | — | G | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers/view?id= → Block… / Unblock… | SA AD OM | Reversible | U | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 (reason required, version last read) |
+| GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | `order.customer.read` | — | /customers/view?id= → Sign-in blocks | SA AD OM | — | L | **P10** | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it |
+| DELETE | `/customers/{id}/sign-in-throttles` | Clear a customer's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /customers/view?id= → Clear sign-in blocks | any admin | Irreversible | D | **P10** | New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it |
 
 ### Carts & wishlists (6)
 
@@ -435,7 +443,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/customers/{id}/cart` | A customer's active cart | `order.customer.read` | — | /carts?customer=, /customers/view?id= → Customer cart | SA AD OM | — | G | **P8** ✓ |  |
 | GET | `/wishlists/stats` | Most-wishlisted products and price-drop candidates | `order.customer.read` | — | /carts?tab=wishlists → Wishlist insights | SA AD OM | — | G | **P8** ✓ |  |
 
-### Orders (limited verification) (29)
+### Orders (limited verification) (31)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -443,6 +451,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/payments/attention` | Everything the server flags for a person: refunds, payout reversals, stock, partner payouts, payment events, orders whose follow-up fails and cash on delivery not recorded | `order.refund.read` | — | /orders/attention, dashboard → Needs attention | SA AD OM | — | L | **P9** ✓ | ADM-10 (BC-40, BC-41): typed from PaymentAttentionDto, grouped as the API groups it, the 14 kinds in staff words, each entry linked by orderId; canRetry false reads "Settled by the next check or by a person". Retry buttons wait for online payment (L3) |
 | GET | `/payments/settings` | Payment settings, with what this server can do (availability) | `payment.settings.read` | — | /orders/payment-settings → Payment settings | SA AD | — | G | **P9** ✓ | ADM-12 (A-037): every field is in effect; online-only fields are shown read-only while availability says so |
 | PUT | `/payments/settings` | Update payment settings | `payment.settings.update` | yes | /orders/payment-settings → Save settings | SA | — | u | **P9** ✓ | Only the fields that changed and this server can apply; 422 SETTING_NOT_AVAILABLE in its own words |
+| GET | `/shipping/settings` | Shipping settings: default courier and pickup point, the return window, and the usable options | `system.setting.read` | — | /orders/shipping-settings → Shipping settings | SA AD | — | G | **P10** | New at backend ab0d3e5 (A-185; system.setting.read); pass 6 B1 builds it |
+| PUT | `/shipping/settings` | Update the shipping settings | `system.setting.update` | yes | /orders/shipping-settings → Save settings | SA AD | — | u | **P10** | New at backend ab0d3e5 (system.setting.update); field refusals name details.field; pass 6 B1 builds it |
 | GET | `/orders/{id}` | Order with payments, allocations and ledger check | `order.order.read` | — | /orders/view?id= → Order detail | SA AD OM | — | G | **P9** ✓ |  |
 | GET | `/orders/{id}/ledger-check` | Does the order's money balance? | `order.order.read` | — | /orders/view?id= → Ledger check (advanced) | SA AD OM | — | G | **P9** ✓ |  |
 | POST | `/orders/{id}/status` | Guarded status transition | `order.order.update` | yes | /orders/view?id= → Change status | SA AD OM | — | A | **P9** ✓ | Allowed transitions live only in the backend state machine |

@@ -634,6 +634,8 @@ export const adminDataHandlers = [
         orders: [],
         cod: [],
         outbox: [],
+        signIns: [],
+        oneTimeCodes: [],
         total: 0,
       }),
     ),

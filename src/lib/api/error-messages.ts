@@ -99,6 +99,24 @@ const BY_CODE: Record<string, Rule> = {
     action: 'wait',
     tone: 'warning',
   },
+  // A-020 (c5fc753): a cooldown on this browser or network only, never the account; its wait is
+  // in the sentence, so no second hint follows it.
+  SIGN_IN_COOLDOWN: {
+    title: 'Too many attempts',
+    message:
+      'Too many attempts from this device. Please try again in a few minutes, or ask a super admin to clear it.',
+    fromDetails: (error) => {
+      const seconds =
+        (error.details as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds ??
+        error.retryAfterSeconds;
+      if (typeof seconds !== 'number' || seconds <= 0) return null;
+      const minutes = Math.ceil(seconds / 60);
+      const wait = minutes <= 1 ? 'in a minute' : `in ${minutes} minutes`;
+      return `Too many attempts from this device. Please try again ${wait}, or ask a super admin to clear it.`;
+    },
+    action: 'wait',
+    tone: 'warning',
+  },
   UNEXPECTED_RESPONSE: {
     title: 'Unexpected answer from the server',
     message:
@@ -533,7 +551,12 @@ export function describeError(error: unknown): ErrorPresentation {
     (useServer ? serverSentence : null) ??
     rule.message ??
     FALLBACK.message;
-  const hint = error.code === 'ACCOUNT_LOCKED' ? lockedHint(error) : waitHint(error);
+  const hint =
+    error.code === 'ACCOUNT_LOCKED'
+      ? lockedHint(error)
+      : error.code === 'SIGN_IN_COOLDOWN'
+        ? null
+        : waitHint(error);
   if (hint) message = `${message} ${hint}`;
 
   return {

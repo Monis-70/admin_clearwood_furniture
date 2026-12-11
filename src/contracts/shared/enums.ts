@@ -292,6 +292,16 @@ export const PAYMENT_ATTENTION_KINDS = [
    * that failed on every attempt it had (A-129).
    */
   'OUTBOX_DEAD',
+  /**
+   * A-020 (D5): failed sign-ins to one account from many browsers or networks within an hour.
+   * Nobody is locked out; each client is slowed down on its own.
+   */
+  'SIGN_IN_MANY_CLIENTS',
+  /**
+   * A-020 (D5): a number or address was sent the hourly ceiling of one-time codes
+   * (OTP_DESTINATION_MAX_PER_HOUR) from several clients; nobody can get a code for it this hour.
+   */
+  'OTP_CEILING_REACHED',
 ] as const;
 export type PaymentAttentionKind = (typeof PAYMENT_ATTENTION_KINDS)[number];
 export const PaymentAttentionKind = enumFrom(PAYMENT_ATTENTION_KINDS);
@@ -334,6 +344,28 @@ export type CancelBlockedReason = (typeof CANCEL_BLOCKED_REASONS)[number];
 export const CancelBlockedReason = enumFrom(CANCEL_BLOCKED_REASONS);
 export const isCancelBlockedReason = guard(CANCEL_BLOCKED_REASONS);
 
+/**
+ * D10 (UX-03, BC-49): what an admin can do to an order now. `AdminOrderDetailDto.allowedActions`
+ * lists one only while its route would accept it, from the rules the services enforce.
+ * CHANGE_STATUS: `POST /admin/orders/{id}/status` (with `toStatuses`, the statuses it may set);
+ * CANCEL: `POST /admin/orders/{id}/cancel`; REFUND: `POST /admin/orders/{orderNumber}/refunds`
+ * (which lines and how much the calculator still decides per request); SHIP: `POST
+ * /admin/orders/{orderNumber}/shipments`; RECORD_COD_COLLECTED: `POST
+ * /admin/orders/{id}/cod-collected`; ISSUE_INVOICE: `POST
+ * /admin/orders/{orderNumber}/documents/invoice` (once: never while an invoice exists).
+ */
+export const ORDER_ACTIONS = [
+  'CHANGE_STATUS',
+  'CANCEL',
+  'REFUND',
+  'SHIP',
+  'RECORD_COD_COLLECTED',
+  'ISSUE_INVOICE',
+] as const;
+export type OrderAction = (typeof ORDER_ACTIONS)[number];
+export const OrderAction = enumFrom(ORDER_ACTIONS);
+export const isOrderAction = guard(ORDER_ACTIONS);
+
 export const CHECKOUT_STEPS = ['CART', 'ADDRESS', 'REVIEW', 'PAYMENT', 'COMPLETE'] as const;
 export type CheckoutStep = (typeof CHECKOUT_STEPS)[number];
 export const CheckoutStep = enumFrom(CHECKOUT_STEPS);
@@ -370,6 +402,25 @@ export const SHIPMENT_STATUSES = [
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 export const ShipmentStatus = enumFrom(SHIPMENT_STATUSES);
 export const isShipmentStatus = guard(SHIPMENT_STATUSES);
+
+/**
+ * D10 (UX-03, BC-49): what an admin can do to a parcel now (`allowedActions` on the admin's
+ * shipment), from the shipment table and the rules the service enforces. CHANGE_STATUS: `POST
+ * /admin/shipments/{shipmentNumber}/status` (with `toStatuses`; never AWB_ASSIGNED or
+ * PICKUP_SCHEDULED, which only their own routes set, A-041); ASSIGN_AWB: `POST
+ * /admin/shipments/{shipmentNumber}/awb` (a parcel with no tracking number yet); SCHEDULE_PICKUP:
+ * `POST /admin/shipments/{shipmentNumber}/pickup` (a booked parcel, or one whose pickup day moves);
+ * CANCEL: `POST /admin/shipments/{shipmentNumber}/cancel` (stopped, or a stop asked of the courier).
+ */
+export const SHIPMENT_ACTIONS = [
+  'CHANGE_STATUS',
+  'ASSIGN_AWB',
+  'SCHEDULE_PICKUP',
+  'CANCEL',
+] as const;
+export type ShipmentAction = (typeof SHIPMENT_ACTIONS)[number];
+export const ShipmentAction = enumFrom(SHIPMENT_ACTIONS);
+export const isShipmentAction = guard(SHIPMENT_ACTIONS);
 
 /** Forward to the customer, or reverse back to us. */
 export const SHIPMENT_DIRECTIONS = ['FORWARD', 'REVERSE'] as const;
@@ -468,6 +519,16 @@ export const RETURN_STATUSES = [
 export type ReturnStatus = (typeof RETURN_STATUSES)[number];
 export const ReturnStatus = enumFrom(RETURN_STATUSES);
 export const isReturnStatus = guard(RETURN_STATUSES);
+
+/**
+ * D10 (UX-03, BC-49): what an admin can do to a return now (`allowedActions` on the admin's
+ * return), from the return table: APPROVE, REJECT, RECEIVE, INSPECT and COMPLETE, each the `POST
+ * /admin/returns/{returnNumber}/…` route of that name (`receive` for RECEIVE).
+ */
+export const RETURN_ACTIONS = ['APPROVE', 'REJECT', 'RECEIVE', 'INSPECT', 'COMPLETE'] as const;
+export type ReturnAction = (typeof RETURN_ACTIONS)[number];
+export const ReturnAction = enumFrom(RETURN_ACTIONS);
+export const isReturnAction = guard(RETURN_ACTIONS);
 
 export const RETURN_REASONS = [
   'DAMAGED_IN_TRANSIT',
@@ -1486,6 +1547,12 @@ export const AUDIT_ACTIONS = [
   'IMPORT',
   'PUBLISH',
   'UNPUBLISH',
+  /** A-020: a sign-in cooldown from its third level up, on one client of an account. */
+  'SIGN_IN_THROTTLED',
+  /** A-020: failed sign-ins to one account from more than LOGIN_ALARM_CLIENTS clients in a window. */
+  'SIGN_IN_ALARM',
+  /** A-020: a super admin (or `npm run auth:clear-lock`) cleared an account's sign-in throttles. */
+  'SIGN_IN_THROTTLE_CLEARED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AuditAction = enumFrom(AUDIT_ACTIONS);
