@@ -3158,5 +3158,22 @@ export function registerSystem(api: FakeApi): {
     return { data: view };
   });
   api.serve(endpoints.search.storefrontSearch, (call) => storefrontSearch(world, call));
+  // A-020 (77be6e0): an admin's sign-in blocks. No admin of this world is cooling down.
+  api.serve(endpoints.users.signInThrottles, (call) =>
+    world.users.some((u) => u.id === call.params.id)
+      ? paginate([], call, { defaultLimit: 25 })
+      : notFound('Admin user'),
+  );
+  api.serve(endpoints.users.clearSignInThrottles, (call) => {
+    if (call.account.roleCode !== 'SUPER_ADMIN') {
+      return {
+        status: 403,
+        error: { code: 'FORBIDDEN', message: 'Only a super admin can do this' },
+      };
+    }
+    return world.users.some((u) => u.id === call.params.id)
+      ? { data: { cleared: 0 } }
+      : notFound('Admin user');
+  });
   return { rebuilds: world.jobs, searchCounts: SEARCH_COUNTS };
 }

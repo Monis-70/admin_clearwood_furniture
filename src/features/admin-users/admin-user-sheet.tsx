@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 
 import type { AdminUserDto } from '@shared/types/auth';
@@ -27,6 +28,12 @@ import { PermissionMatrix } from '../roles/permission-matrix';
 import { usePermissionRegistry, useRoleDetails } from '../roles/queries';
 
 import { ADMIN_STATUS, isSuperAdmin } from './model';
+
+// A-020 (ADM-45): read only when the sheet opens, in its own chunk.
+const SignInBlocks = dynamic(
+  () => import('../sign-in-blocks/sign-in-blocks').then((m) => m.SignInBlocks),
+  { ssr: false },
+);
 
 function EffectivePermissions({ user }: { user: AdminUserDto }) {
   const { canCall } = usePermissions();
@@ -130,6 +137,7 @@ export function AdminUserSheet({
                     { label: 'Added', value: formatDateTime(user.createdAt) },
                   ]}
                 />
+                <SignInBlocks realm="ADMIN" accountId={user.id} />
               </TabsContent>
               <TabsContent value="permissions" className="pt-4">
                 <EffectivePermissions user={user} />

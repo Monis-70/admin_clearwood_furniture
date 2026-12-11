@@ -42,11 +42,6 @@ const REASONS: Record<
     title: 'Your account is not active',
     body: 'Contact a Super Admin to reactivate it.',
   },
-  locked: {
-    tone: 'warning',
-    title: 'Your account is temporarily locked',
-    body: 'Try again later.',
-  },
 };
 
 function isReason(value: string | null): value is SessionEndReason {

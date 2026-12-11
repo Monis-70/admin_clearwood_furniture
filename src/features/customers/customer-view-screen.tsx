@@ -39,6 +39,12 @@ const CartDetailSheet = dynamic(
   { ssr: false },
 );
 
+// A-020 (ADM-45): the account's sign-in blocks, in their own chunk.
+const SignInBlocks = dynamic(
+  () => import('../sign-in-blocks/sign-in-blocks').then((m) => m.SignInBlocks),
+  { ssr: false },
+);
+
 const BACK = { backHref: '/customers', backLabel: 'Back to customers' };
 
 export function CustomerViewScreen() {
@@ -164,7 +170,7 @@ function CustomerView({ id }: { id: string }) {
           <CardHeader>
             <CardTitle className="text-base">Account</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
             <KeyValueList
               items={[
                 {
@@ -186,9 +192,10 @@ function CustomerView({ id }: { id: string }) {
                 ...(c.lockedUntil && new Date(c.lockedUntil).getTime() > customer.dataUpdatedAt
                   ? [
                       {
-                        label: 'Sign-in locked until',
+                        // A-020 (77be6e0): one browser or network cools down; never the account.
+                        label: 'A device waits until',
                         value: formatDateTime(c.lockedUntil),
-                        hint: 'After too many failed sign-in attempts.',
+                        hint: 'One browser or network failed to sign in too often. The account is not locked: every other device signs in as usual.',
                       },
                     ]
                   : []),
@@ -200,6 +207,7 @@ function CustomerView({ id }: { id: string }) {
                 },
               ]}
             />
+            <SignInBlocks realm="CUSTOMER" accountId={c.id} />
           </CardContent>
         </Card>
         {showOrders || showCart ? (

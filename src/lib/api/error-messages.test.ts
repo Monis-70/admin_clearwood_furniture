@@ -75,15 +75,6 @@ describe('describeError', () => {
     ).toContain('about 10 minutes');
   });
 
-  it('explains a lockout with the unlock time in IST', () => {
-    const result = describeError(
-      error(401, 'ACCOUNT_LOCKED', 'Too many attempts', {
-        details: { lockedUntil: '2026-09-25T10:12:00.000Z' },
-      }),
-    );
-    expect(result.message).toContain('15:42 IST');
-  });
-
   it('says how long a sign-in cooldown lasts, once, and who can clear it (A-020)', () => {
     const cooldown = (seconds: number) =>
       describeError(

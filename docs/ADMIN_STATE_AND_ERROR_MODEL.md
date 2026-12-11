@@ -106,7 +106,8 @@ Client-side codes: `NETWORK_ERROR` (fetch failed / offline), `TIMEOUT` (AbortCon
 | 400 `REFRESH_TOKEN_IN_BODY_NOT_ALLOWED` | refresh | never sent by the admin |
 | 400 `MALFORMED_BODY`, `REQUEST_ABORTED`; 415 `UNSUPPORTED_CONTENT_ENCODING`, `UNSUPPORTED_CHARSET` | body parsers (backend 032a466; each was a 500) | "The request could not be read" with the staff sentence: reload and try again, and send the trace id if it keeps happening |
 | 401 `NOT_AUTHENTICATED`, `TOKEN_EXPIRED` | authenticate | one renewal attempt (A3) then sign-out |
-| 401 `TOKEN_INVALID`, `TOKEN_REUSE`, `ACCOUNT_DISABLED`, `ACCOUNT_LOCKED` | authenticate / refresh | sign-out with the specific reason |
+| 401 `TOKEN_INVALID`, `TOKEN_REUSE`, `ACCOUNT_DISABLED` | authenticate / refresh | sign-out with the specific reason |
+| 429 `SIGN_IN_COOLDOWN` (+ `details.retryAfterSeconds`, `until`) | login, change-password, close-account (A-020, c5fc753) | form error with the wait in minutes and "or ask a super admin to clear it."; the input is kept; **never** a sign-out (an open session is never refused for failures). 401 `ACCOUNT_LOCKED` is gone |
 | 401 `INVALID_CREDENTIALS` | login, change-password | form error; **never** a sign-out. On change-password it names `currentPassword` and shows under it (c2ec7b5); sign-in's names no field, so it shows at the top and never says which half was wrong |
 | 403 `PASSWORD_CHANGE_REQUIRED` | authenticate | redirect `/change-password` |
 | 403 `CSRF_TOKEN_INVALID` | csrf | re-read cookie, retry once; else session-lost |

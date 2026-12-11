@@ -216,12 +216,6 @@ const BY_CODE: Record<string, Rule> = {
     tone: 'warning',
   },
   INVALID_CREDENTIALS: { title: 'Incorrect details', useServerMessage: true, action: 'fix-input' },
-  ACCOUNT_LOCKED: {
-    title: 'Account temporarily locked',
-    message: 'There were too many failed sign-in attempts. Try again later.',
-    action: 'wait',
-    tone: 'warning',
-  },
   ACCOUNT_DISABLED: {
     title: 'Account not active',
     message: 'This admin account is suspended or disabled. Contact a Super Admin.',
@@ -520,20 +514,6 @@ function waitHint(error: ApiError): string | null {
   return s < 90 ? `Try again in ${s} seconds.` : `Try again in about ${Math.ceil(s / 60)} minutes.`;
 }
 
-function lockedHint(error: ApiError): string | null {
-  const until = (error.details as { lockedUntil?: unknown } | null)?.lockedUntil;
-  if (typeof until !== 'string') return null;
-  const date = new Date(until);
-  if (Number.isNaN(date.getTime())) return null;
-  const time = new Intl.DateTimeFormat('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Kolkata',
-  }).format(date);
-  return `Try again after ${time} IST, or ask a Super Admin to reset your password.`;
-}
-
 /** What to tell a person about an error. Diagnostics (code, reference) are shown separately. */
 export function describeError(error: unknown): ErrorPresentation {
   if (isAbortError(error)) {
@@ -551,12 +531,7 @@ export function describeError(error: unknown): ErrorPresentation {
     (useServer ? serverSentence : null) ??
     rule.message ??
     FALLBACK.message;
-  const hint =
-    error.code === 'ACCOUNT_LOCKED'
-      ? lockedHint(error)
-      : error.code === 'SIGN_IN_COOLDOWN'
-        ? null
-        : waitHint(error);
+  const hint = error.code === 'SIGN_IN_COOLDOWN' ? null : waitHint(error);
   if (hint) message = `${message} ${hint}`;
 
   return {

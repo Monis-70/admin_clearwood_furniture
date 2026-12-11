@@ -2164,6 +2164,9 @@ describe('Needs attention', () => {
           'A background update failed after 8 tries: order.confirmed for Order ord_5. Nothing retries it, so the search index, the storefront or a count may stay out of date. Pass the error on to the technical team; for a catalogue or content record, saving the record again sends a fresh update.',
       },
     ],
+    // A-020 (86dba3f, 0f01162): always sent since 64b1136.
+    signIns: [],
+    oneTimeCodes: [],
     total: 6,
   };
   const report = {

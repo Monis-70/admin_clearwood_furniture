@@ -585,11 +585,11 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `f1d4597`, `c21c96e` | pending (B1) | the reconcile report's `capturedWithoutTransfers` words |
 | · `33edfd3` | pending (B1) | the site contact settings' help: "Leave it empty to remove it from the site." |
 | B2 returns and documents | waiting for backend Part C | |
-| B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E; D1 now | D1 (ADM-45) came early in the Part B push: its rows are owed before the next interim STOP |
-| · `c5fc753`, `91d57a7` | pending (B3, D1) | 429 SIGN_IN_COOLDOWN on the sign-in page with "or ask a super admin to clear it."; the ACCOUNT_LOCKED branch goes |
-| · `77be6e0` | pending (B3, D1) | "Sign-in blocks" on an admin user's and a customer's page; "Clear sign-in blocks" for a SUPER_ADMIN, then "Sign-in blocks cleared: {cleared}. They can try again now." |
-| · `86dba3f`, `894817c`, `0f01162` | pending (B3, D1) | Needs attention shows `signIns[]` and `oneTimeCodes[]` with their reason; "Clear sign-in blocks" from a sign-in entry for a SUPER_ADMIN (fixes `cod-money.spec.ts:194`) |
-| · `bc2efde` | pending (B3, D1) | an empty "Sign-in blocks" list: "Sign-in blocks are forgotten after 24 hours without a failure."; the purge's new table names |
+| B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E; D1 done | D1 (ADM-45) came early in the Part B push: done in this commit, the rows below |
+| · `c5fc753`, `91d57a7` | done (D1) | 429 SIGN_IN_COOLDOWN on the sign-in page with "or ask a super admin to clear it."; the ACCOUNT_LOCKED branch goes |
+| · `77be6e0` | done (D1) | "Sign-in blocks" on an admin user's and a customer's page; "Clear sign-in blocks" for a SUPER_ADMIN, then "Sign-in blocks cleared: {cleared}. They can try again now." |
+| · `86dba3f`, `894817c`, `0f01162` | done (D1) | Needs attention shows `signIns[]` and `oneTimeCodes[]` with their reason; "Clear sign-in blocks" from a sign-in entry for a SUPER_ADMIN (fixes `cod-money.spec.ts:194`) |
+| · `bc2efde` | done (D1) | an empty "Sign-in blocks" list: "Sign-in blocks are forgotten after 24 hours without a failure."; the purge's new table names |
 | B4 catalogue, pricing, media, CMS, search | waiting for backend Parts F and G | |
 | B5 audit, lists, exports | waiting for backend Part H | |
 | C1 e2e:real at every push | done for Push A; again at each push | `e2e-real/jobs.spec.ts` (`b638bbf`, `cc5a39c`, `d4c2fc0`): the job form, a search rebuild (the brands, incremental) queued and finished, read every 2 s and not after it ends, then on Background jobs (A2). Correction (lead, 11 Dec, L3): the shared API on :7181 hosts the jobs (start-local-api.ps1 sets JOBS_IN_PROCESS; `check-local-api.ps1 -Port 7181 -ExpectJobs` says "jobs: hosted"), so the spec runs with the rest of e2e:real and no worker is ever started; Push A's own worker was a mistake. Its header comment is corrected in the next C1 commit |

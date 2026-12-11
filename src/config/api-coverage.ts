@@ -437,8 +437,8 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Sign-in blocks',
       'L',
       '-',
-      'P10',
-      'New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it',
+      'P9',
+      'New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page',
     ],
     [
       'DELETE /users/{id}/sign-in-throttles',
@@ -447,8 +447,8 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Clear sign-in blocks',
       'D',
       'X',
-      'P10',
-      'New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it',
+      'P9',
+      'New at backend 77be6e0; answers { cleared }; pass 6 D1: for a SUPER_ADMIN, on the page and from a Needs attention sign-in entry',
     ],
     [
       'GET /roles',
@@ -2709,8 +2709,8 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Sign-in blocks',
       'L',
       '-',
-      'P10',
-      'New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it',
+      'P9',
+      'New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page',
     ],
     [
       'DELETE /customers/{id}/sign-in-throttles',
@@ -2719,8 +2719,8 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Clear sign-in blocks',
       'D',
       'X',
-      'P10',
-      'New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it',
+      'P9',
+      'New at backend 77be6e0; answers { cleared }; pass 6 D1: for a SUPER_ADMIN, on the page and from a Needs attention sign-in entry',
     ],
   ]),
   ...section('Carts & wishlists', [

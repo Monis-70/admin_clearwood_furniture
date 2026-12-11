@@ -24,8 +24,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P6 | Import/export, search, collection maintenance | 13 |
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
-| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 29 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 9 |
+| P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 33 |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 5 |
 | **Total** | | **337** |
 
 ## 2. Legend
@@ -62,8 +62,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/users/{id}` | Delete an admin account | `system.user.delete` | yes | /system/users → Delete admin | SA | Irreversible | D | **P1** ✓ | No restore endpoint |
 | POST | `/users/{id}/roles` | Replace an admin's role set | `system.user.update` + `system.role.read` | yes | /system/users → Change roles | SA | — | A | **P1** ✓ | Seeded and custom role codes are accepted; unknown or inactive roles are refused (422). Needs system.user.update + system.role.read, and you can only grant what you hold |
 | POST | `/users/{id}/password` | Set another admin's temporary password; ends their sessions and forces a change at next sign-in | `system.user.update` | yes | /system/users → Reset password | SA AD | Irreversible | A | **P1** ✓ | Not for your own account (use change-password). Only someone holding every permission the target holds, so a SUPER_ADMIN only by a SUPER_ADMIN (403 ADMIN_USER_NOT_MANAGEABLE). Audited CRITICAL |
-| GET | `/users/{id}/sign-in-throttles` | An admin's sign-in blocks: each browser or network, its failures and its cooldown | `system.user.read` | — | /system/users → Sign-in blocks | SA AD | — | L | **P10** | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it |
-| DELETE | `/users/{id}/sign-in-throttles` | Clear an admin's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /system/users → Clear sign-in blocks | any admin | Irreversible | D | **P10** | New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it |
+| GET | `/users/{id}/sign-in-throttles` | An admin's sign-in blocks: each browser or network, its failures and its cooldown | `system.user.read` | — | /system/users → Sign-in blocks | SA AD | — | L | **P9** ✓ | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page |
+| DELETE | `/users/{id}/sign-in-throttles` | Clear an admin's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /system/users → Clear sign-in blocks | any admin | Irreversible | D | **P9** ✓ | New at backend 77be6e0; answers { cleared }; pass 6 D1: for a SUPER_ADMIN, on the page and from a Needs attention sign-in entry |
 | GET | `/roles` | List roles (name, system flag, permission count) | `system.role.read` | — | /system/roles → Roles table | SA | — | L | **P1** ✓ |  |
 | GET | `/roles/{id}` | One role with the permission codes it grants | `system.role.read` | — | /system/roles?id= → Role details | SA | — | G | **P1** ✓ |  |
 | POST | `/roles` | Create a custom role | `system.role.create` | yes | /system/roles → New role | SA | — | C | **P1** ✓ | Custom roles are assignable (roleCodeSchema). You can only grant permissions you hold (403 ROLE_NOT_GRANTABLE) |
@@ -429,8 +429,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers/view?id= → Customer page | SA AD OM | — | G | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers/view?id= → Block… / Unblock… | SA AD OM | Reversible | U | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 (reason required, version last read) |
-| GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | `order.customer.read` | — | /customers/view?id= → Sign-in blocks | SA AD OM | — | L | **P10** | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1 builds it |
-| DELETE | `/customers/{id}/sign-in-throttles` | Clear a customer's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /customers/view?id= → Clear sign-in blocks | any admin | Irreversible | D | **P10** | New at backend 77be6e0; answers { cleared }; pass 6 D1 builds it |
+| GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | `order.customer.read` | — | /customers/view?id= → Sign-in blocks | SA AD OM | — | L | **P9** ✓ | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page |
+| DELETE | `/customers/{id}/sign-in-throttles` | Clear a customer's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /customers/view?id= → Clear sign-in blocks | any admin | Irreversible | D | **P9** ✓ | New at backend 77be6e0; answers { cleared }; pass 6 D1: for a SUPER_ADMIN, on the page and from a Needs attention sign-in entry |
 
 ### Carts & wishlists (6)
 

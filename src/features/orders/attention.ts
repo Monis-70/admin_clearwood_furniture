@@ -1,4 +1,9 @@
-import type { PaymentAttentionKind, ReversalStatus, TransferStatus } from '@shared/enums';
+import type {
+  AuthRealm,
+  PaymentAttentionKind,
+  ReversalStatus,
+  TransferStatus,
+} from '@shared/enums';
 import type { PaymentAttentionDto, ReconciliationReportDto } from '@shared/types/order';
 
 import type { BadgeTone } from '@/components/ui/badge';
@@ -44,6 +49,9 @@ export const ATTENTION_GROUPS = [
   ['orders', 'Orders'],
   ['cod', 'Cash on delivery'],
   ['outbox', 'Background updates'],
+  // A-020 (86dba3f, 0f01162): sign-in alarms and one-time codes at their hourly ceiling.
+  ['signIns', 'Sign-ins'],
+  ['oneTimeCodes', 'One-time codes'],
 ] as const;
 export type AttentionGroup = (typeof ATTENTION_GROUPS)[number][0];
 
@@ -60,6 +68,8 @@ export interface AttentionEntry {
   canRetry: boolean;
   /** Amount or quantity, reference and state. */
   detail: string;
+  /** A-020: the admin user or customer a sign-in entry is about. */
+  account: { realm: AuthRealm; id: string } | null;
 }
 
 /** A payout reversal's state; AWAITING_TRANSFER in the handoff's words (239c49a). */
@@ -97,6 +107,7 @@ const entry = (group: AttentionGroup, key: string, e: Common, detail: string): A
   reason: e.reason,
   canRetry: e.canRetry,
   detail,
+  account: null,
 });
 
 /** Every entry, group by group in the API's order. */
@@ -190,6 +201,29 @@ export function attentionEntries(queue: PaymentAttentionDto): AttentionEntry[] {
         ]),
       ),
     ),
+    // A-020: an account failing to sign in from many devices; nobody is locked out.
+    ...queue.signIns.map((n) => ({
+      ...entry(
+        'signIns',
+        `${n.realm}:${n.accountId}`,
+        n,
+        join([
+          n.account ?? (n.realm === 'ADMIN' ? 'an admin account' : 'a customer account'),
+          n.realm === 'ADMIN' ? 'admin' : 'customer',
+          `${formatCount(n.clients, 'device or network', 'devices or networks')}`,
+          `last ${formatDateTime(n.raisedAt)}`,
+        ]),
+      ),
+      account: { realm: n.realm, id: n.accountId },
+    })),
+    ...queue.oneTimeCodes.map((c) =>
+      entry(
+        'oneTimeCodes',
+        c.destination,
+        c,
+        join([c.destination, `${formatCount(c.sent, 'code')} of ${c.ceiling} this hour`]),
+      ),
+    ),
   ];
 }
 
@@ -199,7 +233,13 @@ export function attentionEntries(queue: PaymentAttentionDto): AttentionEntry[] {
  * failed background update is retried by nothing: its reason says who acts, so no line is added.
  */
 export function nextStep(entry: Pick<AttentionEntry, 'kind' | 'canRetry'>): string | null {
-  if (entry.kind === 'OUTBOX_DEAD') return null;
+  // A failed background update, a sign-in alarm or a code ceiling: the reason says who acts.
+  if (
+    entry.kind === 'OUTBOX_DEAD' ||
+    entry.kind === 'SIGN_IN_MANY_CLIENTS' ||
+    entry.kind === 'OTP_CEILING_REACHED'
+  )
+    return null;
   if (!entry.canRetry) return 'Settled by the next check or by a person.';
   if (entry.kind === 'REFUND_FAILED') {
     return "Open the order's Payments tab: a cash-on-delivery refund is paid again there; an online refund waits until online payment starts.";
@@ -208,7 +248,15 @@ export function nextStep(entry: Pick<AttentionEntry, 'kind' | 'canRetry'>): stri
 }
 
 /** The order an entry is about (BC-41), on the tab where it is dealt with. */
-export function attentionHref(entry: Pick<AttentionEntry, 'group' | 'orderId'>): string | null {
+export function attentionHref(
+  entry: Pick<AttentionEntry, 'group' | 'orderId'> & Partial<Pick<AttentionEntry, 'account'>>,
+): string | null {
+  // A-020: a sign-in entry opens the account it is about.
+  if (entry.account) {
+    return entry.account.realm === 'ADMIN'
+      ? `/system/users?id=${encodeURIComponent(entry.account.id)}`
+      : `/customers/view?id=${encodeURIComponent(entry.account.id)}`;
+  }
   if (!entry.orderId) return null;
   return entry.group === 'stock' ||
     entry.group === 'orders' ||

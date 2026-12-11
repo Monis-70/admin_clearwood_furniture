@@ -622,6 +622,15 @@ export const adminDataHandlers = [
     `${API}/admin/ndr`,
     route(['order.order.read'], (request) => paged(request, [])),
   ),
+  // A-020 (ADM-45): no sign-in blocks unless a test says so.
+  http.get(
+    `${API}/admin/users/:id/sign-in-throttles`,
+    route(['system.user.read'], (request) => paged(request, [])),
+  ),
+  http.get(
+    `${API}/admin/customers/:id/sign-in-throttles`,
+    route(['order.customer.read'], (request) => paged(request, [])),
+  ),
   http.get(
     `${API}/admin/payments/attention`,
     route(['order.refund.read'], () =>

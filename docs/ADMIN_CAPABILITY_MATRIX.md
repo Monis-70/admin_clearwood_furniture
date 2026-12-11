@@ -11,8 +11,8 @@ Implemented through phase **P9**.
 
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
-| UI required: built | wired in the endpoint registry and used by a screen | 297 | 6 | 303 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 9 | 0 | 9 |
+| UI required: built | wired in the endpoint registry and used by a screen | 301 | 6 | 307 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 5 | 0 | 5 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 4 | 0 | 4 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
@@ -36,12 +36,12 @@ Implemented through phase **P9**.
 | Content · FAQs & help centre | 18 | 18 | 0 | 0 | 0 | 0 |
 | Content · Pages | 19 | 19 | 0 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
-| Customers | 5 | 3 | 2 | 0 | 0 | 0 |
+| Customers | 5 | 5 | 0 | 0 | 0 | 0 |
 | Media | 22 | 21 | 0 | 0 | 1 | 14 |
 | On hold · Payments | 11 | 0 | 0 | 11 | 0 | 0 |
 | Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
 | Pricing · Delivery charges | 16 | 13 | 3 | 0 | 0 | 12 |
-| System · Admin users & roles | 15 | 13 | 2 | 0 | 0 | 7 |
+| System · Admin users & roles | 15 | 15 | 0 | 0 | 0 | 7 |
 | Search | 10 | 9 | 0 | 0 | 1 | 5 |
 | Carts & wishlists | 6 | 6 | 0 | 0 | 0 | 1 |
 | Catalog · Import & export | 6 | 5 | 0 | 0 | 1 | 3 |
@@ -54,16 +54,9 @@ Implemented through phase **P9**.
 | On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
 | Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (9 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (5 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
-
-### Customers (2)
-
-| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
-| --- | --- | --- | --- | --- | --- | --- |
-| P10 | DELETE | `/customers/{id}/sign-in-throttles` | Clear a customer's sign-in blocks (SUPER_ADMIN only) | /customers/view?id= → Clear sign-in blocks | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | irreversible |
-| P10 | GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | /customers/view?id= → Sign-in blocks | `order.customer.read` | — |
 
 ### Pricing · Delivery charges (3)
 
@@ -72,13 +65,6 @@ Grouped by module; the status is the planned phase. Screens and actions come fro
 | P10 | DELETE | `/pricing/shipping-pincode-ranges/{id}` | Delete a pincode range (its pincodes fall to the next range or the default zone) | /pricing/delivery?zone= → Delete range | `pricing.tax.update` | irreversible |
 | P10 | GET | `/pricing/shipping-pincode-ranges` | A zone's pincode ranges (zoneId), or the ranges holding a pincode in the order they apply | /pricing/delivery?zone= → Ranges table | `pricing.tax.read` | — |
 | P10 | PATCH | `/pricing/shipping-pincode-ranges/{id}` | Edit a pincode range (version) | /pricing/delivery?zone= → Edit range | `pricing.tax.update` | — |
-
-### System · Admin users & roles (2)
-
-| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
-| --- | --- | --- | --- | --- | --- | --- |
-| P10 | DELETE | `/users/{id}/sign-in-throttles` | Clear an admin's sign-in blocks (SUPER_ADMIN only) | /system/users → Clear sign-in blocks | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | irreversible |
-| P10 | GET | `/users/{id}/sign-in-throttles` | An admin's sign-in blocks: each browser or network, its failures and its cooldown | /system/users → Sign-in blocks | `system.user.read` | — |
 
 ### Orders (limited verification) (2)
 
@@ -144,7 +130,7 @@ and the password-reset pair, which is on hold).
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 2 | 0 | 0 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
 | `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 3 | 0 | 0 |
-| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 10 | 9 | 1 | 0 |
+| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 10 | 10 | 0 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
 | `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 1 | 0 | 1 |
@@ -169,7 +155,7 @@ and the password-reset pair, which is on hold).
 | `lead.enquiry.read` | ✓ | ✓ |  | ✓ | ✓ | 2 | 2 | 0 | 0 |
 | `lead.enquiry.update` | ✓ | ✓ |  |  | ✓ | 1 | 1 | 0 | 0 |
 | `lead.enquiry.assign` | ✓ | ✓ |  |  | ✓ | 1 | 1 | 0 | 0 |
-| `system.user.read` | ✓ | ✓ |  |  |  | 2 | 1 | 1 | 0 |
+| `system.user.read` | ✓ | ✓ |  |  |  | 2 | 2 | 0 | 0 |
 | `system.user.create` | ✓ | ✓ |  |  |  | 1 | 1 | 0 | 0 |
 | `system.user.update` | ✓ | ✓ |  |  |  | 3 | 3 | 0 | 0 |
 | `system.user.delete` | ✓ |  |  |  |  | 1 | 1 | 0 | 0 |
@@ -283,7 +269,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | DELETE | `/cms/pages/{id}/blocks/{blockId}` | D | R | `cms.page.update` | yes | — | — | — | UI required: built |
 | DELETE | `/cms/stores/{id}` | D | X | `cms.page.delete` | yes | params: idParamSchema | — | — | UI required: built |
 | DELETE | `/cms/testimonials/{id}` | D | X | `cms.page.delete` | yes | params: idParamSchema | — | — | UI required: built |
-| DELETE | `/customers/{id}/sign-in-throttles` | D | X | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | yes | params: idParamSchema | — | — | UI required: final UI phase |
+| DELETE | `/customers/{id}/sign-in-throttles` | D | X | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | yes | params: idParamSchema | — | — | UI required: built |
 | DELETE | `/media-folders/{id}` | D | X | `media.asset.delete` | yes | params: idParamSchema | — | — | UI required: built |
 | DELETE | `/media/{id}` | D | R | `media.asset.delete` | yes | params: idParamSchema | — | — | UI required: built |
 | DELETE | `/media/{id}/permanent` | D | X | `media.asset.delete` | yes | params: idParamSchema; query: mediaHardDeleteQuerySchema | — | — | UI required: built |
@@ -303,7 +289,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | DELETE | `/roles/{id}` | D | X | `system.role.delete` | yes | params: idParamSchema | — | — | UI required: built |
 | DELETE | `/search/synonyms/{term}` | D | X | `catalog.product.update` | yes | params: synonymTermParamSchema | — | — | UI required: built |
 | DELETE | `/users/{id}` | D | X | `system.user.delete` | yes | params: idParamSchema | — | — | UI required: built |
-| DELETE | `/users/{id}/sign-in-throttles` | D | X | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | yes | params: idParamSchema | — | — | UI required: final UI phase |
+| DELETE | `/users/{id}/sign-in-throttles` | D | X | by role, not permission: `requireRole(SUPER_ADMIN_ROLE)` (A-020, 77be6e0) | yes | params: idParamSchema | — | — | UI required: built |
 | PATCH | `/catalog/attribute-groups/{id}` | u | - | `catalog.attribute.update` | yes | params: idParamSchema; body: attributeGroupUpdateSchema | — | — | UI required: built |
 | PATCH | `/catalog/attribute-values/{valueId}` | U | - | `catalog.attribute.update` | yes | body: attributeValueUpdateSchema | — | — | UI required: built |
 | PATCH | `/catalog/attributes/{id}` | U | - | `catalog.attribute.update` | yes | params: idParamSchema; body: attributeUpdateSchema | — | — | UI required: built |

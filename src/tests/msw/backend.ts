@@ -25,6 +25,8 @@ interface Account {
   mustChangePassword: boolean;
   status: AdminUserDto['status'];
   lockedUntil: string | null;
+  /** A-020: this browser's sign-in cooldown on the account, in seconds. */
+  cooldownSeconds?: number;
 }
 
 interface BackendState {
@@ -230,9 +232,11 @@ export const handlers = [
     const refused = refuseUnknownKeys(adminLoginSchema, body);
     if (refused) return refused;
     const a = backend.accounts.find((x) => x.email === body?.email?.trim().toLowerCase());
-    if (a?.lockedUntil) {
-      return errorBody(401, 'ACCOUNT_LOCKED', 'Too many attempts — this account is locked', {
-        lockedUntil: a.lockedUntil,
+    // A-020 (c5fc753): this browser cools down on the account; the account is never locked.
+    if (a?.cooldownSeconds) {
+      return errorBody(429, 'SIGN_IN_COOLDOWN', 'Too many failed attempts from this device.', {
+        retryAfterSeconds: a.cooldownSeconds,
+        until: new Date(Date.now() + a.cooldownSeconds * 1000).toISOString(),
       });
     }
     if (!a || a.password !== body?.password || a.status !== 'ACTIVE') {

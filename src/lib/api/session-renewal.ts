@@ -33,7 +33,6 @@ export function noteRenewedElsewhere(at: number): void {
 function endReason(code: string): SessionEndReason {
   if (code === 'TOKEN_REUSE') return 'reuse';
   if (code === 'ACCOUNT_DISABLED') return 'disabled';
-  if (code === 'ACCOUNT_LOCKED') return 'locked';
   return 'expired';
 }
 

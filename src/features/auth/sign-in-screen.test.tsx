@@ -41,12 +41,18 @@ describe('SignInScreen', () => {
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
-  it('explains a lockout with the time it ends', async () => {
-    backend.accounts = [account({ lockedUntil: '2026-09-25T10:12:00.000Z' })];
+  it('says how long this device waits after too many attempts, and who can clear it (A-020)', async () => {
+    backend.accounts = [account({ cooldownSeconds: 125 })];
     renderWithProviders(<SignInScreen />);
     await fillAndSubmit('priya@clearwood.test', 'anything');
-    expect(await screen.findByText('Account temporarily locked')).toBeInTheDocument();
-    expect(screen.getByText(/Try again after 15:42 IST/)).toBeInTheDocument();
+    expect(await screen.findByText('Too many attempts')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Too many attempts from this device. Please try again in 3 minutes, or ask a super admin to clear it.',
+      ),
+    ).toBeInTheDocument();
+    // The form keeps what was typed.
+    expect(screen.getByLabelText(/^email/i)).toHaveValue('priya@clearwood.test');
   });
 
   it('signs in and continues to the page the admin wanted', async () => {

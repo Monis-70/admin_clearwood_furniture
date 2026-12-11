@@ -2,7 +2,7 @@ import type { AdminMeDto } from '@shared/types/auth';
 
 /** Why a session ended; drives the sign-in page message. */
 export type SessionEndReason =
-  'expired' | 'reuse' | 'disabled' | 'locked' | 'signed-out' | 'signed-out-elsewhere';
+  'expired' | 'reuse' | 'disabled' | 'signed-out' | 'signed-out-elsewhere';
 
 export type SessionEvent =
   | { type: 'renewed'; me: AdminMeDto; at: number }

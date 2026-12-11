@@ -99,6 +99,39 @@ export function registerPeople(api: FakeApi): void {
     return customer ? { data: customer } : notFound('Customer');
   });
 
+  // A-020 (77be6e0): a customer's sign-in blocks. The customer whose device waits
+  // (`lockedUntil`) has one; clearing is a SUPER_ADMIN's (the API checks the role).
+  api.serve(endpoints.customers.signInThrottles, (call) => {
+    const customer = world.customers.find((c) => c.id === call.params.id);
+    if (!customer) return notFound('Customer');
+    const until = customer.lockedUntil;
+    const rows = until
+      ? [
+          {
+            id: `thr_${customer.id}`,
+            client: '49.207.204.18',
+            failures: 5,
+            level: 1,
+            cooldownUntil: until,
+            lastFailureAt: new Date(Date.parse(until) - 120_000).toISOString(),
+          },
+        ]
+      : [];
+    return paginate(rows, call, { defaultLimit: 25 });
+  });
+  api.serve(endpoints.customers.clearSignInThrottles, (call) => {
+    if (call.account.roleCode !== 'SUPER_ADMIN') {
+      return {
+        status: 403,
+        error: { code: 'FORBIDDEN', message: 'Only a super admin can do this' },
+      };
+    }
+    const index = world.customers.findIndex((c) => c.id === call.params.id);
+    if (index < 0) return notFound('Customer');
+    const cleared = world.customers[index]!.lockedUntil ? 1 : 0;
+    world.customers[index] = { ...world.customers[index]!, lockedUntil: null };
+    return { data: { cleared } };
+  });
   api.serve(endpoints.customers.setStatus, ({ params, body }) => {
     const input = customerStatusChangeSchema.safeParse(body);
     if (!input.success) return invalid('body', input.error.issues);

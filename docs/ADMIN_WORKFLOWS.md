@@ -19,8 +19,13 @@ backend rules the screen must explain. Paths are relative to `/api/v1/admin` unl
   - otherwise → `next` (same-origin relative path only) or `/`.
   - `401 INVALID_CREDENTIALS` → "Email or password is incorrect." (identical for unknown, disabled,
     suspended and invited accounts — by design).
-  - `401 ACCOUNT_LOCKED` + `details.lockedUntil` → "Too many failed attempts. You can try again at
-    15:42 IST." (`LOGIN_MAX_ATTEMPTS` failures lock for `LOGIN_LOCK_MINUTES`; defaults 5 and 15).
+  - `429 SIGN_IN_COOLDOWN` + `details.retryAfterSeconds` → "Too many attempts from this device.
+    Please try again in 3 minutes, or ask a super admin to clear it." ("in a minute" under 60 s).
+    A-020 (backend c5fc753): a failed sign-in never locks the account; after `LOGIN_MAX_ATTEMPTS`
+    (5) failures this browser or network waits 1, 2, 4… up to `LOGIN_LOCK_MINUTES` (15) minutes,
+    while every other device signs in as usual. 401 `ACCOUNT_LOCKED` is no longer answered. The
+    form keeps what was typed. A super admin clears an account's blocks from its page or from its
+    Needs attention entry (pass 6 D1).
   - `429 RATE_LIMITED` → "Too many attempts from this network. Wait a minute." (admin-login limiter).
 - **Forgot password?** is an explanation, not a form: email reset is on hold, so a Super Admin (or
   anyone allowed to manage the account) sets a temporary password from Admin users (B6); the

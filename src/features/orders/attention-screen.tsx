@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, RefreshCw, Workflow } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -34,6 +35,12 @@ import {
   reportLines,
   type AttentionEntry,
 } from './attention';
+
+// A-020 (ADM-45): a super admin clears an account's sign-in blocks from its entry.
+const ClearSignInBlocksButton = dynamic(
+  () => import('../sign-in-blocks/sign-in-blocks').then((m) => m.ClearSignInBlocksButton),
+  { ssr: false },
+);
 
 export function AttentionScreen() {
   const { canCall } = usePermissions();
@@ -121,7 +128,7 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
                 </h2>
                 <ul aria-label={heading} className="flex flex-col divide-y rounded-md border">
                   {rows.map((row) => (
-                    <EntryRow key={row.key} entry={row} />
+                    <EntryRow key={row.key} entry={row} onChanged={() => void queue.refetch()} />
                   ))}
                 </ul>
               </section>
@@ -145,7 +152,7 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
   );
 }
 
-function EntryRow({ entry }: { entry: AttentionEntry }) {
+function EntryRow({ entry, onChanged }: { entry: AttentionEntry; onChanged(): void }) {
   const kind = ATTENTION_KIND[entry.kind];
   const href = attentionHref(entry);
   const next = nextStep(entry);
@@ -155,13 +162,24 @@ function EntryRow({ entry }: { entry: AttentionEntry }) {
         <Badge tone={kind.tone}>{kind.label}</Badge>
         {href ? (
           <Link href={href} className="font-medium hover:underline">
-            {entry.orderNumber ? `Order ${entry.orderNumber}` : 'Open the order'}
+            {entry.account
+              ? 'Open the account'
+              : entry.orderNumber
+                ? `Order ${entry.orderNumber}`
+                : 'Open the order'}
           </Link>
         ) : null}
         <span className="text-muted-foreground">{entry.detail}</span>
       </span>
       <span>{entry.reason}</span>
       {next ? <span className="text-xs text-muted-foreground">{next}</span> : null}
+      {entry.account ? (
+        <ClearSignInBlocksButton
+          realm={entry.account.realm}
+          accountId={entry.account.id}
+          onCleared={onChanged}
+        />
+      ) : null}
     </li>
   );
 }
