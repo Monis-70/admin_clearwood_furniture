@@ -510,7 +510,7 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | --- | --- | --- |
 | 0.1 work tree and label | done | `pass6` from `e34fbbf`; `npm ci` |
 | 0.2 baseline | done | on `e34fbbf`: `npm run verify` 637 tests in 94 files, every page within budget; `npx playwright test --workers=1` 132 passed (7.4 min) |
-| 0.3 backend pushes | none yet | backend origin/main `07d3c2e` (checked at every item boundary, last after Push A) |
+| 0.3 backend pushes | Part B landed | `07d3c2e..64b1136` (10 Dec 19:13, 83 commits); resumed 11 Dec by `admin-p6-20261211-1607-de23` |
 | 0.4 checklist | done | this commit |
 | A1 O1 in the docs (L1) | done | this commit: ADMIN_ARCHITECTURE §23 "Pass 6" L1, ADMIN_DEPLOYMENT_PLAN go-live 11–12, ADMIN_WORKFLOWS above K1 |
 | A2 the job form (L3) | done | this commit |
@@ -554,19 +554,46 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | A8 local stack and the sweep | done | this commit: dev-data's public calls send no Origin (scripts/dev-data.test.ts, a stand-in API on a random port); the sweep fails on any same-origin 404, the favicon a browser fetches by itself included (proven with a scratch build without src/app/icon.svg, restored) |
 | A9 headroom (L11) | done | this commit: the price-list and customer-group sheets load when a row is opened: `/pricing/price-lists` 260.9 → 247.5 KB, `/pricing/customer-groups` 258.6 → 245.3 KB; `bundle:report` fails a page over 260 KB (it failed on the old screens); the largest page is `/catalog/collections` at 253.4 KB |
 | A10 Part A's proofs | done | `050c248`: the fake serves Part A's reads in the API's shapes (media kinds corrected: a PDF or a video READY, no sizes, no duration, `0272fea`); five Part A screens joined the baselines (38 images), media re-accepted by eye; UX-86, UX-87, UX-88 found by the new baselines and fixed; counted workflow "Rebuild the search index as a job", 3 steps; generated docs unchanged |
+| A11 colour presets and block guidance | pending | added 11 Dec (storefront 14C V22, D106): the five background-and-text pairs of HOME_CMS_RECIPE §5 as presets on the announcement and banner colour pickers (one constant), and §1's guidance per block type as helper text; after B0, before the next interim STOP |
 | Done in pass 5 | done | `b275f69`, `ece6ad7` (`289c16f`) |
 | O1, not built | skipped (L1) | `6406e17`: the COD confirmation template's label and `{{amountDue}}` |
 | Nothing for the admin | done | `3a33ffd`; `1a22d9e`; `bc09c5f`; `a74e59f`, `045827b`; `b2d25dd`; `d530600`; `1e5120b` (`stack.ps1` already sets `NODE_ENV`) |
 | Push A | done | pushed `e34fbbf..e0db9d5` (18 commits); the main checkout fast-forwarded and rebuilt. On the pushed code: `npm run verify` 678 tests in 98 files, every page ≤ 260 KB; `npx playwright test --workers=1` 144 passed; `contracts:check -- --against-backend` green (`07d3c2e`); e2e:real 85 (the full run 82, then the three files `e0db9d5` changed, 26) and the job form 1, with a worker started and stopped for it; e2e:ratelimit 1 from the main checkout. Found on the real stack and fixed before the push: the gallery picker's words in four real steps (`ce6e834`), UX-89 (`e7cb16a`, `d4c2fc0`), a toast race (`9797496`), a sub-pixel width check (`e0db9d5`) |
 | UX-89 rebuild counts | done | `e7cb16a`, `d4c2fc0`: a rebuild of the brands, pages… says what it changed ("6 search entries updated", or "Already up to date"), never "0 of 0", and the API's counts say they are products ("64 of 64 products indexed"; ask reindex-counts-non-product); the fake counts as the API does |
-| B0 re-pin | waiting for backend Part B | |
-| B1 manual fulfilment | waiting for backend Part B | |
+| B0 re-pin | in progress | backend Part B pushed `07d3c2e..64b1136` on 10 Dec (83 commits, 53 CONTRACT_CHANGES rows, each below) |
+| · `b7d7809` | pending (B0) | re-pin `contracts/openapi-debt.json` (136 routes) |
+| Nothing for the admin (Part B) | pending (B0) | `455b97c`, `a07a967` (reasons shown as sent); `fed1236`, `8a272ed`, `53b94e5`; `d545157`; `5532182`; `1b11c10`; `f89802e`; `894817c`, `d124779`, `0b15209`; `6420ba3`; `6060b26`; `c186efc`; `bc1a7c9`; `b1000a1`; `2a0c78d`; `33d607c`; `86d0488`; `d729b6d`; `7909378`; `78a4b72`; `fe151d7`; `ae2153d`; `7adccd7`; `e6cc301`; `f0fb469` |
+| B1 manual fulfilment | pending | backend Part B; the rows below |
+| · `cee0d24` | pending (B1) | each order, parcel and return action only while `allowedActions` lists it; CHANGE_STATUS from `toStatuses`; delete `SHIPPABLE_ORDER_STATUSES`, `FINAL_ORDER_STATUSES`, `FINAL_SHIPMENT_STATUSES` and the shipment status dialog's list; RETURN_TRANSITION_INVALID and AWB_ALREADY_ASSIGNED words |
+| · `76dde62`, `19ad013` | pending (B1) | "Ship" only while SHIP is listed; status choices from `toStatuses` (D10) |
+| · `a3f689c` | pending (B1) | "Schedule pickup" (SCHEDULE_PICKUP, `pickupDate`) and "Add tracking number" (ASSIGN_AWB) as listed; STATUS_REQUIRES_ACTION opens the dialog `details.action` names; AWB_ALREADY_ASSIGNED, PROVIDER_OPERATION_DUPLICATE words |
+| · `8e0b91c` | pending (B1) | "Ship by hand" in one dialog (courier, AWB, optional https tracking link; `shipmentCreateBodySchema`; Idempotency-Key); AWB_TAKEN on its field; `trackingUrl` as a link on the parcel (UX-46) |
+| · `c262e9b` | pending (B1) | the shipment create keeps its key when the same click is retried |
+| · `267959a` | pending (B1) | "When did this happen?" (`occurredAt`, India time); "That is later than now. Enter when it actually happened." |
+| · `8cc3cc2` | pending (B1) | "Cancel parcel" when listed; "Cancellation requested from the courier. The parcel stays with them until they confirm it." |
+| · `7368b77` | pending (B1) | SHIPMENT_CHANGED and RETURN_CHANGED words, then reload |
+| · `55d03fc`, `63c8ac3`, `5cf3f24` | pending (B1) | NDRs RESOLVED or CLOSED shown settled, with nothing to decide; NDR_NOT_ACTIONABLE words, then reload |
+| · `a8942e3`, `0a08785` | pending (B1) | the shipment status, cancel and NDR dialogs: "What you write here is for the team. Customers see our standard words." |
+| · `75e0a08` | pending (B1) | A-200: "Show this note to the customer" on the status dialog, "Show the reason and note to the customer" on the cancel dialog, with their help; timeline notes "Shown to the customer" / "Team only" |
+| · `594527c` | pending (B1) | the order's History lists each status change: "Status changed from {from} to {to}", by name or "System" (UX-45) |
+| · `ab0d3e5`, `332888c` | pending (B1) | Shipping settings (`GET`/`PUT /admin/shipping/settings`): couriers from `options.providers`, pickup points from `options.pickupLocations`, the return window; field words; "Shipping settings saved. New shipments and returns use them now."; a refused courier's words |
+| · `9bcd3a5` | pending (B1) | pincode ranges listed by zone, edited and deleted with their `version`, and their words (ADM-22, UX-72) |
+| · `55c5aa2` | pending (B1) | under the zone form's priority: "The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does." |
+| · `1fd85fd` | pending (B1) | a zero-amount delivery component reads "Delivery — Free" (BC-44) |
+| · `f7874ec` | pending (B1) | BC-65: shipment answers typed as `ShipmentDto`; `readShipment`'s flat fallback deleted; the fake in that shape; the sheet links its order by number |
+| · `b91311e` | pending (B1) | BC-66: the NDR queue typed as `NdrRecordDto`, the decision's answer as `NdrActionResultDto`; `readNdr` deleted; the fake in that shape |
+| · `f1d4597`, `c21c96e` | pending (B1) | the reconcile report's `capturedWithoutTransfers` words |
+| · `33edfd3` | pending (B1) | the site contact settings' help: "Leave it empty to remove it from the site." |
 | B2 returns and documents | waiting for backend Part C | |
-| B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E | |
+| B3 accounts, customers, enquiries, carts | waiting for backend Parts D and E; D1 now | D1 (ADM-45) came early in the Part B push: its rows are owed before the next interim STOP |
+| · `c5fc753`, `91d57a7` | pending (B3, D1) | 429 SIGN_IN_COOLDOWN on the sign-in page with "or ask a super admin to clear it."; the ACCOUNT_LOCKED branch goes |
+| · `77be6e0` | pending (B3, D1) | "Sign-in blocks" on an admin user's and a customer's page; "Clear sign-in blocks" for a SUPER_ADMIN, then "Sign-in blocks cleared: {cleared}. They can try again now." |
+| · `86dba3f`, `894817c`, `0f01162` | pending (B3, D1) | Needs attention shows `signIns[]` and `oneTimeCodes[]` with their reason; "Clear sign-in blocks" from a sign-in entry for a SUPER_ADMIN (fixes `cod-money.spec.ts:194`) |
+| · `bc2efde` | pending (B3, D1) | an empty "Sign-in blocks" list: "Sign-in blocks are forgotten after 24 hours without a failure."; the purge's new table names |
 | B4 catalogue, pricing, media, CMS, search | waiting for backend Parts F and G | |
 | B5 audit, lists, exports | waiting for backend Part H | |
-| C1 e2e:real at every push | done for Push A; again at each push | `e2e-real/jobs.spec.ts` (`b638bbf`, `cc5a39c`, `d4c2fc0`): the job form, a search rebuild (the brands, incremental) queued and finished, read every 2 s and not after it ends, then on Background jobs (A2); it needs a worker (`stack.ps1 worker`, started and stopped by the run; :7181 untouched) |
+| C1 e2e:real at every push | done for Push A; again at each push | `e2e-real/jobs.spec.ts` (`b638bbf`, `cc5a39c`, `d4c2fc0`): the job form, a search rebuild (the brands, incremental) queued and finished, read every 2 s and not after it ends, then on Background jobs (A2). Correction (lead, 11 Dec, L3): the shared API on :7181 hosts the jobs (start-local-api.ps1 sets JOBS_IN_PROCESS; `check-local-api.ps1 -Port 7181 -ExpectJobs` says "jobs: hosted"), so the spec runs with the rest of e2e:real and no worker is ever started; Push A's own worker was a mistake. Its header comment is corrected in the next C1 commit |
 | C2 e2e:ratelimit after each fast-forward | done for Push A; again at each push | 1 passed from the main checkout at `e0db9d5` |
 | C3 e2e:u6 from the first B0 | waiting for B0 | |
 | D closing pass 6 | waiting for B5 | |
-| next | waiting for backend Part B | interim STOP after Push A: B0 (re-pin past `07d3c2e`, its rows written here first), then B1 manual fulfilment, when the backend's next push lands |
+| next | Part B | B0 (re-pin to `64b1136`), then B1, D1 and A11, then the push |
