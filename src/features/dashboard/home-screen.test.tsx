@@ -164,6 +164,9 @@ describe('HomeScreen', () => {
             orders: [],
             cod: [uncollected],
             outbox: [],
+            // A-020 (86dba3f, 0f01162): always sent since 64b1136.
+            signIns: [],
+            oneTimeCodes: [],
             total: 7,
           },
           meta: null,
