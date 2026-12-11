@@ -4,8 +4,10 @@ import { expectAccessible, signInAsSuperAdmin, trackApi } from './stack';
 
 /*
  * The job form (A2, L3) against the REAL local API: a search rebuild queued with
- * `POST /admin/jobs` and followed until it ends. Locally a job runs only when a worker does
- * (`stack.ps1 worker`, or `stack.ps1 backend -Jobs`: AG-4). An incremental rebuild of the brands
+ * `POST /admin/jobs` and followed until it ends. The shared API on :7181 runs the jobs itself
+ * (the lead's start-local-api.ps1 sets JOBS_IN_PROCESS; `check-local-api.ps1 -Port 7181
+ * -ExpectJobs` says "jobs: hosted"), so this spec runs with the rest of e2e:real and never starts
+ * a worker of its own: two runners would serve one queue. An incremental rebuild of the brands
  * only: nothing is cleared, so search keeps answering for everyone else on the stack.
  */
 
@@ -38,7 +40,7 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
   await expect(progress.getByText('Brands', { exact: true })).toBeVisible();
   await expect(
     progress.getByText('Search index rebuilt'),
-    'the rebuild never finished: is a worker running (stack.ps1 worker, or backend -Jobs)?',
+    'the rebuild never finished: does :7181 host the jobs (check-local-api.ps1 -ExpectJobs)?',
   ).toBeVisible({ timeout: 150_000 });
   const seconds = (Date.now() - queuedAt) / 1_000;
   // UX-89: the API counts only products; a rebuild of the brands says what it changed.
