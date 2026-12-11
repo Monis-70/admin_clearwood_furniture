@@ -124,6 +124,9 @@ const KEYED: Record<string, string[]> = {
  */
 const OPAQUE: Record<string, string[]> = {
   'GET /admin/audit-logs': ['.data[].meta'],
+  // A job's result is free-form per kind (JobStatusDto.result is `unknown`): a purge's tables, an
+  // evaluation's collections, a rebuild's counts. The shared stack holds whichever kinds ran there.
+  'GET /admin/jobs': ['.data[].result'],
   'GET /admin/cms/pages': ['.data[].blocks[].config'],
   'GET /admin/carts/{id}': ['.data.events[].payload'],
   'GET /admin/orders/{id}': [
