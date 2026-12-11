@@ -26,6 +26,7 @@ import { contentApi, type AnnouncementRow } from '../api';
 import { ORDER_HELP } from '../display-order';
 import { DEVICE_LABELS, options } from '../model';
 
+import { ColourPresets } from './colour-presets';
 import { CLICK_LINK_HELP, optionalClickLink, optionalHex } from './fields';
 
 const schema = z.object({
@@ -100,9 +101,18 @@ export function AnnouncementDialog({
             <NumberField<Values> name="position" label="Order" description={ORDER_HELP} />
           </FieldGrid>
         </FormSection>
+        <FormSection title="Colours">
+          <ColourPresets<Values> background="backgroundHex" text="textHex" />
+          <FieldGrid>
+            <TextField<Values>
+              name="backgroundHex"
+              label="Background colour"
+              placeholder="#F2ECE3"
+            />
+            <TextField<Values> name="textHex" label="Text colour" placeholder="#1E1A16" />
+          </FieldGrid>
+        </FormSection>
         <FieldGrid>
-          <TextField<Values> name="backgroundHex" label="Background colour" placeholder="#1f2937" />
-          <TextField<Values> name="textHex" label="Text colour" placeholder="#ffffff" />
           <CheckField<Values>
             name="isDismissible"
             label="Customers can close it"

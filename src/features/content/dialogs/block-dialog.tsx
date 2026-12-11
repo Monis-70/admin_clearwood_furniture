@@ -33,6 +33,7 @@ import { DEVICE_LABELS } from '../model';
 
 import { ConfigEditor, labelOf, startingConfig } from './config-editor';
 import { dateTimeLocal, fromDateTimeLocal } from './datetime';
+import { BLOCK_GUIDANCE } from './block-guidance';
 
 type Obj = Record<string, unknown>;
 
@@ -63,6 +64,7 @@ export function BlockDialog({
   onSaved(page: CmsPage): void;
 }) {
   const definition = BLOCK_REGISTRY[type];
+  const guidance = BLOCK_GUIDANCE[type];
   const [config, setConfig] = useState<Obj>(() =>
     block
       ? clone(block.rawConfig ?? block.config)
@@ -177,6 +179,11 @@ export function BlockDialog({
           <DialogDescription>{definition.description}</DialogDescription>
         </DialogHeader>
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-1">
+          {guidance ? (
+            <p className="border-l-2 border-primary/40 pl-3 text-sm text-muted-foreground">
+              {guidance}
+            </p>
+          ) : null}
           {page.status === 'PUBLISHED' && isActive ? (
             <Alert tone="warning" title="This page is live">
               Saved changes show on the storefront within seconds (at most a few minutes). Untick

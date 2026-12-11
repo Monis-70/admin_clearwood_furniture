@@ -11,9 +11,16 @@ import { NOW } from './fixtures/kit';
  * --update-snapshots=all`: the bare flag rewrites only failing images, so a change under the 1 %
  * tolerance would keep the old one). Pass 6
  * added the screens its Part A changed: background jobs, roles, the account's sessions (the whole
- * page), the notification log and index maintenance.
+ * page), the notification log and index maintenance; A11 the announcement dialog with its colour presets and the block dialog with its guidance.
  */
-const SCREENS: { name: string; route: string; signedOut?: boolean; fullPage?: boolean }[] = [
+const SCREENS: {
+  name: string;
+  route: string;
+  signedOut?: boolean;
+  fullPage?: boolean;
+  /** Opens a dialog on the screen before the shot (A11). */
+  open?(page: Page): Promise<unknown>;
+}[] = [
   { name: 'login', route: '/login', signedOut: true },
   { name: 'dashboard', route: '/' },
   { name: 'orders', route: '/orders' },
@@ -33,6 +40,22 @@ const SCREENS: { name: string; route: string; signedOut?: boolean; fullPage?: bo
   { name: 'jobs', route: '/system/jobs' },
   { name: 'account', route: '/account', fullPage: true },
   { name: 'media', route: '/media' },
+  {
+    name: 'announcement-dialog',
+    route: '/content/announcements',
+    open: (page) => page.getByRole('button', { name: 'New announcement' }).first().click(),
+  },
+  {
+    name: 'block-dialog',
+    route: '/content/pages/edit?id=pg_1',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Add block' }).first().click();
+      await page
+        .getByRole('dialog', { name: 'Add a block' })
+        .getByRole('button', { name: /^Image with text/ })
+        .click();
+    },
+  },
 ];
 
 /**
@@ -81,6 +104,11 @@ test.describe('visual baselines (Pass 4)', () => {
         }
         await page.goto(screen.route);
         await settledInView(page, screen.fullPage);
+        if (screen.open) {
+          await screen.open(page);
+          await expect(page.getByRole('dialog').last()).toBeVisible();
+          await settledInView(page);
+        }
         await expect(page).toHaveScreenshot(`${screen.name}-${size.name}.png`, {
           animations: 'disabled',
           caret: 'hide',

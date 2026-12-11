@@ -27,7 +27,9 @@ export function RecordDialog({
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent
-        className={`max-h-[90dvh] overflow-y-auto ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}
+        // The form's sticky footer sits flush on the dialog's bottom edge: with the dialog's own bottom
+        // padding under it, a long form would show through below the buttons as it scrolls.
+        className={`max-h-[90dvh] overflow-y-auto has-[[data-slot=form-footer]]:pb-0 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

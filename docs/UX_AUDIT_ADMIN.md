@@ -185,11 +185,11 @@ The sweep (§6) keeps these results from regressing.
   headless Chromium asks for none of them, which is how pass 5's missing favicon surfaced only
   under Edge. Plus the seven record sheets (eight states): padded, clear of Close, axe clean with
   the sheet open.
-- **Baselines** (`e2e/visual.spec.ts`): 19 key screens at 390×844 and 1440×900 (38 images, ≤ 1 % of
+- **Baselines** (`e2e/visual.spec.ts`): 19 key screens and 2 dialogs at 390×844 and 1440×900 (42 images, ≤ 1 % of
   pixels may differ), clock frozen, animations off, fonts loaded, the viewport settled. Pass 5 added
   the order's Payments tab and Payment settings; pass 6 the screens its Part A changed: background
   jobs, roles, the account (the whole page, for its sessions), the notification log and index
-  maintenance. The images
+  maintenance; A11 the announcement dialog (its colour presets) and the block dialog (its advice). The images
   are Windows renderings (`*-win32.png`); another platform needs its own set. Accept a change only
   after looking at it: `npx playwright test e2e/visual.spec.ts -g "<screen> at" --update-snapshots=all`
   (the bare flag rewrites only images that fail, so a change under the 1 % tolerance would keep the

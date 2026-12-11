@@ -178,3 +178,52 @@ test.describe('record sheets (Pass 4 sweep)', () => {
     });
   }
 });
+
+/*
+ * A11 (pass 6): the dialogs that gained the storefront's colour presets and its block guidance.
+ * Each opens from its screen and passes axe on desktop and on a phone, and nothing in it scrolls
+ * sideways.
+ */
+const DIALOGS: { label: string; route: string; open(page: Page): Promise<unknown> }[] = [
+  {
+    label: 'New announcement',
+    route: '/content/announcements',
+    open: (page) => page.getByRole('button', { name: 'New announcement' }).first().click(),
+  },
+  {
+    label: 'New banner',
+    route: '/content/banners',
+    open: (page) => page.getByRole('button', { name: 'New banner' }).first().click(),
+  },
+  {
+    label: 'Add image with text',
+    route: '/content/pages/edit?id=pg_1',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Add block' }).first().click();
+      await page
+        .getByRole('dialog', { name: 'Add a block' })
+        .getByRole('button', { name: /^Image with text/ })
+        .click();
+    },
+  },
+];
+
+test.describe('content dialogs (Pass 6 sweep)', () => {
+  for (const dialog of DIALOGS) {
+    test(`${dialog.label} dialog passes axe and fits a phone`, async ({ page, api }) => {
+      test.slow();
+      const admin = superAdmin();
+      api.accounts = [admin];
+      await page.clock.setFixedTime(NOW);
+      await signInAs(page, admin);
+      await page.goto(dialog.route);
+      expect(await waitForScreen(page), 'the screen finished loading').toBe(true);
+      await dialog.open(page);
+      await expect(page.getByRole('dialog', { name: dialog.label })).toBeVisible();
+      expect(await axeViolations(page), 'axe at 1366 px').toEqual([]);
+      await page.setViewportSize({ width: 375, height: 800 });
+      await expect.poll(() => sidewaysScroll(page), { message: 'sideways at 375 px' }).toBe(0);
+      expect(await axeViolations(page), 'axe at 375 px').toEqual([]);
+    });
+  }
+});

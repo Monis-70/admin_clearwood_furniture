@@ -480,7 +480,10 @@ export function EditorForm<Values extends FieldValues, Output, Record>({
           <FormAlert error={submitError} messages={formMessages} />
           {children}
           {readOnly ? null : (
-            <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background px-1 py-3">
+            <div
+              data-slot="form-footer"
+              className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background px-1 py-3"
+            >
               <span role="status" className="mr-auto text-sm text-muted-foreground">
                 {isDirty ? 'Unsaved changes' : 'All changes saved'}
               </span>

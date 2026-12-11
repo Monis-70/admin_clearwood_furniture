@@ -28,6 +28,7 @@ import { useCategoryChoices, useCollectionChoices } from '../lookups';
 import { DEVICE_LABELS, PLACEMENT_LABELS, options, parseIds } from '../model';
 
 import { CLICK_LINK_HELP, optionalClickLink, optionalHex, optionalMediaId } from './fields';
+import { ColourPresets } from './colour-presets';
 import { ChecklistField, MediaField } from './form-fields';
 
 const schema = z.object({
@@ -150,12 +151,17 @@ export function BannerDialog({
                 { value: 'LINK', label: 'Text link' },
               ]}
             />
+          </FieldGrid>
+        </FormSection>
+        <FormSection title="Colours">
+          <ColourPresets<Values> background="backgroundHex" text="textHex" />
+          <FieldGrid>
             <TextField<Values>
               name="backgroundHex"
               label="Background colour"
-              placeholder="#f5f5f4"
+              placeholder="#F2ECE3"
             />
-            <TextField<Values> name="textHex" label="Text colour" placeholder="#111827" />
+            <TextField<Values> name="textHex" label="Text colour" placeholder="#1E1A16" />
           </FieldGrid>
         </FormSection>
         <FormSection title="When and where">

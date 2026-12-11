@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import type { BlockType } from '@shared/enums';
+
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
 import { server } from '@/tests/msw/server';
@@ -14,6 +16,8 @@ import { BannersScreen } from './banners-screen';
 import { FaqsScreen } from './faqs-screen';
 import { HelpCentreScreen } from './help-centre-screen';
 import { NavigationScreen } from './navigation-screen';
+import type { CmsPage } from './api';
+import { BlockDialog } from './dialogs/block-dialog';
 import { PageEditorScreen } from './page-editor-screen';
 import { PagesScreen } from './pages-screen';
 import { StoresScreen, TestimonialsScreen } from './people-and-places-screens';
@@ -483,6 +487,12 @@ describe('PageEditorScreen', () => {
     await user.click(within(picker).getByRole('button', { name: /Spacer/ }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Add spacer' });
+    // A11: the storefront recipe's advice for the block, in a line or two.
+    expect(
+      within(dialog).getByText(
+        'The storefront spaces blocks itself. Use a spacer only between two blocks with the same background.',
+      ),
+    ).toBeInTheDocument();
     const height = within(dialog).getByLabelText('Height (px)');
     await user.clear(height);
     await user.type(height, '64');
@@ -559,6 +569,39 @@ describe('PageEditorScreen', () => {
   });
 });
 
+describe('BlockDialog guidance (A11)', () => {
+  const open = (type: BlockType) =>
+    render(
+      <BlockDialog
+        page={page() as unknown as CmsPage}
+        block={null}
+        type={type}
+        onClose={() => undefined}
+        onSaved={() => undefined}
+      />,
+      'CONTENT_MANAGER',
+      '/content/pages/edit',
+      'id=pg_1',
+    );
+
+  it('says how many items a block wants and the icon rule', async () => {
+    open('USP_STRIP');
+    const dialog = await screen.findByRole('dialog', { name: 'Add usp strip' });
+    expect(
+      within(dialog).getByText(
+        'Four items fill one row at every width. Give every item an icon, or none: icons show only when all of them have one.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says when to use the dark band', async () => {
+    open('IMAGE_WITH_TEXT');
+    const dialog = await screen.findByRole('dialog', { name: 'Add image with text' });
+    expect(
+      within(dialog).getByText(/type band-dark under Advanced › Style classes/),
+    ).toBeInTheDocument();
+  });
+});
 describe('FaqsScreen', () => {
   const faq = (id: string, question: string, position: number) => ({
     id,
@@ -1047,6 +1090,58 @@ describe('AnnouncementsScreen', () => {
       'Lower numbers show first. With the same number, the newest shows first.',
     );
   });
+
+  it('offers the shop’s colour pairs as presets, and any colour can still be typed (A11)', async () => {
+    server.use(
+      http.get(
+        `${API}/admin/cms/announcements`,
+        guarded(() => ok([])),
+      ),
+      http.post(
+        `${API}/admin/cms/announcements`,
+        guarded(() => ok(bar({ id: 'a9' }), 201), { csrf: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<AnnouncementsScreen />, 'CONTENT_MANAGER', '/content/announcements');
+    await user.click(await screen.findByRole('button', { name: 'New announcement' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New announcement' });
+
+    // HOME_CMS_RECIPE §5: the storefront's five pairs, named as it names them.
+    const presets = within(dialog).getByRole('group', { name: 'Colour presets' });
+    expect(
+      within(presets)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      'AaThe quiet defaultMost announcements',
+      'AaA firm noticeHolidays, delivery changes',
+      'AaThe workshop’s voiceStories, launches',
+      'AaAn offer or a call to actSparingly',
+      'AaA warm aside',
+    ]);
+    const firm = within(presets).getByRole('button', { name: /^A firm notice/ });
+    await user.click(firm);
+    expect(within(dialog).getByLabelText('Background colour')).toHaveValue('#1E1A16');
+    expect(within(dialog).getByLabelText('Text colour')).toHaveValue('#FAF7F2');
+    expect(firm).toHaveAttribute('aria-pressed', 'true');
+
+    // Typing a colour of one's own still works; no preset claims it.
+    const text = within(dialog).getByLabelText('Text colour');
+    await user.clear(text);
+    await user.type(text, '#FFFFFF');
+    expect(firm).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(presets).getByRole('button', { name: /^A firm notice/ }));
+    await user.type(within(dialog).getByLabelText(/^Message/), 'Closed for Diwali');
+    await user.click(within(dialog).getByRole('button', { name: 'Create announcement' }));
+
+    await waitFor(() => expect(callsTo(`${V1}/cms/announcements`, 'POST')).toHaveLength(1));
+    expect(callsTo(`${V1}/cms/announcements`, 'POST')[0]!.body).toMatchObject({
+      message: 'Closed for Diwali',
+      backgroundHex: '#1E1A16',
+      textHex: '#FAF7F2',
+    });
+  });
 });
 
 describe('SiteSettingsScreen', () => {
@@ -1397,6 +1492,12 @@ describe('BannersScreen', () => {
       'A page on this site (/about-us), an https:// address, tel:+919845011223 or mailto:care@example.com',
     );
     await user.click(within(dialog).getByLabelText('On'));
+    // A11: one click sets both colours to one of the shop's pairs.
+    await user.click(
+      within(within(dialog).getByRole('group', { name: 'Colour presets' })).getByRole('button', {
+        name: /^The quiet default/,
+      }),
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(callsTo(`${V1}/cms/banners/bn_1`, 'PATCH')).toHaveLength(1));
@@ -1405,6 +1506,8 @@ describe('BannersScreen', () => {
       version: 5,
       deviceVisibility: 'MOBILE_ONLY',
       targetCategoryIds: null,
+      backgroundHex: '#F2ECE3',
+      textHex: '#1E1A16',
     });
   });
 });
