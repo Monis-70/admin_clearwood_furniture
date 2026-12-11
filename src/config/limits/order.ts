@@ -4,6 +4,10 @@
  * src/config/limits/limits.test.ts holds every file equal to the schemas.
  */
 
+export const adminOrderCancelLimits = {
+  note: 500,
+} as const;
+
 export const adminOrderListQueryLimits = {
   sort: 64,
   channel: 20,

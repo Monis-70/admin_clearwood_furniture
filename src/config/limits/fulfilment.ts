@@ -25,12 +25,34 @@ export const assignAwbLimits = {
   manualCourierName: 80,
 } as const;
 
+export const awbParamLimits = {
+  awb: 60,
+} as const;
+
+export const ndrActionResultDtoLimits = {
+  id: 64,
+  shipmentId: 64,
+  orderId: 64,
+  shipment: {
+    orderId: 64,
+  },
+} as const;
+
 export const ndrActionLimits = {
   note: 500,
 } as const;
 
 export const ndrListQueryLimits = {
   sort: 64,
+} as const;
+
+export const ndrRecordDtoLimits = {
+  id: 64,
+  shipmentId: 64,
+  orderId: 64,
+  shipment: {
+    orderId: 64,
+  },
 } as const;
 
 export const notificationLogQueryLimits = {
@@ -84,6 +106,10 @@ export const providerUpsertLimits = {
   code: 40,
   name: 80,
   notes: 500,
+} as const;
+
+export const publicShipmentTrackingDtoLimits = {
+  trackingUrl: 500,
 } as const;
 
 export const refundApproveLimits = {
@@ -154,14 +180,52 @@ export const shipmentCancelLimits = {
   reason: 500,
 } as const;
 
+export const shipmentCreateBodyLimits = {
+  items: {
+    orderItemId: 64,
+  },
+  providerCode: 40,
+  pickupLocationCode: 40,
+  courierName: 80,
+  awbNumber: 60,
+  trackingUrl: 500,
+  courierId: 60,
+  note: 500,
+} as const;
+
 export const shipmentCreateLimits = {
   items: {
     orderItemId: 64,
   },
   providerCode: 40,
   pickupLocationCode: 40,
+  courierName: 80,
+  awbNumber: 60,
+  trackingUrl: 500,
   courierId: 60,
   note: 500,
+} as const;
+
+export const shipmentDtoLimits = {
+  id: 64,
+  orderId: 64,
+  items: {
+    id: 64,
+    orderItemId: 64,
+  },
+  events: {
+    id: 64,
+  },
+  trackingUrl: 500,
+} as const;
+
+export const shipmentEventDtoLimits = {
+  id: 64,
+} as const;
+
+export const shipmentItemDtoLimits = {
+  id: 64,
+  orderItemId: 64,
 } as const;
 
 export const shipmentLineLimits = {
@@ -183,6 +247,5 @@ export const shipmentStatusLimits = {
 
 export const shippingSettingsLimits = {
   defaultProviderCode: 40,
-  courierPriority: 60,
   defaultPickupLocationCode: 40,
 } as const;

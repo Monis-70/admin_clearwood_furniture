@@ -190,6 +190,15 @@ export const shippingPincodeRangeCreateLimits = {
   zoneId: 64,
 } as const;
 
+export const shippingPincodeRangeListQueryLimits = {
+  sort: 64,
+  zoneId: 64,
+} as const;
+
+export const shippingPincodeRangeUpdateLimits = {
+  zoneId: 64,
+} as const;
+
 export const shippingRateCreateLimits = {
   zoneId: 64,
   name: 120,
