@@ -33,6 +33,7 @@ import {
   codCollectable,
   codCollectionText,
   codRefundable,
+  orderAllows,
   deliveryRefundable,
   everyUnitRefunded,
   isCodRefund,
@@ -94,7 +95,9 @@ export function OrderPayments({ order }: { order: AdminOrderDetailDto }) {
   const online =
     order.payments.some((p) => p.provider !== 'COD' && p.capturedPaise > 0) ||
     order.refunds.some((r) => !isCodRefund(order, r));
-  const mayRefund = canCall(ordersRoutes.requestRefund) && codRefundable(order);
+  // L6 (1b65de5): only while the API lists REFUND; online refunds stay on hold (pass 5, L3).
+  const mayRefund =
+    canCall(ordersRoutes.requestRefund) && orderAllows(order, 'REFUND') && codRefundable(order);
   return (
     <div className="flex flex-col gap-6">
       {online ? <OnHoldNotice domain="refunds" /> : null}

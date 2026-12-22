@@ -4,10 +4,14 @@ import type {
   CancelBlockedReason,
   CodPayoutMethod,
   NdrAction,
+  OrderAction,
+  OrderStatus,
   PaymentMethodType,
   RefundStatus,
   ReservationStatus,
   ReturnStatus,
+  ShipmentAction,
+  ShipmentStatus,
 } from '@shared/enums';
 
 import type { StatusRegistry } from '@/components/patterns/status-badge';
@@ -51,36 +55,23 @@ export const ORDER_STATUS: StatusRegistry<string> = {
 };
 
 /**
- * Interim mirrors of two server rules at the pinned backend, so the order page does not offer a
- * control the API refuses every time (UX-03). The server still decides and refuses anything else;
- * these go once the order detail carries the actions it allows (an ask in docs/UX_AUDIT_ADMIN.md).
- * - `shipment.service.ts` SHIPPABLE_ORDER_STATUSES: a forward shipment only from these statuses
- *   (anything else is 422 ORDER_NOT_SHIPPABLE). Since A-078 a delivered or (legacy) partly refunded
- *   order may still owe a unit, and the quantities decide (nothing left is SHIPMENT_EMPTY).
- * - `orderStateMachine.ts`: CANCELLED, REFUNDED and EXPIRED move nowhere.
+ * What the API allows on this order now (UX-03 → BC-49, backend lead decision D10; lead decision
+ * L6, pass 6): every order action shows only while `allowedActions` lists it, and the status
+ * dialog offers `toStatuses` only. A hint: a change in between still answers with the route's code.
  */
-export const SHIPPABLE_ORDER_STATUSES: ReadonlySet<string> = new Set([
-  'CONFIRMED',
-  'PROCESSING',
-  'READY_TO_SHIP',
-  'SHIPPED',
-  'OUT_FOR_DELIVERY',
-  'DELIVERED',
-  'PARTIALLY_REFUNDED',
-]);
-export const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set([
-  'CANCELLED',
-  'REFUNDED',
-  'EXPIRED',
-]);
+export const orderAllows = (order: AdminOrderDetailDto, action: OrderAction): boolean =>
+  order.allowedActions?.some((entry) => entry.action === action) ?? false;
 
-/**
- * "Ship items" applies: a shippable status, and the server's fulfilment status says some unit is
- * not shipped yet (a failed refund can give a delivered order a unit to ship again, A-078).
- */
-export const canShipFrom = (order: { status: string; fulfillmentStatus: string }): boolean =>
-  SHIPPABLE_ORDER_STATUSES.has(order.status) &&
-  (order.fulfillmentStatus === 'UNFULFILLED' || order.fulfillmentStatus === 'PARTIALLY_FULFILLED');
+/** The statuses the order can be moved to by hand now (CHANGE_STATUS's `toStatuses`). */
+export const orderStatusChoices = (order: AdminOrderDetailDto): OrderStatus[] =>
+  order.allowedActions?.find((entry) => entry.action === 'CHANGE_STATUS')?.toStatuses ?? [];
+
+/** The same for a parcel (`ShipmentDto.allowedActions`, BC-49). */
+export const shipmentAllows = (shipment: ShipmentDto, action: ShipmentAction): boolean =>
+  shipment.allowedActions?.some((entry) => entry.action === action) ?? false;
+
+export const shipmentStatusChoices = (shipment: ShipmentDto): ShipmentStatus[] =>
+  shipment.allowedActions?.find((entry) => entry.action === 'CHANGE_STATUS')?.toStatuses ?? [];
 
 /**
  * Interim mirror of the backend's `COD_COLLECTABLE_STATUSES` (codCollection.service.ts, A-038):
@@ -100,11 +91,9 @@ type OrderPayment = AdminOrderDetailDto['payments'][number];
 export const codPaymentOf = (order: AdminOrderDetailDto): OrderPayment | null =>
   order.payments.find((p) => p.provider === 'COD') ?? null;
 
-/** Whether "Record cash collected" applies: a COD payment still due on a collectable order. */
+/** Whether "Record cash collected" applies: the API lists it (L6). */
 export const codCollectable = (order: AdminOrderDetailDto): boolean =>
-  codPaymentOf(order)?.status === 'PENDING' &&
-  COD_COLLECTABLE_STATUSES.has(order.status) &&
-  order.order.duePaise > 0;
+  orderAllows(order, 'RECORD_COD_COLLECTED');
 
 /**
  * A cash-on-delivery payment in words (UX-42): what was recorded, or what is still due. Null when
@@ -123,7 +112,7 @@ export function codCollectionText(
       : '';
     return `Paid in cash: ${formatRupees(payment.capturedPaise)}${at}${reference}`;
   }
-  if (payment.status !== 'PENDING' || FINAL_ORDER_STATUSES.has(order.status)) return null;
+  if (payment.status !== 'PENDING' || order.order.duePaise <= 0) return null;
   return COD_COLLECTABLE_STATUSES.has(order.status)
     ? `Cash due ${formatRupees(order.order.duePaise)} — collection not recorded yet`
     : `To collect on delivery: ${formatRupees(order.order.duePaise)}`;
@@ -333,17 +322,6 @@ export const SHIPMENT_STATUS: StatusRegistry<string> = {
   CANCELLED: { label: 'Cancelled', tone: 'neutral', description: 'Stopped.' },
   LOST: { label: 'Lost', tone: 'danger', description: 'The courier lost it.' },
 };
-
-/**
- * Interim mirror of the pinned backend's `shipmentStateMachine.ts`: these parcels move nowhere, so
- * their sheet offers no tracking number, status or cancel (UX-18). The server still decides.
- */
-export const FINAL_SHIPMENT_STATUSES: ReadonlySet<string> = new Set([
-  'DELIVERED',
-  'RTO_DELIVERED',
-  'CANCELLED',
-  'LOST',
-]);
 
 /** A delivery problem's decision (`actionTaken`), typed by the pinned enum. */
 export const NDR_ACTION_LABELS: Readonly<Record<NdrAction, string>> = {

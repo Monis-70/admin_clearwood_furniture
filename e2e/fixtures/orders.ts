@@ -1903,7 +1903,8 @@ function replay(w: World, s: OrderState, act: Act, parcels: ShipmentDto[]): void
   };
   switch (act.kind) {
     case 'status':
-      if (!orderSteps(s).includes(act.to)) {
+      // The seed's history: any move the system makes (a return or the courier included).
+      if (!ORDER_TRANSITIONS[s.order.status].includes(act.to)) {
         throw new Error(`orders fixture: ${s.order.orderNumber} ${s.order.status} → ${act.to}`);
       }
       record(w, s, act.to, when, adminActor(act.by), act.note ?? null, !act.staffOnly);
@@ -1928,7 +1929,8 @@ function replay(w: World, s: OrderState, act: Act, parcels: ShipmentDto[]): void
       return;
     case 'parcel': {
       const p = parcel(act.parcel);
-      if (!SHIPMENT_STEPS[p.status].includes(act.to)) {
+      // A courier's scan may keep the status (an event, not a move).
+      if (act.to !== p.status && !SHIPMENT_TRANSITIONS[p.status].includes(act.to)) {
         throw new Error(`orders fixture: ${p.shipmentNumber} ${p.status} → ${act.to}`);
       }
       if (act.pickup) {
@@ -2135,41 +2137,6 @@ const ACTION_WORDS = {
   // 0354807: a return's own steps move the order.
   RETURN: 'Raise a return instead: the return’s steps move the order.',
 } as const;
-
-/**
- * What `POST /admin/shipments/{n}/status` accepts. A tracking number comes from the AWB route and a
- * cancellation from the cancel route, so neither is a step here.
- */
-const SHIPMENT_STEPS: Readonly<Record<ShipmentStatus, readonly ShipmentStatus[]>> = {
-  DRAFT: ['READY', 'PICKUP_SCHEDULED', 'PICKED_UP'],
-  READY: ['PICKUP_SCHEDULED', 'PICKED_UP'],
-  AWB_ASSIGNED: ['READY', 'PICKUP_SCHEDULED', 'PICKED_UP'],
-  PICKUP_SCHEDULED: ['READY', 'PICKED_UP'],
-  PICKED_UP: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'LOST'],
-  IN_TRANSIT: [
-    'IN_TRANSIT',
-    'OUT_FOR_DELIVERY',
-    'DELIVERED',
-    'UNDELIVERED',
-    'RTO_INITIATED',
-    'LOST',
-  ],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'UNDELIVERED', 'IN_TRANSIT', 'LOST'],
-  UNDELIVERED: ['OUT_FOR_DELIVERY', 'IN_TRANSIT', 'DELIVERED', 'RTO_INITIATED', 'LOST'],
-  RTO_INITIATED: ['RTO_DELIVERED', 'LOST'],
-  RTO_DELIVERED: [],
-  CANCELLATION_REQUESTED: [
-    'IN_TRANSIT',
-    'OUT_FOR_DELIVERY',
-    'DELIVERED',
-    'RTO_INITIATED',
-    'RTO_DELIVERED',
-    'LOST',
-  ],
-  CANCELLED: [],
-  DELIVERED: [],
-  LOST: [],
-};
 
 /** Handed to the courier: these units count as shipped (OrderItem.fulfilledQty). */
 const DISPATCHED: ReadonlySet<ShipmentStatus> = new Set<ShipmentStatus>([
@@ -3135,7 +3102,7 @@ function decideNdr(
   n.actedAt = when;
   n.status = action === 'RETURN' ? 'RTO' : 'ACTION_REQUESTED';
   const p = w.shipments.find((x) => x.id === n.shipmentId);
-  if (action === 'RETURN' && p && SHIPMENT_STEPS[p.status].includes('RTO_INITIATED')) {
+  if (action === 'RETURN' && p && SHIPMENT_TRANSITIONS[p.status].includes('RTO_INITIATED')) {
     moveParcel(
       w,
       s,
@@ -5104,7 +5071,8 @@ export function registerOrders(api: FakeApi): void {
     if (occurredAt !== undefined && (typeof occurredAt !== 'string' || !isDate(occurredAt))) {
       return invalid('body', 'occurredAt', 'Expected a date');
     }
-    const allowed = SHIPMENT_STEPS[p.status];
+    // L6: what the status route accepts (backend statusRouteTargets).
+    const allowed = statusRouteTargets(p.status);
     if (!allowed.includes(status)) {
       return conflict(
         'INVALID_SHIPMENT_TRANSITION',

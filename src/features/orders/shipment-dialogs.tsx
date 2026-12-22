@@ -28,7 +28,7 @@ import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
 
 import { shipmentsApi } from './api';
-import { NDR_ACTION_LABELS, SHIPMENT_STATUS, allowedFrom } from './model';
+import { NDR_ACTION_LABELS, SHIPMENT_STATUS, allowedFrom, shipmentStatusChoices } from './model';
 
 function Frame({
   title,
@@ -163,7 +163,7 @@ export function ShipmentStatusDialog({
   return (
     <Frame
       title={`Update ${shipment.shipmentNumber}`}
-      description={`Now: ${SHIPMENT_STATUS[shipment.status]?.label ?? shipment.status}. The server refuses steps that do not follow on.`}
+      description={`Now: ${SHIPMENT_STATUS[shipment.status]?.label ?? shipment.status}. Only the steps the server allows now are offered.`}
       busy={busy}
       onClose={onClose}
       footer={
@@ -216,16 +216,12 @@ export function ShipmentStatusDialog({
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">Choose…</option>
-            {Object.entries(SHIPMENT_STATUS)
-              .filter(
-                ([value]) =>
-                  value !== shipment.status && value !== 'DRAFT' && value !== 'CANCELLED',
-              )
-              .map(([value, def]) => (
-                <option key={value} value={value}>
-                  {def.label}
-                </option>
-              ))}
+            {/* L6: only the statuses the API allows now (CHANGE_STATUS's toStatuses). */}
+            {shipmentStatusChoices(shipment).map((value) => (
+              <option key={value} value={value}>
+                {SHIPMENT_STATUS[value]?.label ?? value}
+              </option>
+            ))}
           </NativeSelect>
         </div>
         <div className="flex flex-col gap-1.5">

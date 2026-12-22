@@ -36,21 +36,16 @@ import {
   allowedFrom,
   cancelBlockedText,
   codPaymentOf,
+  orderStatusChoices,
   viewHref,
 } from './model';
 
-/**
- * Statuses only their own action sets (A-030, backend 4ef517f): the server answers 422
- * STATUS_REQUIRES_ACTION for them, so the dialog does not offer them. Cancelling stays on
- * POST /admin/orders/{id}/cancel and refunds on the order's refunds.
- */
-const SET_BY_THEIR_OWN_ACTION: ReadonlySet<string> = new Set([
-  'CANCELLED',
-  'EXPIRED',
-  'PAYMENT_FAILED',
-  'REFUNDED',
-  'PARTIALLY_REFUNDED',
-]);
+/** 86aab16: the parcel an order follows, when the status route refuses ORDER_FOLLOWS_PARCELS. */
+function followedParcel(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== 'ORDER_FOLLOWS_PARCELS') return null;
+  const parcel = (error.details as { shipmentNumber?: unknown } | null)?.shipmentNumber;
+  return typeof parcel === 'string' ? parcel : null;
+}
 
 /** `details.action` of a 422 STATUS_REQUIRES_ACTION: the action that sets that status. */
 function requiredAction(error: unknown): 'CANCEL' | 'REFUND' | null {
@@ -136,25 +131,28 @@ export function OrderStatusDialog({
             {...refusedControl('order-status-refusal', refusal.fields.status, 'order-status-help')}
           >
             <option value="">Choose…</option>
-            {Object.entries(ORDER_STATUS)
-              .filter(
-                ([value]) =>
-                  value !== order.status &&
-                  value !== 'DRAFT' &&
-                  !SET_BY_THEIR_OWN_ACTION.has(value),
-              )
-              .map(([value, def]) => (
-                <option key={value} value={value}>
-                  {def.label}: {def.description}
-                </option>
-              ))}
+            {/* L6: only the statuses the API allows now (CHANGE_STATUS's toStatuses). */}
+            {orderStatusChoices(order).map((value) => (
+              <option key={value} value={value}>
+                {ORDER_STATUS[value]?.label ?? value}
+                {ORDER_STATUS[value]?.description ? `: ${ORDER_STATUS[value].description}` : ''}
+              </option>
+            ))}
           </NativeSelect>
           <p id="order-status-help" className="text-xs text-muted-foreground">
-            Only fulfilment steps are offered here. To cancel, use Cancel order. Refunded, expired
-            and payment-failed are set by their own actions. Confirming an unpaid order is refused
-            unless it is cash on delivery.
+            Only the steps the server allows now are offered. Cancelling, refunds and returns have
+            their own actions.
           </p>
           <FieldRefusal id="order-status-refusal" message={refusal.fields.status} />
+          {followedParcel(error) ? (
+            <Link
+              href={`/orders/shipments?n=${encodeURIComponent(followedParcel(error)!)}`}
+              onClick={onClose}
+              className="justify-self-start text-sm font-medium underline underline-offset-4"
+            >
+              Open parcel {followedParcel(error)}
+            </Link>
+          ) : null}
           {requiredAction(error) === 'CANCEL' && onUseCancel ? (
             order.order.cancellable ? (
               <Button variant="outline" className="justify-self-start" onClick={onUseCancel}>

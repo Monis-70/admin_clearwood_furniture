@@ -26,12 +26,12 @@ import { cachePolicy } from '@/lib/query/policies';
 
 import { orderKeys, shipmentsApi } from './api';
 import {
-  FINAL_SHIPMENT_STATUSES,
   NDR_ACTION_LABELS,
   SHIPMENT_STATUS,
   codToCollect,
   formatWeight,
   shipmentRead,
+  shipmentAllows,
   viewHref,
 } from './model';
 
@@ -107,22 +107,29 @@ export function ShipmentSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-col gap-4 p-4">
-              {canFulfil && !FINAL_SHIPMENT_STATUSES.has(s.status) ? (
+              {/* L6: each action only while the parcel's allowedActions lists it. */}
+              {canFulfil && s.allowedActions?.length ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setDialog('awb')}>
-                    {s.awbNumber ? 'Change tracking number' : 'Add tracking number'}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setDialog('status')}>
-                    Update status
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive"
-                    onClick={() => setDialog('cancel')}
-                  >
-                    Cancel shipment
-                  </Button>
+                  {shipmentAllows(s, 'ASSIGN_AWB') ? (
+                    <Button size="sm" variant="outline" onClick={() => setDialog('awb')}>
+                      Add tracking number
+                    </Button>
+                  ) : null}
+                  {shipmentAllows(s, 'CHANGE_STATUS') ? (
+                    <Button size="sm" variant="outline" onClick={() => setDialog('status')}>
+                      Update status
+                    </Button>
+                  ) : null}
+                  {shipmentAllows(s, 'CANCEL') ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => setDialog('cancel')}
+                    >
+                      Cancel shipment
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
               <KeyValueList

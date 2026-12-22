@@ -126,6 +126,13 @@ const detail = {
   refunds: [],
   timeline: [],
   integrity: { orderId: 'ord_1', orderNumber: 'CW-1001', ok: true, checks: [] },
+  // What the API allows on a confirmed order (backend order.service allowedActions, D10).
+  allowedActions: [
+    { action: 'CHANGE_STATUS', toStatuses: ['PROCESSING', 'READY_TO_SHIP'] },
+    { action: 'CANCEL' },
+    { action: 'SHIP' },
+    { action: 'ISSUE_INVOICE' },
+  ],
 };
 const shipment = {
   id: 'sh_1',
@@ -178,6 +185,12 @@ const shipment = {
   events: [],
   version: 1,
   createdAt: '2026-09-25T05:00:00.000Z',
+  // What the API allows on a draft parcel (backend shipmentAllowedActions).
+  allowedActions: [
+    { action: 'CHANGE_STATUS', toStatuses: ['READY', 'CANCELLED'] },
+    { action: 'ASSIGN_AWB' },
+    { action: 'CANCEL' },
+  ],
 };
 /** One line of the server's `remaining` (backend `shipmentService.remainingQuantities`). */
 const left = (counts: { shipped: number; remaining: number }) => ({
@@ -382,7 +395,7 @@ describe('Orders', () => {
     expect(screen.queryByText('Online refunds start later')).not.toBeInTheDocument();
   });
 
-  it('offers no status change or shipping on a closed order, and no shipping once delivered', async () => {
+  it('offers each order action only while the API lists it (L6)', async () => {
     let current: unknown = {
       ...detail,
       status: 'CANCELLED',
@@ -393,6 +406,7 @@ describe('Orders', () => {
         cancellable: false,
         cancelBlockedReason: 'CANCELLED',
       },
+      allowedActions: [],
     };
     server.use(
       http.get(
@@ -404,28 +418,21 @@ describe('Orders', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Order CW-1001' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Change status' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument();
     unmount();
 
-    current = {
-      ...detail,
-      status: 'DELIVERED',
-      fulfillmentStatus: 'FULFILLED',
-      order: { ...detail.order, status: 'DELIVERED' },
-    };
-    const deliveredView = render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
-    expect(await screen.findByRole('button', { name: 'Change status' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ship items' })).not.toBeInTheDocument();
-    deliveredView.unmount();
-
-    // A-078: a refund that failed gives its unit back to the shipping, and the order ships it.
+    // A-078: a refund that failed gives a delivered order a unit to ship; the API says so.
     current = {
       ...detail,
       status: 'DELIVERED',
       fulfillmentStatus: 'PARTIALLY_FULFILLED',
-      order: { ...detail.order, status: 'DELIVERED' },
+      order: { ...detail.order, status: 'DELIVERED', cancellable: false },
+      allowedActions: [{ action: 'SHIP' }],
     };
     render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1');
     expect(await screen.findByRole('button', { name: 'Ship items' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument();
   });
 
   it('labels the shipping state apart from the date it was placed (UX-44)', async () => {
@@ -472,9 +479,10 @@ describe('Orders', () => {
         `${API}/admin/orders/ord_1/status`,
         guarded(
           () =>
+            // L6: allowedActions is a hint; a change in between still answers with the route's code.
             errorBody(409, 'INVALID_ORDER_TRANSITION', 'That step is not allowed', {
               from: 'CONFIRMED',
-              to: 'DELIVERED',
+              to: 'READY_TO_SHIP',
               allowed: ['PROCESSING', 'READY_TO_SHIP', 'CANCELLED'],
             }),
           { csrf: true },
@@ -488,24 +496,32 @@ describe('Orders', () => {
     await expectNoA11yViolations(container);
     await user.click(screen.getByRole('button', { name: 'Change status' }));
     const dialog = await screen.findByRole('dialog');
-    await user.selectOptions(within(dialog).getByLabelText('New status'), 'DELIVERED');
+    await user.selectOptions(within(dialog).getByLabelText('New status'), 'READY_TO_SHIP');
     await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
 
     expect(
       await within(dialog).findByText(/can move to: Processing, Ready to ship, Cancelled/),
     ).toBeInTheDocument();
     expect(callsTo(`${V1}/orders/ord_1/status`, 'POST')[0]!.body).toEqual({
-      status: 'DELIVERED',
+      status: 'READY_TO_SHIP',
       isCustomerVisible: true,
     });
   });
 
   it('answers a status only its own action sets with that action (ADM-08)', async () => {
     let action = 'CANCEL';
+    // A hint gone stale (L6): the route still refuses, with the action that sets that status.
+    const stale = {
+      ...detail,
+      allowedActions: [
+        { action: 'CHANGE_STATUS', toStatuses: ['PROCESSING', 'SHIPPED'] },
+        { action: 'CANCEL' },
+      ],
+    };
     server.use(
       http.get(
         `${API}/admin/orders/ord_1`,
-        guarded(() => ok(detail)),
+        guarded(() => ok(stale)),
       ),
       http.post(
         `${API}/admin/orders/ord_1/status`,
@@ -570,7 +586,7 @@ describe('Orders', () => {
     expect(within(dialog).queryByRole('button', { name: 'Open Cancel order' })).toBeNull();
   });
 
-  it('offers fulfilment steps only: closing an order or its money has its own actions', async () => {
+  it('offers only the statuses the API allows now (L6)', async () => {
     server.use(
       http.get(
         `${API}/admin/orders/ord_1`,
@@ -585,26 +601,15 @@ describe('Orders', () => {
     const offered = within(within(dialog).getByLabelText('New status'))
       .getAllByRole('option')
       .map((option) => option.getAttribute('value'));
-    expect(offered).toEqual(
-      expect.arrayContaining(['PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED']),
-    );
-    for (const closing of [
-      'CANCELLED',
-      'EXPIRED',
-      'PAYMENT_FAILED',
-      'REFUNDED',
-      'PARTIALLY_REFUNDED',
-    ]) {
-      expect(offered).not.toContain(closing);
-    }
+    expect(offered).toEqual(['', 'PROCESSING', 'READY_TO_SHIP']);
     expect(
       within(dialog).getByText(
-        /Only fulfilment steps are offered here\. To cancel, use Cancel order\. Refunded, expired and payment-failed are set by their own actions\./,
+        'Only the steps the server allows now are offered. Cancelling, refunds and returns have their own actions.',
       ),
     ).toBeInTheDocument();
   });
 
-  it('offers Cancel only when the server says the order can be cancelled, and says why not', async () => {
+  it('offers Cancel only while the API lists it, and says why not (L6)', async () => {
     const blocked = (reason: string) => ({
       ...detail,
       status: 'DELIVERED',
@@ -614,6 +619,7 @@ describe('Orders', () => {
         cancellable: false,
         cancelBlockedReason: reason,
       },
+      allowedActions: [],
     });
     server.use(
       http.get(
@@ -621,20 +627,16 @@ describe('Orders', () => {
         guarded(() => ok(blocked('DELIVERED'))),
       ),
     );
-    const user = userEvent.setup();
     const { container, unmount } = render(
       <OrderViewScreen />,
       'ORDER_MANAGER',
       '/orders/view',
       'id=ord_1',
     );
-    const cancel = await screen.findByRole('button', { name: 'Cancel order' });
-    expect(cancel).toBeDisabled();
-    expect(cancel).toHaveAccessibleDescription(
-      "This order has been delivered, so it can't be cancelled.",
-    );
-    await user.click(cancel);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("This order has been delivered, so it can't be cancelled."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument();
     await expectNoA11yViolations(container);
     unmount();
 
@@ -735,6 +737,7 @@ describe('Orders', () => {
         cancellable: false,
         cancelBlockedReason: 'DELIVERED',
       },
+      allowedActions: paid ? [] : [{ action: 'RECORD_COD_COLLECTED' }],
     });
     let current: unknown = delivered(codPayment, 0);
     const keys: (string | null)[] = [];
@@ -840,6 +843,8 @@ describe('Orders', () => {
               { id: 'pay_cod', provider: 'COD', method: 'COD', status: 'PENDING', amountPaise: 1 },
             ],
             order: { ...detail.order, status: 'OUT_FOR_DELIVERY' },
+            // A hint gone stale: the route answers with what happened meanwhile.
+            allowedActions: [{ action: 'RECORD_COD_COLLECTED' }],
           }),
         ),
       ),
@@ -924,6 +929,7 @@ describe('Orders', () => {
         cancellable: false,
         cancelBlockedReason: 'DELIVERED',
       },
+      allowedActions: [{ action: 'REFUND' }],
       ...extra,
     });
     const computation = (extra: object = {}) => ({
@@ -1878,6 +1884,7 @@ describe('Shipments', () => {
       ...shipment,
       status: 'DELIVERED',
       deliveredAt: '2026-09-27T05:00:00.000Z',
+      allowedActions: [],
     };
     server.use(
       http.get(
@@ -1898,7 +1905,18 @@ describe('Shipments', () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    current = { ...shipment, status: 'CANCELLATION_REQUESTED', cancelReason: 'Address changed' };
+    current = {
+      ...shipment,
+      status: 'CANCELLATION_REQUESTED',
+      cancelReason: 'Address changed',
+      allowedActions: [
+        {
+          action: 'CHANGE_STATUS',
+          toStatuses: ['CANCELLED', 'IN_TRANSIT', 'DELIVERED', 'RTO_INITIATED'],
+        },
+        { action: 'CANCEL' },
+      ],
+    };
     render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
     const again = await screen.findByRole('dialog');
     expect(await within(again).findByText('Cancellation asked because')).toBeInTheDocument();

@@ -41,7 +41,6 @@ import { formatRupees } from '../catalog/model';
 import { orderKeys, ordersApi, saveDownload } from './api';
 import {
   DOCUMENT_LABELS,
-  FINAL_ORDER_STATUSES,
   FULFILMENT_STATUS,
   ORDER_STATUS,
   PAYMENT_METHOD_LABELS,
@@ -50,10 +49,10 @@ import {
   RESERVATION_STATUS,
   SHIPMENT_STATUS,
   cancelBlockedText,
-  canShipFrom,
   codCollectionText,
   codToCollect,
   gstText,
+  orderAllows,
   shipmentRead,
   viewHref,
 } from './model';
@@ -164,24 +163,22 @@ function OrderView({ id }: { id: string }) {
         actions={
           <div className="flex flex-col items-start gap-1 sm:items-end">
             <div className="flex flex-wrap gap-2">
-              {canCall(ordersRoutes.setStatus) && !FINAL_ORDER_STATUSES.has(o.status) ? (
+              {canCall(ordersRoutes.setStatus) && orderAllows(o, 'CHANGE_STATUS') ? (
                 <Button variant="outline" onClick={() => setDialog('status')}>
                   <Workflow aria-hidden />
                   Change status
                 </Button>
               ) : null}
-              {canCall(ordersRoutes.createShipment) && canShipFrom(o) ? (
+              {canCall(ordersRoutes.createShipment) && orderAllows(o, 'SHIP') ? (
                 <Button variant="outline" onClick={() => setDialog('ship')}>
                   <PackagePlus aria-hidden />
                   Ship items
                 </Button>
               ) : null}
-              {canCall(ordersRoutes.cancel) ? (
+              {canCall(ordersRoutes.cancel) && orderAllows(o, 'CANCEL') ? (
                 <Button
                   variant="ghost"
                   className="text-destructive"
-                  disabled={!o.order.cancellable}
-                  aria-describedby={o.order.cancellable ? undefined : 'order-cancel-blocked'}
                   onClick={() => setDialog('cancel')}
                 >
                   <Ban aria-hidden />
@@ -189,7 +186,9 @@ function OrderView({ id }: { id: string }) {
                 </Button>
               ) : null}
             </div>
-            {canCall(ordersRoutes.cancel) && !o.order.cancellable ? (
+            {canCall(ordersRoutes.cancel) &&
+            !orderAllows(o, 'CANCEL') &&
+            o.order.cancelBlockedReason ? (
               <p id="order-cancel-blocked" className="text-sm text-muted-foreground">
                 {cancelBlockedText(o.order.cancelBlockedReason)}
               </p>
@@ -455,7 +454,7 @@ function Fulfilment({ order, onShip }: { order: AdminOrderDetailDto; onShip(): v
           title="Nothing shipped yet"
           description="Each parcel sent for this order appears here, with its tracking."
           action={
-            canCall(ordersRoutes.createShipment) && canShipFrom(order) ? (
+            canCall(ordersRoutes.createShipment) && orderAllows(order, 'SHIP') ? (
               <Button onClick={onShip}>
                 <PackagePlus aria-hidden />
                 Ship items
@@ -514,7 +513,7 @@ function Documents({ order }: { order: AdminOrderDetailDto }) {
   return (
     <section aria-label="Documents" className="flex flex-col gap-3">
       <FormAlert error={downloadError} />
-      {canCall(ordersRoutes.issueInvoice) && !hasInvoice ? (
+      {canCall(ordersRoutes.issueInvoice) && orderAllows(order, 'ISSUE_INVOICE') && !hasInvoice ? (
         <Alert tone="info" title="Tax invoice">
           <p>
             A GST invoice is issued once per order with a permanent number; corrections are made
