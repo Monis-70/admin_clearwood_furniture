@@ -125,7 +125,7 @@ test.describe('top workflows (Pass 4)', () => {
     const parcels = page.getByRole('list', { name: 'Shipments' });
     await steps.run('Open the shipment', () => parcels.getByRole('link').first().click());
     const sheet = page.getByRole('dialog').first();
-    await expect(sheet.getByText('SFX778812')).toBeVisible();
+    await expect(sheet.getByText('SFX778812', { exact: true })).toBeVisible();
     for (const status of ['Picked up', 'Delivered']) {
       await steps.run('Update status', () =>
         sheet.getByRole('button', { name: 'Update status' }).click(),
@@ -543,7 +543,8 @@ test.describe('cash-on-delivery workflows (Pass 5)', () => {
     );
     await expect(update).toBeHidden();
     await steps.run('Back to the order', () =>
-      sheet.getByRole('link', { name: 'Open its order' }).click(),
+      // BC-65: the sheet links its order by number.
+      sheet.getByRole('link', { name: order }).click(),
     );
     await steps.run('Payments', () => page.getByRole('tab', { name: 'Payments' }).click());
     await steps.run('Record cash collected', () =>
