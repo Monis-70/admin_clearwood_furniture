@@ -203,6 +203,26 @@ export const PARCEL_ERRORS: Readonly<Record<string, ErrorRule>> = {
     action: 'fix-input',
     tone: 'warning',
   },
+  // 7368b77: a return step another step overtook; reload it.
+  RETURN_CHANGED: {
+    title: 'The return changed',
+    message: 'This return changed while you were working on it. Reload and try again.',
+    fromDetails: (error) => {
+      const now = detail(error, 'actual');
+      return typeof now === 'string'
+        ? `This return changed while you were working on it: it is ${now.replace(/_/g, ' ').toLowerCase()} now. Reload and try again.`
+        : null;
+    },
+    action: 'reload',
+    tone: 'warning',
+  },
+  // cee0d24: a return step its status no longer allows.
+  RETURN_TRANSITION_INVALID: {
+    title: 'The return moved on',
+    message: 'This return has already moved on. Reload it to see where it is.',
+    action: 'reload',
+    tone: 'warning',
+  },
   // 8e0b91c (UX-46): the docket number is already on another parcel; shown on the AWB field.
   AWB_TAKEN: {
     title: 'Tracking number already used',

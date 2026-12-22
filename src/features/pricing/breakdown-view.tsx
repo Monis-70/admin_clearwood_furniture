@@ -86,7 +86,7 @@ export function BreakdownView({
         <dt>Discounts</dt>
         <dd className="tabular text-right">{signedRupees(-breakdown.discountPaise)}</dd>
         <dt>Delivery</dt>
-        <dd className="tabular text-right">{formatRupees(breakdown.shippingPaise)}</dd>
+        <dd className="tabular text-right">{deliveryText(breakdown)}</dd>
         <dt>
           GST{' '}
           <span className="text-muted-foreground">
@@ -112,6 +112,16 @@ export function BreakdownView({
       </p>
     </div>
   );
+}
+
+/** BC-44 (1fd85fd): a delivery the breakdown prices at nothing reads Free. */
+export function deliveryText(
+  breakdown: Pick<PriceBreakdown, 'components' | 'shippingPaise'>,
+): string {
+  const free = breakdown.components?.some(
+    (component) => component.code.startsWith('SHIP_') && component.amountPaise === 0,
+  );
+  return free ? 'Free' : formatRupees(breakdown.shippingPaise);
 }
 
 /** The engine's step kinds in its calculation order, in words (UX-68). */

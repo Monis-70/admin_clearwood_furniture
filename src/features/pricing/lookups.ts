@@ -45,7 +45,8 @@ export const PRIORITY_WORDS = {
     'Every matching rule applies, the lowest number first; a rule can stop the ones after it.',
   priceList: 'One list prices a product: when several could, the highest number wins.',
   customerGroup: 'A customer in several groups is priced by one: the highest number wins.',
-  shippingZone: 'A pincode no zone lists goes to one active zone: the highest number wins.',
+  shippingZone:
+    'The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does.',
   shippingRate: 'One rate prices the delivery: when several fit the cart, the lowest number wins.',
 } as const;
 

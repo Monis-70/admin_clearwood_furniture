@@ -337,7 +337,8 @@ export function reportLines(report: ReconciliationReportDto): ReportLine[] {
   });
   add(report.capturedWithoutTransfers.length > 0, {
     key: 'untransferred',
-    text: `Captured payments without partner payouts: ${report.capturedWithoutTransfers.length}`,
+    // f1d4597, c21c96e: the handoff's words.
+    text: `Route transfers owed and not made: the worker makes them; check the order if it stays listed (${report.capturedWithoutTransfers.length})`,
   });
   add(report.allocationMismatches.length > 0, {
     key: 'allocations',

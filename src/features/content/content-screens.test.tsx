@@ -1173,6 +1173,8 @@ describe('SiteSettingsScreen', () => {
     render(<SiteSettingsScreen />, 'SUPER_ADMIN', '/content/site-settings');
 
     const phone = await screen.findByLabelText('Phone');
+    // 33edfd3: an empty contact field takes it off the storefront.
+    expect(screen.getByText('Leave it empty to remove it from the site.')).toBeInTheDocument();
     await user.clear(phone);
     await user.type(phone, '+91 22222 22222');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));

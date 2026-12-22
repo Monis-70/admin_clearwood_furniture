@@ -214,7 +214,7 @@ export function SiteSettingsForm() {
               queryClient.setQueryData(contentKeys.settings(), saved);
             }}
           >
-            <FormSection title="Contact">
+            <FormSection title="Contact" description="Leave it empty to remove it from the site.">
               <FieldGrid>
                 <TextField<Values> name="site__contact_phone" label="Phone" />
                 <TextField<Values>

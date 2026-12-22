@@ -23,6 +23,7 @@ import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
 import { ReportsScreen } from './reports-screen';
 import { ShipmentsScreen } from './shipments-screen';
+import { reportLines } from './attention';
 
 vi.mock('@/lib/notify', async (original) => ({
   ...(await original<typeof Notify>()),
@@ -2371,6 +2372,13 @@ describe('Needs attention', () => {
         guarded(() => ok(queue)),
       ),
     );
+
+  it('words route transfers owed and not made as the handoff does (f1d4597)', () => {
+    const lines = reportLines({ ...report, capturedWithoutTransfers: ['ord_7'] });
+    expect(lines.map((line) => line.text)).toContain(
+      'Route transfers owed and not made: the worker makes them; check the order if it stays listed (1)',
+    );
+  });
 
   it("groups the entries as the API does, each with its kind, the server's reason, who settles it and its order", async () => {
     serveQueue();

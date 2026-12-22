@@ -232,6 +232,22 @@ const PART_B: readonly (readonly [number, string, string, unknown, string, strin
     'This failed delivery was already settled.',
   ],
   [
+    409,
+    'RETURN_CHANGED',
+    'Return CW-1042/R01 is RECEIVED now, not APPROVED.',
+    { returnNumber: 'CW-1042/R01', from: 'APPROVED', to: 'RECEIVED', actual: 'RECEIVED' },
+    'The return changed',
+    'This return changed while you were working on it: it is received now. Reload and try again.',
+  ],
+  [
+    409,
+    'RETURN_TRANSITION_INVALID',
+    'A return cannot go from COMPLETED to APPROVED.',
+    { from: 'COMPLETED', to: 'APPROVED' },
+    'The return moved on',
+    'This return has already moved on. Reload it to see where it is.',
+  ],
+  [
     422,
     'SHIPPING_PROVIDER_DISABLED',
     'Shipping provider MOCK is disabled.',

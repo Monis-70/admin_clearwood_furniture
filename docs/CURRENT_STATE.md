@@ -579,19 +579,19 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `c262e9b` | done (B1) | the create keeps one Idempotency-Key per body, so a retry of the same click sends the same key (as before; the fake answers it once) |
 | · `267959a` | done (B1) | "When did this happen? (India time)" on the parcel status dialog: a day and an optional time, sent as typed (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, L5); a 422 on `occurredAt` reads "That is later than now. Enter when it actually happened." under it |
 | · `8cc3cc2` | done (B1) | "Cancel shipment" as listed (L6); a collected parcel's cancel says "Cancellation requested from the courier. The parcel stays with them until they confirm it." |
-| · `7368b77` | pending (B1) | SHIPMENT_CHANGED and RETURN_CHANGED words, then reload |
+| · `7368b77` | done (B1) | SHIPMENT_CHANGED (B0) and RETURN_CHANGED in the handoff's words, with what it is now, then reload; RETURN_TRANSITION_INVALID "This return has already moved on. Reload it to see where it is." |
 | · `55d03fc`, `63c8ac3`, `5cf3f24` | done (B1) | RESOLVED and CLOSED problems read "Settled", with no decision; NDR_NOT_ACTIONABLE and NDR_ALREADY_RESOLVED in words (B0); an open problem listing no decision says so (A-210) |
 | · `a8942e3`, `0a08785` | done (B1) | the parcel status, cancel and NDR dialogs: "What you write here is for the team. Customers see our standard words." |
 | · `75e0a08` | pending (B1) | A-200: "Show this note to the customer" on the status dialog, "Show the reason and note to the customer" on the cancel dialog, with their help; timeline notes "Shown to the customer" / "Team only" |
 | · `594527c` | pending (B1) | the order's History lists each status change: "Status changed from {from} to {to}", by name or "System" (UX-45) |
 | · `ab0d3e5`, `332888c` | pending (B1) | Shipping settings (`GET`/`PUT /admin/shipping/settings`): couriers from `options.providers`, pickup points from `options.pickupLocations`, the return window; field words; "Shipping settings saved. New shipments and returns use them now."; a refused courier's words |
 | · `9bcd3a5` | pending (B1) | pincode ranges listed by zone, edited and deleted with their `version`, and their words (ADM-22, UX-72) |
-| · `55c5aa2` | pending (B1) | under the zone form's priority: "The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does." |
-| · `1fd85fd` | pending (B1) | a zero-amount delivery component reads "Delivery — Free" (BC-44) |
+| · `55c5aa2` | done (B1) | under the zone form's priority: "The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does." |
+| · `1fd85fd` | done (B1) | a delivery the breakdown prices at nothing reads "Free" (BC-44) |
 | · `f7874ec` | done (B1) | BC-65: shipment answers typed as `ShipmentDto`; `readShipment` deleted with its test; the fake answers the full shape with `allowedActions` (backend `shipmentAllowedActions`, ported); the sheet links its order by number |
 | · `b91311e` | done (B1) | BC-66: the NDR queue typed as `NdrRecordDto`, a decision's answer as `NdrActionResultDto` (`providerAccepted`); `readNdr` and `NdrRow` deleted with their test; the fake answers the top-level shape with `allowedActions` (backend `ndrAllowedActions`), NDR_ALREADY_RESOLVED and NDR_NOT_ACTIONABLE as the API refuses |
-| · `f1d4597`, `c21c96e` | pending (B1) | the reconcile report's `capturedWithoutTransfers` words |
-| · `33edfd3` | pending (B1) | the site contact settings' help: "Leave it empty to remove it from the site." |
+| · `f1d4597`, `c21c96e` | done (B1) | the reconcile report's `capturedWithoutTransfers`: "Route transfers owed and not made: the worker makes them; check the order if it stays listed (N)" |
+| · `33edfd3` | done (B1) | the site settings' Contact section: "Leave it empty to remove it from the site." |
 | · `c6becc1`, `dd2149b` | done (B1) | the retry day sent as `YYYY-MM-DD`; a refused day reads "Pick the day the courier should try again." beside it |
 | · `84cfcca` | done (B1) | after a cancel the order's parcels are read again (the page re-reads everything under the order); ORDER_NOT_CANCELLABLE names the booked parcel (B0) |
 | · `86aab16` | done (B1) | "Change status" only as `allowedActions` lists it; ORDER_FOLLOWS_PARCELS as sent (B0) with "Open parcel {shipmentNumber}" |

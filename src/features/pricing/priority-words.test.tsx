@@ -39,7 +39,8 @@ const CASES: [kind: string, ui: ReactElement, words: string][] = [
   [
     'a delivery zone',
     <ZoneDialog key="zone" zone={null} {...close} />,
-    'A pincode no zone lists goes to one active zone: the highest number wins.',
+    // 55c5aa2: the handoff's words for the zone that serves the uncovered pincodes.
+    'The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does.',
   ],
   [
     'a delivery rate',
