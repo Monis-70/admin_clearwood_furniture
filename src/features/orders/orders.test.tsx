@@ -9,6 +9,8 @@ import type { OrderDocumentDto } from '@shared/types/fulfilment';
 import { StatusBadge } from '@/components/patterns/status-badge';
 import { AuthGate } from '@/lib/auth/guards';
 import { API, account, callsTo, errorBody, guarded, ok, signInAs } from '@/tests/msw/backend';
+import { notifySuccess } from '@/lib/notify';
+import type * as Notify from '@/lib/notify';
 import { server } from '@/tests/msw/server';
 import { navigation } from '@/tests/navigation';
 import { expectNoA11yViolations, renderWithProviders, testQueryClient } from '@/tests/render';
@@ -21,6 +23,11 @@ import { OrderViewScreen } from './order-view-screen';
 import { OrdersScreen } from './orders-screen';
 import { ReportsScreen } from './reports-screen';
 import { ShipmentsScreen } from './shipments-screen';
+
+vi.mock('@/lib/notify', async (original) => ({
+  ...(await original<typeof Notify>()),
+  notifySuccess: vi.fn(),
+}));
 
 const V1 = '/api/v1/admin';
 const meta = (n: number) => ({
@@ -1947,6 +1954,186 @@ describe('Shipments', () => {
     expect(within(sheet).queryByText(/₹\s?24,999/)).not.toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Check the amount again' }));
     expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
+  });
+
+  it('dates a manual step when it happened, in India time, and says a later moment is refused (267959a)', async () => {
+    const picked = {
+      ...shipment,
+      status: 'AWB_ASSIGNED',
+      awbNumber: 'DL123457',
+      allowedActions: [
+        {
+          action: 'CHANGE_STATUS',
+          toStatuses: ['PICKED_UP', 'CANCELLATION_REQUESTED', 'CANCELLED'],
+        },
+        { action: 'CANCEL' },
+      ],
+    };
+    let answered = 0;
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([picked], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/shipments/SH-1`,
+        guarded(() => ok(picked)),
+      ),
+      http.post(
+        `${API}/admin/shipments/SH-1/status`,
+        guarded(
+          () => {
+            answered += 1;
+            return answered === 1
+              ? errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+                  {
+                    location: 'body',
+                    path: 'occurredAt',
+                    code: 'custom',
+                    message: 'In the future',
+                  },
+                ])
+              : ok({ ...picked, status: 'PICKED_UP' });
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    const sheet = await screen.findByRole('dialog');
+    await user.click(await within(sheet).findByRole('button', { name: 'Update status' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Update SH-1/ });
+    expect(
+      within(dialog).getByText(
+        'What you write here is for the team. Customers see our standard words.',
+      ),
+    ).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('New status'), 'PICKED_UP');
+    const day = within(dialog).getByLabelText('Day');
+    await user.type(day, '2026-12-21');
+    await user.type(within(dialog).getByLabelText('Time (optional)'), '18:30');
+    await user.click(within(dialog).getByRole('button', { name: 'Save update' }));
+    await waitFor(() =>
+      expect(day).toHaveAccessibleDescription(
+        expect.stringContaining('That is later than now. Enter when it actually happened.'),
+      ),
+    );
+    expect(callsTo(`${V1}/shipments/SH-1/status`, 'POST')[0]!.body).toMatchObject({
+      status: 'PICKED_UP',
+      occurredAt: '2026-12-21T18:30',
+    });
+  });
+
+  it('says a cancel of a collected parcel is a request to the courier (8cc3cc2)', async () => {
+    const out = {
+      ...shipment,
+      status: 'OUT_FOR_DELIVERY',
+      awbNumber: 'DL123457',
+      allowedActions: [{ action: 'CANCEL' }],
+    };
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([out], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/shipments/SH-1`,
+        guarded(() => ok(out)),
+      ),
+      http.post(
+        `${API}/admin/shipments/SH-1/cancel`,
+        guarded(() => ok({ ...out, status: 'CANCELLATION_REQUESTED', allowedActions: [] }), {
+          csrf: true,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).queryByRole('button', { name: 'Update status' })).not.toBeInTheDocument();
+    await user.click(await within(sheet).findByRole('button', { name: 'Cancel shipment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel SH-1?' });
+    expect(
+      within(dialog).getByText(
+        'What you write here is for the team. Customers see our standard words.',
+      ),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Reason'), 'Customer moved house');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel shipment' }));
+    await waitFor(() =>
+      expect(notifySuccess).toHaveBeenCalledWith(
+        'Cancellation requested from the courier. The parcel stays with them until they confirm it.',
+      ),
+    );
+  });
+
+  it('decides a delivery problem only as it lists, sends the day as a date, and shows a settled one settled (A-210, c6becc1)', async () => {
+    const ndr = (id: string, status: string, allowed: string[]) => ({
+      id,
+      shipmentId: 'sh_1',
+      shipmentNumber: 'SH-1',
+      orderId: 'ord_1',
+      orderNumber: 'CW-1001',
+      awbNumber: 'DL123457',
+      reason: 'Customer not available',
+      reasonCode: null,
+      attemptCount: 1,
+      status,
+      actionTaken: null,
+      actionNote: null,
+      actedById: null,
+      actedAt: null,
+      raisedAt: '2026-12-20T05:00:00.000Z',
+      allowedActions: allowed.map((action) => ({ action })),
+    });
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([shipment], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/ndr`,
+        guarded(() =>
+          ok(
+            [ndr('ndr_1', 'OPEN', ['REATTEMPT', 'RETURN']), ndr('ndr_2', 'RESOLVED', [])],
+            200,
+            meta(2),
+          ),
+        ),
+      ),
+      http.post(
+        `${API}/admin/ndr/ndr_1/action`,
+        guarded(
+          () =>
+            errorBody(422, 'VALIDATION_ERROR', 'Request validation failed', [
+              { location: 'body', path: 'reattemptDate', code: 'custom', message: 'Past' },
+            ]),
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments');
+    await user.click(await screen.findByRole('tab', { name: 'Delivery problems' }));
+    const list = await screen.findByRole('list', { name: 'Delivery problems' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[1]!).getByText('Settled')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByRole('button', { name: /Decide/ })).not.toBeInTheDocument();
+    await user.click(within(rows[0]!).getByRole('button', { name: /Decide/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(2);
+    await user.click(within(dialog).getByRole('radio', { name: /another delivery attempt/ }));
+    const day = within(dialog).getByLabelText('Try again on');
+    await user.type(day, '2026-12-24');
+    await user.click(within(dialog).getByRole('button', { name: 'Record action' }));
+    await waitFor(() =>
+      expect(day).toHaveAccessibleDescription('Pick the day the courier should try again.'),
+    );
+    expect(callsTo(`${V1}/ndr/ndr_1/action`, 'POST')[0]!.body).toEqual({
+      action: 'REATTEMPT',
+      reattemptDate: '2026-12-24',
+    });
   });
 
   it('links the parcel to where the customer follows it (UX-46)', async () => {

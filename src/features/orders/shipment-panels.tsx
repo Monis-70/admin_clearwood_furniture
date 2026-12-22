@@ -318,7 +318,12 @@ export function Ndr() {
                   Decided: {NDR_ACTION_LABELS[n.actionTaken] ?? n.actionTaken}
                 </Badge>
               ) : null}
-              {canCall(shipmentsRoutes.ndrAction) ? (
+              {/* 55d03fc, 63c8ac3: a settled problem takes no decision. */}
+              {n.status === 'RESOLVED' || n.status === 'CLOSED' ? (
+                <Badge tone="success" className="ml-auto">
+                  Settled
+                </Badge>
+              ) : canCall(shipmentsRoutes.ndrAction) && n.allowedActions?.length ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -327,6 +332,12 @@ export function Ndr() {
                 >
                   Decide<span className="sr-only"> for {n.shipmentNumber}</span>
                 </Button>
+              ) : !n.allowedActions?.length ? (
+                // A-210: an open problem whose parcel no longer waits lists no decision.
+                <span className="ml-auto text-xs text-muted-foreground">
+                  This parcel is no longer waiting for a decision: it is out for delivery again or
+                  on its way back.
+                </span>
               ) : null}
             </li>
           ))}

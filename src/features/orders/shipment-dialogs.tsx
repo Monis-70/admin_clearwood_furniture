@@ -3,8 +3,14 @@
 import { useState, type ReactNode } from 'react';
 
 import type { NdrAction } from '@shared/enums';
+import { istDateString } from '@shared/time';
 import type { NdrRecordDto, ShipmentDto } from '@shared/types/fulfilment';
 
+import {
+  FieldRefusal,
+  refusedControl,
+  useRefusalFocus,
+} from '@/components/patterns/form/field-refusal';
 import { FormAlert } from '@/components/patterns/form/form-alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,8 +32,12 @@ import {
 } from '@/config/limits/fulfilment';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { notifySuccess } from '@/lib/notify';
+import { splitRefusal } from '@/lib/validation/server-errors';
 
 import { shipmentsApi } from './api';
+
+/** a8942e3, 0a08785: staff words stay with the team; the customer reads the standard sentence. */
+const TEAM_ONLY = 'What you write here is for the team. Customers see our standard words.';
 import { NDR_ACTION_LABELS, SHIPMENT_STATUS, allowedFrom, shipmentStatusChoices } from './model';
 
 function Frame({
@@ -158,8 +168,16 @@ export function ShipmentStatusDialog({
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
   const [visible, setVisible] = useState(true);
+  const [day, setDay] = useState('');
+  const [time, setTime] = useState('');
   const [allowed, setAllowed] = useState<string[] | null>(null);
   const { error, busy, run } = useAction();
+  // 267959a (A-090): a 422 on `occurredAt` is a moment ahead of now.
+  const refusal = splitRefusal(error, ['occurredAt']);
+  const whenRefusal = refusal.fields.occurredAt
+    ? 'That is later than now. Enter when it actually happened.'
+    : null;
+  useRefusalFocus(error, whenRefusal ? 'shipment-when-day' : null);
   return (
     <Frame
       title={`Update ${shipment.shipmentNumber}`}
@@ -181,6 +199,8 @@ export function ShipmentStatusDialog({
                     status,
                     ...(description.trim() ? { description: description.trim() } : {}),
                     ...(location.trim() ? { location: location.trim() } : {}),
+                    // L5: a day, or a day and a time, as typed: India wall-clock time, no zone.
+                    ...(day ? { occurredAt: time ? `${day}T${time}` : day } : {}),
                     isCustomerVisible: visible,
                   });
                 } catch (e) {
@@ -197,7 +217,10 @@ export function ShipmentStatusDialog({
         </>
       }
     >
-      <FormAlert error={error} />
+      <FormAlert
+        error={whenRefusal ? refusal.top : error}
+        messages={whenRefusal ? refusal.messages : []}
+      />
       {allowed ? (
         <p className="text-sm">
           Allowed from here:{' '}
@@ -232,8 +255,40 @@ export function ShipmentStatusDialog({
             maxLength={shipmentStatusLimits.description}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            aria-describedby="shipment-team"
           />
+          <p id="shipment-team" className="text-xs text-muted-foreground">
+            {TEAM_ONLY}
+          </p>
         </div>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium">When did this happen? (India time)</legend>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id="shipment-when-day"
+              type="date"
+              aria-label="Day"
+              max={istDateString(new Date())}
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+              className="w-44"
+              {...refusedControl('shipment-when-refusal', whenRefusal, 'shipment-when-help')}
+            />
+            <Input
+              id="shipment-when-time"
+              type="time"
+              aria-label="Time (optional)"
+              value={time}
+              disabled={!day}
+              onChange={(e) => setTime(e.target.value)}
+              className="w-32"
+            />
+          </div>
+          <p id="shipment-when-help" className="text-xs text-muted-foreground">
+            Leave it empty if it happened just now.
+          </p>
+          <FieldRefusal id="shipment-when-refusal" message={whenRefusal} />
+        </fieldset>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="shipment-location">Where (optional)</Label>
           <Input
@@ -286,11 +341,16 @@ export function CancelShipmentDialog({
             loading={busy}
             onClick={() =>
               void run(async () => {
-                await shipmentsApi.cancel(shipment.shipmentNumber, {
+                const answer = await shipmentsApi.cancel(shipment.shipmentNumber, {
                   reason: reason.trim(),
                   force,
                 });
-                notifySuccess('Shipment cancelled');
+                // 8cc3cc2: a collected parcel's cancel is a request to the courier.
+                notifySuccess(
+                  answer.status === 'CANCELLATION_REQUESTED'
+                    ? 'Cancellation requested from the courier. The parcel stays with them until they confirm it.'
+                    : 'Shipment cancelled',
+                );
                 onDone();
               })
             }
@@ -310,7 +370,11 @@ export function CancelShipmentDialog({
             maxLength={shipmentCancelLimits.reason}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            aria-describedby="cancel-shipment-team"
           />
+          <p id="cancel-shipment-team" className="text-xs text-muted-foreground">
+            {TEAM_ONLY}
+          </p>
         </div>
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -359,10 +423,20 @@ export function NdrActionDialog({
   onClose(): void;
   onDone(): void;
 }) {
-  const [action, setAction] = useState('CONTACT_BUYER');
+  // A-210: only the decisions the record lists; none means it no longer waits for one.
+  const offered = Object.entries(NDR_ACTIONS).filter(([value]) =>
+    ndr.allowedActions?.some((entry) => entry.action === value),
+  );
+  const [action, setAction] = useState(offered[0]?.[0] ?? '');
   const [note, setNote] = useState('');
   const [date, setDate] = useState('');
   const { error, busy, run } = useAction();
+  const refusal = splitRefusal(error, ['reattemptDate']);
+  // dd2149b: a refused day says what to pick.
+  const dateRefusal = refusal.fields.reattemptDate
+    ? 'Pick the day the courier should try again.'
+    : null;
+  useRefusalFocus(error, dateRefusal ? 'ndr-date' : null);
   return (
     <Frame
       title={`Delivery problem on ${ndr.shipmentNumber}`}
@@ -376,14 +450,14 @@ export function NdrActionDialog({
           </Button>
           <Button
             loading={busy}
+            disabled={!action}
             onClick={() =>
               void run(async () => {
                 await shipmentsApi.ndrAction(ndr.id, {
                   action,
                   ...(note.trim() ? { note: note.trim() } : {}),
-                  ...(action === 'REATTEMPT' && date
-                    ? { reattemptDate: new Date(date).toISOString() }
-                    : {}),
+                  // c6becc1 (L5): the picked day as YYYY-MM-DD, read in India time.
+                  ...(action === 'REATTEMPT' && date ? { reattemptDate: date } : {}),
                 });
                 notifySuccess('Action recorded');
                 onDone();
@@ -395,10 +469,19 @@ export function NdrActionDialog({
         </>
       }
     >
-      <FormAlert error={error} />
+      <FormAlert
+        error={dateRefusal ? refusal.top : error}
+        messages={dateRefusal ? refusal.messages : []}
+      />
+      {offered.length === 0 ? (
+        <p className="text-sm">
+          This parcel is no longer waiting for a decision: it is out for delivery again or on its
+          way back.
+        </p>
+      ) : null}
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">What to do</legend>
-        {Object.entries(NDR_ACTIONS).map(([value, def]) => (
+        {offered.map(([value, def]) => (
           <label key={value} className="flex items-start gap-2 text-sm">
             <input
               type="radio"
@@ -423,7 +506,9 @@ export function NdrActionDialog({
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className="w-48"
+            {...refusedControl('ndr-date-refusal', dateRefusal)}
           />
+          <FieldRefusal id="ndr-date-refusal" message={dateRefusal} />
         </div>
       ) : null}
       <div className="flex flex-col gap-1.5">
@@ -434,7 +519,11 @@ export function NdrActionDialog({
           maxLength={ndrActionLimits.note}
           value={note}
           onChange={(e) => setNote(e.target.value)}
+          aria-describedby="ndr-note-team"
         />
+        <p id="ndr-note-team" className="text-xs text-muted-foreground">
+          {TEAM_ONLY}
+        </p>
       </div>
     </Frame>
   );
