@@ -1281,6 +1281,32 @@ function auditEvents(): AuditSpec[] {
   ];
 }
 
+/**
+ * A change as the API records it (backend audit.service `diff`): the changed keys' values before
+ * and after, `{ before: { status: 'DRAFT' }, after: { status: 'ACTIVE' } }`. The specs above write
+ * each key as `{ from, to }`, and a create as its new values.
+ */
+function beforeAfter(changes: unknown): unknown {
+  if (!changes || typeof changes !== 'object' || 'before' in changes) return changes ?? null;
+  const entries = Object.entries(changes as Record<string, unknown>);
+  const pairs = entries.filter(
+    (entry): entry is [string, { from: unknown; to: unknown }] =>
+      typeof entry[1] === 'object' && entry[1] !== null && 'from' in entry[1] && 'to' in entry[1],
+  );
+  // A create's values: nothing before them (the API's diff of {} and the new record).
+  if (pairs.length === 0) {
+    return {
+      before: Object.fromEntries(entries.map(([key]) => [key, null])),
+      after: Object.fromEntries(entries),
+    };
+  }
+  if (pairs.length !== entries.length) return changes;
+  return {
+    before: Object.fromEntries(pairs.map(([key, pair]) => [key, pair.from])),
+    after: Object.fromEntries(pairs.map(([key, pair]) => [key, pair.to])),
+  };
+}
+
 function auditTrail(staff: readonly AdminUserDto[]): AuditLogDto[] {
   return [...staffHistory(), ...auditEvents()]
     .sort((a, b) => minutesBefore(b.at) - minutesBefore(a.at))
@@ -1313,7 +1339,7 @@ function auditTrail(staff: readonly AdminUserDto[]): AuditLogDto[] {
         ip: device?.ip ?? null,
         userAgent: device?.userAgent ?? null,
         meta: spec.meta ?? null,
-        changes: spec.changes ?? null,
+        changes: beforeAfter(spec.changes),
         createdAt: at(spec.at),
       };
     })
@@ -2249,6 +2275,9 @@ const MEDIA_CONFIG: MediaConfigDto = {
     quality: preset.quality,
     formats: [...preset.formats],
     deviceTarget: preset.deviceTarget,
+    // D9 (d84323c): the backend's config answer carries both, as the presets have them.
+    ...(preset.minWidth ? { minWidth: preset.minWidth } : {}),
+    ...(preset.formatsOnly ? { formatsOnly: preset.formatsOnly } : {}),
   })),
   avifEnabled: false,
   driver: 'local',
@@ -2846,6 +2875,25 @@ export const SEARCH_COUNTS: Readonly<Record<SearchEntityType, number>> = {
  * (backend `reindexAll`): `total` and `processed` are products only, so a rebuild of the brands,
  * pages… counts 0 of 0 and reports what it wrote, and "Everything" counts its products.
  */
+/**
+ * G3 (c8ce192): a rebuild's result counts its entries, with the same counts per type
+ * (`entities`); the fake's rebuilds each touch one type, a full one the products.
+ */
+function reindexResult(
+  entityType: string | null,
+  counts: {
+    total: number;
+    processed: number;
+    written: number;
+    deleted: number;
+    failed: number;
+    errors: string[];
+  },
+) {
+  const { errors, ...each } = counts;
+  return { ...each, errors, entities: { [entityType ?? 'PRODUCT']: each } };
+}
+
 function searchJobs(): SearchIndexJobDto[] {
   const job = (
     id: string,
@@ -2877,13 +2925,14 @@ function searchJobs(): SearchIndexJobDto[] {
         : { processed: counts.processed, total: counts.total },
     result:
       status === 'COMPLETED' || status === 'FAILED'
-        ? {
+        ? reindexResult(entityType, {
             total: counts.total,
             processed: counts.processed,
             written: counts.written ?? counts.processed - (counts.failed ?? 0),
+            deleted: 0,
             failed: counts.failed ?? 0,
             errors,
-          }
+          })
         : null,
     error:
       status === 'FAILED'

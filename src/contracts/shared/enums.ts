@@ -185,6 +185,19 @@ export const RefundStatus = enumFrom(REFUND_STATUSES);
 export const isRefundStatus = guard(REFUND_STATUSES);
 
 /**
+ * A-210: what an admin can do to a refund now (`allowedActions` on the admin's refunds: the order
+ * detail's `refunds`, the payment attention queue's refund rows, and what the refund routes
+ * answer), from the refund table the routes enforce. APPROVE: `POST /admin/refunds/{id}/approve`
+ * (a REQUESTED refund); EXECUTE: `POST /admin/refunds/{id}/execute` (an APPROVED refund, or a
+ * FAILED one to retry it, which checks its units again). A refund held for verification with the
+ * provider (PENDING_VERIFICATION) lists nothing: only reconciliation settles it.
+ */
+export const REFUND_ACTIONS = ['APPROVE', 'EXECUTE'] as const;
+export type RefundAction = (typeof REFUND_ACTIONS)[number];
+export const RefundAction = enumFrom(REFUND_ACTIONS);
+export const isRefundAction = guard(REFUND_ACTIONS);
+
+/**
  * How a provider failure must be treated.
  *
  * The distinction that matters is not "did it work" but "do we KNOW whether it worked". Only
@@ -302,6 +315,11 @@ export const PAYMENT_ATTENTION_KINDS = [
    * (OTP_DESTINATION_MAX_PER_HOUR) from several clients; nobody can get a code for it this hour.
    */
   'OTP_CEILING_REACHED',
+  /**
+   * A-165: a refund staff asked to put back on sale whose units did not all go back (a stock
+   * change failed). The money is refunded; the reconciliation run puts the rest back.
+   */
+  'REFUND_NOT_RESTOCKED',
 ] as const;
 export type PaymentAttentionKind = (typeof PAYMENT_ATTENTION_KINDS)[number];
 export const PaymentAttentionKind = enumFrom(PAYMENT_ATTENTION_KINDS);
@@ -337,7 +355,10 @@ export const CANCEL_BLOCKED_REASONS = [
   'REFUNDED',
   'CANCELLED',
   'EXPIRED',
-  /** A-037: past the payment settings' cancellation window - the shopper asks staff instead. */
+  /**
+   * A-037: past the payment settings' cancellation window - the shopper asks staff instead.
+   * BC-75: its length is `order.cancellation_window_hours` in `GET /settings/public`.
+   */
   'WINDOW_CLOSED',
 ] as const;
 export type CancelBlockedReason = (typeof CANCEL_BLOCKED_REASONS)[number];
@@ -352,7 +373,10 @@ export const isCancelBlockedReason = guard(CANCEL_BLOCKED_REASONS);
  * (which lines and how much the calculator still decides per request); SHIP: `POST
  * /admin/orders/{orderNumber}/shipments`; RECORD_COD_COLLECTED: `POST
  * /admin/orders/{id}/cod-collected`; ISSUE_INVOICE: `POST
- * /admin/orders/{orderNumber}/documents/invoice` (once: never while an invoice exists).
+ * /admin/orders/{orderNumber}/documents/invoice` (once: never while an invoice exists);
+ * RAISE_RETURN (A-047, D2): `POST /admin/orders/{orderNumber}/returns` - the order takes returns,
+ * delivered units are still to come back, and the return window is open (with `outsideWindow`
+ * when it has closed: the route then takes only a late return, `outsideWindow: true`).
  */
 export const ORDER_ACTIONS = [
   'CHANGE_STATUS',
@@ -361,6 +385,7 @@ export const ORDER_ACTIONS = [
   'SHIP',
   'RECORD_COD_COLLECTED',
   'ISSUE_INVOICE',
+  'RAISE_RETURN',
 ] as const;
 export type OrderAction = (typeof ORDER_ACTIONS)[number];
 export const OrderAction = enumFrom(ORDER_ACTIONS);
@@ -523,9 +548,20 @@ export const isReturnStatus = guard(RETURN_STATUSES);
 /**
  * D10 (UX-03, BC-49): what an admin can do to a return now (`allowedActions` on the admin's
  * return), from the return table: APPROVE, REJECT, RECEIVE, INSPECT and COMPLETE, each the `POST
- * /admin/returns/{returnNumber}/…` route of that name (`receive` for RECEIVE).
+ * /admin/returns/{returnNumber}/…` route of that name (`receive` for RECEIVE). UPDATE_PICKUP (D2):
+ * `POST /admin/returns/{returnNumber}/pickup` - who collects the goods and when, while the return
+ * is open (not once its completion is claimed). CANCEL (D2): `POST
+ * /admin/returns/{returnNumber}/cancel` - the customer no longer sends it, until it is received.
  */
-export const RETURN_ACTIONS = ['APPROVE', 'REJECT', 'RECEIVE', 'INSPECT', 'COMPLETE'] as const;
+export const RETURN_ACTIONS = [
+  'APPROVE',
+  'REJECT',
+  'RECEIVE',
+  'INSPECT',
+  'COMPLETE',
+  'UPDATE_PICKUP',
+  'CANCEL',
+] as const;
 export type ReturnAction = (typeof RETURN_ACTIONS)[number];
 export const ReturnAction = enumFrom(RETURN_ACTIONS);
 export const isReturnAction = guard(RETURN_ACTIONS);
@@ -872,6 +908,18 @@ export type MediaRole = (typeof MEDIA_ROLES)[number];
 export const MediaRole = enumFrom(MEDIA_ROLES);
 export const isMediaRole = guard(MEDIA_ROLES);
 
+/**
+ * BC-73 - the roles each kind of file can fill in a product's gallery (A-024's sibling). A document
+ * is a dimension sheet; a video plays in the VIDEO or 360-degree slot; an image fills every slot
+ * that shows a picture. The API refuses any other pair with 422 MEDIA_KIND_NOT_ALLOWED, whose
+ * `details.allowedRoles` is the kind's list here.
+ */
+export const MEDIA_ROLES_BY_KIND: Readonly<Record<MediaKind, readonly MediaRole[]>> = {
+  IMAGE: ['PRIMARY', 'HOVER', 'GALLERY', 'LIFESTYLE', 'DIMENSION_SHEET', 'THREE_SIXTY'],
+  VIDEO: ['VIDEO', 'THREE_SIXTY'],
+  DOCUMENT: ['DIMENSION_SHEET'],
+};
+
 export const DEVICE_TARGETS = ['ALL', 'MOBILE', 'DESKTOP'] as const;
 export type DeviceTarget = (typeof DEVICE_TARGETS)[number];
 export const DeviceTarget = enumFrom(DEVICE_TARGETS);
@@ -898,6 +946,10 @@ export const RENDITION_LABELS = [
   'DESKTOP',
   'SQUARE',
   'ORIGINAL',
+  /** D9 (BC-46): full-bleed slots on large screens, 1920 - 2560 wide, WebP only. */
+  'FULL_BLEED',
+  /** D9 (BC-46): a full-width image on a phone, 1080 wide, WebP only. */
+  'MOBILE_LARGE',
 ] as const;
 export type RenditionLabel = (typeof RENDITION_LABELS)[number];
 export const RenditionLabel = enumFrom(RENDITION_LABELS);
@@ -1177,6 +1229,22 @@ export type DiscountRuleScope = (typeof DISCOUNT_RULE_SCOPES)[number];
 export const DiscountRuleScope = enumFrom(DISCOUNT_RULE_SCOPES);
 export const isDiscountRuleScope = guard(DISCOUNT_RULE_SCOPES);
 
+/** What an automatic discount rule's action gives (A-167: FREE_SHIPPING by a CART rule only). */
+export const DISCOUNT_ACTION_TYPES = ['PERCENT', 'FIXED', 'FREE_SHIPPING'] as const;
+export type DiscountActionType = (typeof DISCOUNT_ACTION_TYPES)[number];
+export const DiscountActionType = enumFrom(DISCOUNT_ACTION_TYPES);
+export const isDiscountActionType = guard(DISCOUNT_ACTION_TYPES);
+
+/**
+ * UX-71 - a discount rule as the admin's list shows it, from its own switch, window and uses:
+ * OFF (switched off), ENDED (its window closed), SCHEDULED (not started), USED_UP (its usage limit
+ * reached), else ACTIVE. The `status` filter of `GET /admin/pricing/discount-rules`.
+ */
+export const DISCOUNT_RULE_STATUSES = ['ACTIVE', 'SCHEDULED', 'ENDED', 'OFF', 'USED_UP'] as const;
+export type DiscountRuleStatus = (typeof DISCOUNT_RULE_STATUSES)[number];
+export const DiscountRuleStatus = enumFrom(DISCOUNT_RULE_STATUSES);
+export const isDiscountRuleStatus = guard(DISCOUNT_RULE_STATUSES);
+
 export const SHIPPING_METHODS = ['STANDARD', 'EXPRESS', 'WHITE_GLOVE', 'SELF_PICKUP'] as const;
 export type ShippingMethod = (typeof SHIPPING_METHODS)[number];
 export const ShippingMethod = enumFrom(SHIPPING_METHODS);
@@ -1368,7 +1436,11 @@ export const isRuleMatchMode = guard(RULE_MATCH_MODES);
 
 /* ------------------------------------------- cart, wishlist, address (P8) */
 
-/** A cart is MERGED into another, CONVERTED to an order, or aged out. It is never deleted. */
+/**
+ * A cart is MERGED into another, CONVERTED to an order, or aged out (ABANDONED while idle, EXPIRED
+ * once no browser can open it). A cart no one can open any more is deleted past its retention (S8;
+ * a CONVERTED one after its conversion, A-254): its order is the record.
+ */
 export const CART_STATUSES = ['ACTIVE', 'MERGED', 'CONVERTED', 'ABANDONED', 'EXPIRED'] as const;
 export type CartStatus = (typeof CART_STATUSES)[number];
 export const CartStatus = enumFrom(CART_STATUSES);
@@ -1395,6 +1467,16 @@ export const CART_ISSUE_SEVERITIES = ['INFO', 'WARNING', 'BLOCKING'] as const;
 export type CartIssueSeverity = (typeof CART_ISSUE_SEVERITIES)[number];
 export const CartIssueSeverity = enumFrom(CART_ISSUE_SEVERITIES);
 export const isCartIssueSeverity = guard(CART_ISSUE_SEVERITIES);
+
+/**
+ * A-049: whether a cart line can still be bought. UNAVAILABLE - its product was trashed, archived,
+ * unpublished or hidden, or its variant deleted or switched off: the line stays for the shopper to
+ * remove, priced at nothing and outside the totals, and blocks checkout (issue `UNAVAILABLE`).
+ */
+export const CART_LINE_AVAILABILITIES = ['AVAILABLE', 'UNAVAILABLE'] as const;
+export type CartLineAvailability = (typeof CART_LINE_AVAILABILITIES)[number];
+export const CartLineAvailability = enumFrom(CART_LINE_AVAILABILITIES);
+export const isCartLineAvailability = guard(CART_LINE_AVAILABILITIES);
 
 export const SAVE_STATES = ['IN_CART', 'SAVED_FOR_LATER'] as const;
 export type SaveState = (typeof SAVE_STATES)[number];
@@ -1685,6 +1767,26 @@ export type PageStatus = (typeof PAGE_STATUSES)[number];
 export const PageStatus = enumFrom(PAGE_STATUSES);
 export const isPageStatus = guard(PAGE_STATUSES);
 
+/**
+ * D3: what staff can do to a page's publication right now - the admin page DTO's
+ * `allowedActions`, computed from the transition table the API enforces (D10's pattern).
+ * DISCARD_CHANGES puts the published (or scheduled) revision back into the draft.
+ */
+export const PAGE_ACTIONS = ['PUBLISH', 'SCHEDULE', 'UNPUBLISH', 'DISCARD_CHANGES'] as const;
+export type PageAction = (typeof PAGE_ACTIONS)[number];
+export const PageAction = enumFrom(PAGE_ACTIONS);
+export const isPageAction = guard(PAGE_ACTIONS);
+
+/**
+ * BC-53 (UX-34): what customers see of a page right now - the admin page DTO's `state`, with
+ * `liveFrom` and `liveUntil`. LIVE: shown now. SCHEDULED: shown from `liveFrom`. ENDED: its
+ * window closed at `liveUntil`. NOT_LIVE: a draft or an unpublished page.
+ */
+export const PAGE_PUBLICATION_STATES = ['NOT_LIVE', 'SCHEDULED', 'LIVE', 'ENDED'] as const;
+export type PagePublicationState = (typeof PAGE_PUBLICATION_STATES)[number];
+export const PagePublicationState = enumFrom(PAGE_PUBLICATION_STATES);
+export const isPagePublicationState = guard(PAGE_PUBLICATION_STATES);
+
 export const PAGE_TYPES = [
   'STANDARD',
   'LANDING',
@@ -1802,6 +1904,12 @@ export const JOB_KINDS = [
   'collections.evaluate-all',
   /** A-114: the retention purge, now (what the hourly `retention-purge` job does). */
   'retention.purge',
+  /** E3 (A-172): the cart clean-up, now or as a dry run (what the hourly `cart-cleanup` job does). */
+  'carts.cleanup',
+  /** D9 (BC-46): renditions an image uploaded before a label existed lacks, from its original. */
+  'media.renditions.backfill',
+  'popularity.recompute',
+  'orders.reconcile',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export const JobKind = enumFrom(JOB_KINDS);

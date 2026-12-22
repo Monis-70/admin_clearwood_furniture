@@ -29,6 +29,15 @@ export const bannerCreateLimits = {
   targetCollectionIds: 40,
 } as const;
 
+export const bannerDtoLimits = {
+  media: {
+    mediaId: 64,
+  },
+  mobileMedia: {
+    mediaId: 64,
+  },
+} as const;
+
 export const bannerListQueryLimits = {
   sort: 64,
 } as const;
@@ -103,6 +112,10 @@ export const faqCreateLimits = {
   targetCategoryIds: 40,
 } as const;
 
+export const faqListQueryLimits = {
+  categoryId: 64,
+} as const;
+
 export const faqPublicQueryLimits = {
   productSlug: 140,
   categorySlug: 140,
@@ -126,6 +139,10 @@ export const helpArticleCreateLimits = {
   relatedArticleIds: 40,
   seoTitle: 200,
   seoDescription: 400,
+} as const;
+
+export const helpArticleListQueryLimits = {
+  categoryId: 64,
 } as const;
 
 export const helpArticleUpdateLimits = {
@@ -181,6 +198,12 @@ export const navigationItemUpdateLimits = {
   iconMediaId: 40,
 } as const;
 
+export const navigationReorderLimits = {
+  order: {
+    id: 40,
+  },
+} as const;
+
 export const pageCreateLimits = {
   slug: 140,
   title: 200,
@@ -215,6 +238,18 @@ export const pageUpdateLimits = {
   seoDescription: 400,
   seoKeywords: 400,
   canonicalUrl: 255,
+} as const;
+
+export const publicStoreDtoLimits = {
+  images: {
+    mediaId: 64,
+  },
+} as const;
+
+export const publicTestimonialDtoLimits = {
+  avatar: {
+    mediaId: 64,
+  },
 } as const;
 
 export const storeCreateLimits = {

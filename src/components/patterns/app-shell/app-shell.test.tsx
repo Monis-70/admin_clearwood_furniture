@@ -78,6 +78,8 @@ describe('AppShell inside AuthGate', () => {
       'All enquiries',
       'Contract work',
       'Status & integrations',
+      // Backend Part F: a content manager may give the images their new sizes (D9).
+      'Background jobs',
     ]);
     expect(links).not.toContain('Admin users');
     expect(within(nav).getByRole('link', { name: 'Status & integrations' })).toHaveAttribute(

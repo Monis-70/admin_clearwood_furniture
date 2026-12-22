@@ -280,3 +280,68 @@ describe('Phase 3 money refusals (ADM-04)', () => {
     expect(`${shown.title} ${shown.message}`).not.toMatch(/permission/i);
   });
 });
+
+/** Backend Part C's order refusals (B0, ADM-04): [status, code, the API's sentence, details, title, words]. */
+const PART_C: readonly (readonly [number, string, string, unknown, string, string])[] = [
+  [
+    409,
+    'ORDER_FOLLOWS_PARCELS',
+    'This order follows its parcel CW-1042/S01: move the parcel, and the order moves with it.',
+    {
+      from: 'SHIPPED',
+      to: 'DELIVERED',
+      shipmentNumber: 'CW-1042/S01',
+      allowed: [],
+      field: 'status',
+    },
+    'The order follows its parcel',
+    'This order follows its parcel CW-1042/S01: move the parcel, and the order moves with it.',
+  ],
+  [
+    409,
+    'ORDER_NOT_CANCELLABLE',
+    'This order has been dispatched and can no longer be cancelled.',
+    { reason: 'DISPATCHED', shipmentId: 'shp_1', shipmentNumber: 'CW-1042/S01' },
+    'The order cannot be cancelled',
+    'Parcel CW-1042/S01 is already booked with a courier. Cancel the parcel first, then cancel the order.',
+  ],
+  [
+    409,
+    'RETURN_OPEN',
+    'Return CW-1042/R01 is open: cancel or reject it first.',
+    { returnNumber: 'CW-1042/R01', allowed: [], field: 'status' },
+    'A return is open',
+    'Return CW-1042/R01 is open: cancel or reject it first.',
+  ],
+  [
+    409,
+    'REFUND_UNITS_IN_RETURN',
+    '1 unit of OAK-1 is coming back in return CW-1042/R01: refund it through that return, or cancel that return first. None can be refunded here.',
+    { sku: 'OAK-1', returnNumber: 'CW-1042/R01' },
+    'Units are coming back in a return',
+    '1 unit of OAK-1 is coming back in return CW-1042/R01: refund it through that return, or cancel that return first. None can be refunded here.',
+  ],
+  [
+    503,
+    'DOCUMENT_NOT_READY',
+    'The PDF is not ready.',
+    null,
+    'PDF still being prepared',
+    "This document's PDF is still being prepared. Try again in a minute.",
+  ],
+];
+
+describe('Part C order refusals (B0, ADM-04)', () => {
+  it.each(PART_C)('words %i %s for staff', (status, code, sentence, details, title, text) => {
+    const shown = describeError(refusal(status, code, sentence, details));
+    expect(shown.title).toBe(title);
+    expect(shown.message).toBe(text);
+  });
+
+  it('keeps the sentence when a refused cancel names no parcel', () => {
+    expect(
+      describeError(refusal(409, 'ORDER_NOT_CANCELLABLE', 'Too late to cancel.', { reason: 'X' }))
+        .message,
+    ).toBe('Too late to cancel.');
+  });
+});

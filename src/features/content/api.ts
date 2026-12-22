@@ -3,6 +3,10 @@ import type { TypicalEtaDays } from '@shared/schemas/cms';
 
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { contentRoutes } from '@/lib/api/routes/content';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { CONTENT_ERRORS } from './error-words';
+
+registerErrorRules(CONTENT_ERRORS);
 
 /*
  * The CMS admin API. Most CMS routes answer with the stored rows (not typed in @clearwood/shared):

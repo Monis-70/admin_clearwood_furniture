@@ -1536,6 +1536,8 @@ function breakdownLine(item: OrderItemDto): LineBreakdown {
     savingsPercentBp: Math.round((savings * 10_000) / full),
     isMadeToOrder: item.isMadeToOrder,
     ...(item.leadTimeDays !== null ? { leadTimeDays: item.leadTimeDays } : {}),
+    // BC-78 (2e8739c): the fake's workshop pieces are its made-to-order ones.
+    manufacturedInHouse: item.isMadeToOrder,
   };
 }
 

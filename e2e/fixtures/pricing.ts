@@ -83,6 +83,7 @@ export function registerPricing(api: FakeApi): void {
         channel: 'ALL',
         conditionsJson: null,
         ...recorded(row, ['createdAt', 'deletedAt']),
+        ...productNames(row.productId, row.variantId),
       })),
       call,
       {
@@ -147,7 +148,12 @@ export function registerPricing(api: FakeApi): void {
     paginate(
       [...world.tiers]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((row) => recorded(row, ['createdAt', 'deletedAt'])),
+        .map((row) => ({
+          ...recorded(row, ['createdAt', 'deletedAt']),
+          // 8435dc7: a tier row's version, sent back with an edit (A-170).
+          version: 1,
+          ...productNames(row.productId, row.variantId),
+        })),
       call,
       {
         filters: {
@@ -450,6 +456,22 @@ function buildSettings(): PricingSettings {
     freeShippingThresholdPaise: rupees(25_000),
     showSavingsBadge: true,
     minOrderValuePaise: rupees(499),
+    // 559eabe: the class delivery is taxed at (the default class here).
+    shippingTaxClassCode: 'GST_18',
+  };
+}
+
+/**
+ * UX-71 (BC-62, be1ae5a): the product a price row is for, as the API joins it to the row; a
+ * variant row names its product too (`var_20_2` is the second variant of `prd_20`).
+ */
+function productNames(productId: string | null, variantId: string | null) {
+  const [, owner, nth] = variantId?.split('_') ?? [];
+  const product = productById(productId ?? (owner ? `prd_${owner}` : ''));
+  return {
+    productName: product?.name ?? null,
+    productSku: product?.sku ?? null,
+    variantSku: product && nth ? `${product.sku}-${nth}` : null,
   };
 }
 

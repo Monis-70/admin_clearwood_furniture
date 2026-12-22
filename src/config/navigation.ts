@@ -523,6 +523,10 @@ export const NAVIGATION: readonly NavGroup[] = [
             'catalog.inventory.update',
             'catalog.collection.update',
             'system.setting.update',
+            // Backend Parts E and F: cart clean-up, new image sizes, payment reconciliation.
+            'order.customer.update',
+            'media.asset.update',
+            'order.order.update',
           ],
         },
         phase: 6,

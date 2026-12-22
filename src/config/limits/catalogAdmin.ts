@@ -185,6 +185,12 @@ export const collectionProductsLimits = {
   productIds: 64,
 } as const;
 
+export const collectionReorderLimits = {
+  items: {
+    id: 64,
+  },
+} as const;
+
 export const collectionRulesLimits = {
   groups: {
     rules: {

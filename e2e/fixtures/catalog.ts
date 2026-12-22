@@ -4353,7 +4353,33 @@ function mediaEntryOf(item: ProductMediaItemDto): AdminProductDetailDto['media']
     variantId: item.variantId,
     url: item.media.url,
     status: item.media.status,
+    kind: item.media.kind,
   };
+}
+
+/**
+ * UX-54 (BC-56): the distinct live products a category's storefront listing shows, its live
+ * subcategories included; 0 for a category not on the storefront.
+ */
+function listingCountOf(world: World, root: World['categories'][number]): number {
+  if (root.deletedAt || !root.isActive) return 0;
+  const branch = new Set([root.id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const child of world.categories) {
+      if (child.deletedAt || !child.isActive || branch.has(child.id)) continue;
+      if (child.parentId && branch.has(child.parentId)) {
+        branch.add(child.id);
+        grew = true;
+      }
+    }
+  }
+  return world.products.filter(
+    (product) =>
+      !product.deletedAt &&
+      product.status === 'ACTIVE' &&
+      product.categories.some((link) => branch.has(link.categoryId)),
+  ).length;
 }
 
 /** What the detail derives from its parts (gallery, variants, categories), after a write. */
@@ -5387,11 +5413,12 @@ export function registerCatalog(api: FakeApi): {
   /* catalog */
   api.serve(endpoints.catalog.settings, () => ({ data: world.settings }));
   api.serve(endpoints.catalog.products, (call) => listProducts(world, call));
+  const withListing = <T extends World['categories'][number]>(row: T) => ({
+    ...row,
+    listingCount: listingCountOf(world, row),
+  });
   api.serve(endpoints.catalog.categoryTree, (call) =>
-    all(
-      world.categories.filter((row) => !row.deletedAt),
-      call,
-    ),
+    all(world.categories.filter((row) => !row.deletedAt).map(withListing), call),
   );
   api.serve(endpoints.catalog.collections, (call) => {
     const includeDeleted = flag(call.url.searchParams.get('includeDeleted') ?? '');
@@ -5495,7 +5522,7 @@ export function registerCatalog(api: FakeApi): {
       'name',
       (row) => row.id,
     );
-    return paginate(rows, call, {
+    return paginate(rows.map(withListing), call, {
       search: (row) => [row.name, row.slug, row.path],
       filters: {
         isActive: (row, value) => row.isActive === flag(value),
@@ -5506,7 +5533,7 @@ export function registerCatalog(api: FakeApi): {
   });
   api.serve(endpoints.categories.get, ({ params }) => {
     const found = category(params.id);
-    return found ? { data: found } : notFound('Category');
+    return found ? { data: withListing(found) } : notFound('Category');
   });
   api.serve(endpoints.categories.deleteImpact, ({ params, url }) => {
     const found = category(params.id);

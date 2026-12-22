@@ -228,7 +228,12 @@ export function registerPeople(api: FakeApi): void {
     const query = enquiryListQuerySchema.safeParse(queryOf(call.url));
     if (!query.success) return invalid('query', query.error.issues);
     const key = (query.data.sort && ENQUIRY_ORDER[query.data.sort]) || ENQUIRY_ORDER.createdAt;
-    return paginate(sortedBy(world.enquiries, key, query.data.order).map(summaryOfEnquiry), call, {
+    const rows = sortedBy(world.enquiries, key, query.data.order).map((enquiry) => ({
+      ...summaryOfEnquiry(enquiry),
+      // D6 (085f28d): when the person's details were removed; null while they are kept.
+      anonymisedAt: enquiry.anonymisedAt ?? null,
+    }));
+    return paginate(rows, call, {
       search: (row) => [row.name, row.email, row.phone],
       filters: {
         status: (row, value) => row.status === value,
@@ -241,7 +246,9 @@ export function registerPeople(api: FakeApi): void {
 
   api.serve(endpoints.enquiries.get, ({ params }) => {
     const enquiry = world.enquiries.find((e) => e.id === params.id);
-    return enquiry ? { data: enquiry } : notFound('Enquiry');
+    return enquiry
+      ? { data: { ...enquiry, anonymisedAt: enquiry.anonymisedAt ?? null } }
+      : notFound('Enquiry');
   });
 
   api.serve(endpoints.enquiries.assignees, (call) => all(ASSIGNEES, call));
@@ -1176,6 +1183,9 @@ function lineOf(entry: Entry, seenAt: string): CartLineDto {
     minOrderQty: 1,
     maxOrderQty: product.id === 'prd_63' ? 10 : null,
     allowCustomization: madeToOrder(product),
+    // A-049: an archived piece can no longer be bought; BC-78: always sent since 11 Dec.
+    availability: sold ? 'AVAILABLE' : 'UNAVAILABLE',
+    manufacturedInHouse: madeToOrder(product),
   };
 }
 

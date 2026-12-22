@@ -65,6 +65,10 @@ const KIND_REQUIRED: Record<JobKind, string[]> = {
   'catalog.import.commit': ['catalog.product.import'],
   'collections.evaluate-all': ['catalog.collection.update'],
   'retention.purge': ['system.setting.update'],
+  'carts.cleanup': ['order.customer.update'],
+  'media.renditions.backfill': ['media.asset.update'],
+  'popularity.recompute': ['catalog.product.update'],
+  'orders.reconcile': ['order.order.update'],
 };
 
 const seconds = (iso: string, by: number) => new Date(Date.parse(iso) + by * 1_000).toISOString();
@@ -97,8 +101,18 @@ function rebuildJob(row: SearchIndexJobDto): JobStatusDto {
             total: row.total,
             processed: row.processed,
             written: row.processed - row.failed,
+            deleted: 0,
             failed: row.failed,
             errors: row.errors,
+            entities: {
+              [row.entityType ?? 'PRODUCT']: {
+                total: row.total,
+                processed: row.processed,
+                written: row.processed - row.failed,
+                deleted: 0,
+                failed: row.failed,
+              },
+            },
           })
         : null,
     error: status === 'FAILED' ? (row.error ?? null) : null,
@@ -291,13 +305,16 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
     switch (job.kind) {
       case 'search.reindex': {
         const total = job.progress?.total ?? 0;
-        return {
+        const counts = {
           total,
           processed: total,
           written: writes.get(job.id) ?? total,
+          deleted: 0,
           failed: 0,
-          errors: [],
         };
+        const type = (job.options as { entityType?: string }).entityType ?? 'PRODUCT';
+        // G3 (c8ce192): the same counts per type of entry.
+        return { ...counts, errors: [], entities: { [type]: counts } };
       }
       case 'catalog.import.commit': {
         const row = sources.imports.find((candidate) => candidate.id === job.options.importJobId);

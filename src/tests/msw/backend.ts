@@ -27,6 +27,8 @@ interface Account {
   lockedUntil: string | null;
   /** A-020: this browser's sign-in cooldown on the account, in seconds. */
   cooldownSeconds?: number;
+  /** A role the shop made itself: these permissions instead of the seeded role's. */
+  permissions?: readonly Permission[];
 }
 
 interface BackendState {
@@ -85,7 +87,7 @@ export function clearCookies(): void {
 }
 
 export function meFor(a: Account): AdminMeDto {
-  const permissions = [...ROLE_PERMISSIONS[a.role]] as Permission[];
+  const permissions = [...(a.permissions ?? ROLE_PERMISSIONS[a.role])] as Permission[];
   return {
     user: {
       id: a.id,

@@ -89,7 +89,10 @@ export interface MediaDetailDto extends MediaAssetDto {
 
 export interface MediaUploadResultDto {
   media: MediaAssetDto;
-  /** True when the exact bytes already existed — nothing new was stored. */
+  /**
+   * True when the exact bytes already existed as a READY asset - nothing new was stored. Never true
+   * for an asset whose upload failed: the same bytes uploaded again are processed into it (A-055).
+   */
   deduplicated: boolean;
 }
 
@@ -110,6 +113,10 @@ export interface MediaConfigDto {
     quality: number;
     formats: string[];
     deviceTarget: string;
+    /** D9: made at the source's own width from this width up to `width`; none below it. */
+    minWidth?: number;
+    /** D9: `formats` is the whole list (no source-format copy, no AVIF). */
+    formatsOnly?: boolean;
   }[];
   avifEnabled: boolean;
   driver: string;
@@ -122,6 +129,35 @@ export interface MediaGarbageReportDto {
   missingFiles: { mediaId: string; path: string }[];
   scannedFiles: number;
   scannedRows: number;
+}
+
+/**
+ * D9 (BC-46) - the `result` of a `media.renditions.backfill` job: the renditions images uploaded
+ * before a label existed were given, built from each stored original. A dry run writes nothing and
+ * says what a real run would write, its bytes estimated.
+ */
+export interface MediaRenditionBackfillResultDto {
+  dryRun: boolean;
+  /** Every image was looked at. False: the run stopped at its time limit; run it again. */
+  complete: boolean;
+  /** The labels it fills in. */
+  labels: string[];
+  /** Images looked at. */
+  scanned: number;
+  /** Images that lacked one of the labels and are wide enough for it. */
+  images: number;
+  /** Renditions written; in a dry run, how many a real run would write. */
+  renditions: number;
+  /** Bytes written; in a dry run, roughly how many a real run would write. */
+  bytes: number;
+  /** The same two counts for each label. */
+  byLabel: Record<string, { renditions: number; bytes: number }>;
+  /** Images replaced, reprocessed or deleted while they were being done: left as they are. */
+  skipped: number;
+  /** Images that could not be done. */
+  failedCount: number;
+  /** The first 100 of them, each with the reason. */
+  failed: { mediaId: string; name: string; code: string; message: string }[];
 }
 
 /* ------------------------------------------------------------ product media */
@@ -152,6 +188,8 @@ export interface GalleryItemDto {
   mediaId: string;
   productMediaId: string;
   role: MediaRole;
+  /** BC-74 - the file's kind, on every item: what the slot shows (an image, a video, a document). */
+  kind?: MediaKind;
   position: number;
   alt: string | null;
   width: number | null;

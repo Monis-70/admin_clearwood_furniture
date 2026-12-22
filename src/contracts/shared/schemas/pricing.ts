@@ -4,12 +4,19 @@ import {
   CONDITION_FIELDS,
   CONDITION_OPERATORS,
   COUPON_TYPES,
+  DISCOUNT_ACTION_TYPES,
   DISCOUNT_RULE_SCOPES,
+  DISCOUNT_RULE_STATUSES,
   PRICING_CHANNELS,
   SHIPPING_CONDITION_TYPES,
   SHIPPING_METHODS,
 } from '../enums';
-import { istInstantSchema, istWindowEndInclusiveSchema } from '../time';
+import {
+  istInstantSchema,
+  istRangeEndSchema,
+  istRangeStartSchema,
+  istWindowEndInclusiveSchema,
+} from '../time';
 
 import { versionSchema } from './catalogAdmin';
 import { booleanQuerySchema, idSchema, listQuerySchema, paiseSchema } from './common';
@@ -54,7 +61,7 @@ export const ruleConditionGroupSchema = z.object({
 
 export const discountActionSchema = z
   .object({
-    type: z.enum(['PERCENT', 'FIXED', 'FREE_SHIPPING']),
+    type: z.enum(DISCOUNT_ACTION_TYPES),
     valueBp: z.number().int().min(0).max(10_000).optional(),
     valuePaise: paiseSchema.optional(),
     maxDiscountPaise: paiseSchema.optional(),
@@ -267,6 +274,12 @@ export const tierPriceUpdateSchema = z.object({
   discountBp: z.number().int().min(0).max(10_000).nullish(),
   customerGroupId: idSchema.nullish(),
   isActive: z.boolean().optional(),
+  /**
+   * F6 - the tier's `version` as last read: a change made since answers 409 STALE_RESOURCE.
+   * Optional until the admin's final pass (Phase 8), so a client that does not send it yet keeps
+   * working; every change moves the version either way.
+   */
+  version: versionSchema.optional(),
 });
 
 export const tierPriceListQuerySchema = listQuerySchema.extend({
@@ -396,6 +409,24 @@ export const discountRuleCreateSchema = z.object({
 export const discountRuleUpdateSchema = discountRuleCreateSchema
   .partial()
   .extend({ version: versionSchema });
+
+/**
+ * UX-71 (BC-62) - the discount-rule list (R5). `q` matches the code or the name; `status` is the
+ * rule's state now (DISCOUNT_RULE_STATUSES); `action` keeps the rules with an action of that type;
+ * `activeFrom` / `activeTo` keep the rules whose window overlaps that range (a rule without a
+ * window always does): a date-only `YYYY-MM-DD` is an IST day and `activeTo` keeps its whole day.
+ */
+export const discountRuleListQuerySchema = listQuerySchema.extend({
+  q: z.string().trim().min(1).max(60).optional(),
+  status: z.enum(DISCOUNT_RULE_STATUSES).optional(),
+  scope: discountRuleScopeSchema.optional(),
+  action: z.enum(DISCOUNT_ACTION_TYPES).optional(),
+  activeFrom: istRangeStartSchema.optional(),
+  activeTo: istRangeEndSchema.optional(),
+  sort: z
+    .enum(['priority', 'code', 'name', 'startsAt', 'endsAt', 'createdAt', 'updatedAt'])
+    .optional(),
+});
 
 /* --------------------------------------------------------------- shipping */
 
@@ -579,6 +610,7 @@ export type CouponBulkGenerateInput = z.infer<typeof couponBulkGenerateSchema>;
 
 export type DiscountRuleCreateInput = z.infer<typeof discountRuleCreateSchema>;
 export type DiscountRuleUpdateInput = z.infer<typeof discountRuleUpdateSchema>;
+export type DiscountRuleListQuery = z.infer<typeof discountRuleListQuerySchema>;
 
 export type ShippingZoneCreateInput = z.infer<typeof shippingZoneCreateSchema>;
 export type ShippingZoneUpdateInput = z.infer<typeof shippingZoneUpdateSchema>;

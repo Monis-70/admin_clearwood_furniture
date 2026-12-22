@@ -125,7 +125,16 @@ describe('JobsScreen', () => {
   });
 
   it('tells an admin who holds no kind what it needs, and asks the API for nothing', async () => {
-    renderJobs('CONTENT_MANAGER');
+    // Every seeded role holds a kind since backend Parts E and F; a role the shop made may not.
+    signInAs(
+      account({ role: 'ORDER_MANAGER', permissions: ['order.order.read', 'cms.page.read'] }),
+    );
+    navigation.reset('/system/jobs');
+    renderWithProviders(
+      <AuthGate>
+        <JobsScreen />
+      </AuthGate>,
+    );
     expect(
       await screen.findByRole('heading', { name: "You don't have access to background jobs" }),
     ).toBeInTheDocument();

@@ -5,6 +5,10 @@ import type { MediaGarbageReportDto } from '@shared/types/media';
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { maintenanceRoutes } from '@/lib/api/routes/maintenance';
 import { searchRoutes } from '@/lib/api/routes/search';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { SEARCH_ERRORS } from './error-words';
+
+registerErrorRules(SEARCH_ERRORS);
 
 /** `GET /admin/search/synonyms` rows (backend SynonymDto; not in @clearwood/shared). */
 export interface SynonymRow {

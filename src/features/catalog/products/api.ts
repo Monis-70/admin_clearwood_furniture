@@ -29,6 +29,10 @@ import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { inventoryRoutes } from '@/lib/api/routes/inventory';
 import { productsRoutes } from '@/lib/api/routes/products';
 import { variantsRoutes } from '@/lib/api/routes/variants';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { PRODUCT_ERRORS } from './error-words';
+
+registerErrorRules(PRODUCT_ERRORS);
 
 /** JSON bodies carry dates as ISO strings; the shared input types describe the parsed form. */
 type Wire<T> = {

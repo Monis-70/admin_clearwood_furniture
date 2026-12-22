@@ -358,6 +358,18 @@ export interface NdrRecordDto {
    * @deprecated Until Phase 8: read `shipmentNumber`, `awbNumber` and `orderId` instead.
    */
   shipment?: { shipmentNumber: string; awbNumber: string | null; orderId: string };
+  /**
+   * A-210: the decisions `POST /admin/ndr/{id}/action` accepts now: every action while the NDR
+   * still waits on an outcome (OPEN, ACTION_REQUESTED or RTO) and its parcel is UNDELIVERED; none
+   * otherwise (settled, or its parcel moved on: out for delivery again, on its way back). A hint: a
+   * change in between still answers with the route's refusal.
+   */
+  allowedActions?: NdrAllowedAction[];
+}
+
+/** A-210: one decision the admin can record on a failed delivery now. */
+export interface NdrAllowedAction {
+  action: NdrAction;
 }
 
 /** BC-66 - what `POST /admin/ndr/{id}/action` answers: the record, decided. */
@@ -388,6 +400,12 @@ export interface ReturnItemDto {
   refundableTaxPaise: number;
 }
 
+/**
+ * BC-65 sibling - what every admin route that answers a return answers: `GET /admin/returns` and
+ * `/{returnNumber}`, the raise (`POST /admin/orders/{orderNumber}/returns`) and each step (approve,
+ * reject, pickup, receive, inspect, cancel, complete). Its Zod twin is `returnRequestDtoSchema`
+ * (@shared/schemas/fulfilment).
+ */
 export interface ReturnRequestDto {
   id: string;
   returnNumber: string;
@@ -401,7 +419,7 @@ export interface ReturnRequestDto {
   isExchange: boolean;
 
   items: ReturnItemDto[];
-  /** The reverse shipment, once one exists. */
+  /** The reverse shipment, once one exists: the latest of `shipments`; null while there is none. */
   shipmentId: string | null;
   shipmentNumber: string | null;
   refundId: string | null;
@@ -419,8 +437,27 @@ export interface ReturnRequestDto {
   completedAt: string | null;
   createdAt: string;
   version: number;
+  /** D2 (A-047): who collects the goods (a courier's name, "our van"), as staff recorded it. */
+  pickupBy?: string | null;
+  /** D2: when they collect them (a day given without a time is 00:00 IST that day). */
+  pickupAt?: string | null;
   /** D10 (UX-03, BC-49): what the admin can do to this return now, from the return table. */
   allowedActions?: ReturnAllowedAction[];
+  /**
+   * BC-65 sibling: the fields below are sent by every admin route too, as they were before
+   * (`returnRequestDtoSchema` in @shared/schemas/fulfilment requires them). When the return was
+   * raised: the same as `createdAt`.
+   */
+  requestedAt?: string;
+  /** BC-65 sibling: the return's own parcels (reverse shipments), oldest first; `[]` when none. */
+  shipments?: ReturnShipmentDto[];
+}
+
+/** BC-65 sibling: one parcel a return's goods travel in, as the admin return lists it. */
+export interface ReturnShipmentDto {
+  shipmentNumber: string;
+  status: ShipmentStatus;
+  awbNumber: string | null;
 }
 
 /** D10: one action the admin can take on a return now. */
@@ -444,6 +481,8 @@ export interface OrderDocumentDto {
   /** SHA-256 of the stored bytes: an invoice that changed is a detectable event. */
   checksum: string;
   issuedAt: string;
+  /** BC-68: the refund a credit note was issued for; null on every other document. */
+  refundId?: string | null;
 }
 
 /* ----------------------------------------------------------- notifications */

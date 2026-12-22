@@ -10,6 +10,8 @@ import type {
   DeviceVisibility,
   FaqVisibility,
   NavigationMenuKey,
+  PageAction,
+  PagePublicationState,
   PageStatus,
   PageType,
 } from '../../src/contracts/shared/enums';
@@ -4789,6 +4791,63 @@ function publishBlockersOf(world: ContentWorld, page: CmsPage): PageBlocker[] {
 }
 
 /** A saved version, written by the API on every publish (pageService.writeRevision). */
+/** Backend Part G (D3, BC-53): what customers see of a page, as `AdminPageDto` says it. */
+const PAGE_TRANSITIONS: Readonly<Record<PageStatus, readonly PageAction[]>> = {
+  DRAFT: ['PUBLISH', 'SCHEDULE'],
+  SCHEDULED: ['PUBLISH', 'SCHEDULE', 'UNPUBLISH', 'DISCARD_CHANGES'],
+  PUBLISHED: ['PUBLISH', 'SCHEDULE', 'UNPUBLISH', 'DISCARD_CHANGES'],
+  ARCHIVED: ['PUBLISH', 'SCHEDULE'],
+};
+
+function publicationOf(page: CmsPage): {
+  state: PagePublicationState;
+  liveFrom: string | null;
+  liveUntil: string | null;
+} {
+  if (page.status !== 'PUBLISHED' && page.status !== 'SCHEDULED') {
+    return { state: 'NOT_LIVE', liveFrom: null, liveUntil: null };
+  }
+  const liveFrom =
+    page.status === 'SCHEDULED' ? (page.publishedAt ?? page.scheduledAt) : page.publishedAt;
+  const liveUntil = page.expiresAt;
+  const state: PagePublicationState = isPast(liveUntil)
+    ? 'ENDED'
+    : isFuture(liveFrom)
+      ? 'SCHEDULED'
+      : page.status === 'SCHEDULED' && liveFrom === null
+        ? 'NOT_LIVE'
+        : 'LIVE';
+  return { state, liveFrom, liveUntil };
+}
+
+/** A page as the admin API answers it: its draft, and how it stands against what is live. */
+function adminPage(page: CmsPage) {
+  const hasUnpublishedChanges = false;
+  const live = page.status === 'PUBLISHED' || page.status === 'SCHEDULED';
+  return {
+    ...page,
+    liveSlug: live ? page.slug : null,
+    ...publicationOf(page),
+    hasUnpublishedChanges,
+    allowedActions: PAGE_TRANSITIONS[page.status].filter(
+      (action) => action !== 'DISCARD_CHANGES' || hasUnpublishedChanges,
+    ),
+    blocks: page.blocks.map((block) => ({ version: 1, ...block })),
+  };
+}
+
+/** Backend Part G (a315325): the parsed lists the CMS rows carry beside their JSON texts. */
+const parsedIds = (json: string | null): string[] => {
+  if (!json) return [];
+  const value: unknown = JSON.parse(json);
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+};
+const parsedHours = (json: string | null): OpeningHours[] => {
+  if (!json) return [];
+  const value: unknown = JSON.parse(json);
+  return Array.isArray(value) ? (value as OpeningHours[]) : [];
+};
+
 function writeRevision(world: ContentWorld, page: CmsPage, account: FakeAccount, note: string) {
   const saved = world.revisions[page.id] ?? [];
   const version = saved.reduce((top, revision) => Math.max(top, revision.version), 0) + 1;
@@ -4842,7 +4901,7 @@ function createPage(world: ContentWorld, body: unknown): FakeReply {
     blocks: [],
   };
   world.pages.push(page);
-  return { status: 201, data: page };
+  return { status: 201, data: adminPage(page) };
 }
 
 /** `PATCH /admin/cms/pages/{id}`: optimistic locking on `version` (409 STALE_RESOURCE). */
@@ -4870,7 +4929,7 @@ function updatePage(world: ContentWorld, id: string, body: unknown): FakeReply {
   }
   const sent: Partial<CmsPage> = sentFields(changes);
   Object.assign(page, sent, { version: page.version + 1, updatedAt: ago(0) });
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `POST …/blocks`: appended unless a position is given; caps per page and per type. */
@@ -4913,7 +4972,7 @@ function addBlock(world: ContentWorld, pageId: string, body: unknown): FakeReply
     cssClass: input.cssClass ?? null,
   });
   sortBlocks(page);
-  return { status: 201, data: page };
+  return { status: 201, data: adminPage(page) };
 }
 
 /** `PATCH …/blocks/{blockId}`: only the fields sent; a new config is validated like a new block. */
@@ -4945,7 +5004,7 @@ function updateBlock(
   if (input.anchorId !== undefined) block.anchorId = input.anchorId ?? null;
   if (input.cssClass !== undefined) block.cssClass = input.cssClass ?? null;
   sortBlocks(page);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `DELETE …/blocks/{blockId}`: the others keep their positions. */
@@ -4954,7 +5013,7 @@ function removeBlock(world: ContentWorld, pageId: string, blockId: string): Fake
   const index = page ? page.blocks.findIndex((entry) => entry.id === blockId) : -1;
   if (!page || index < 0) return notFound('Block');
   page.blocks.splice(index, 1);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `POST …/blocks/reorder`: one transaction; ids that are not on the page are skipped. */
@@ -4968,7 +5027,7 @@ function reorderBlocks(world: ContentWorld, pageId: string, body: unknown): Fake
     if (block) block.position = position;
   }
   sortBlocks(page);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `POST …/publish`: refused with every blocker, else a version is saved and the page goes live. */
@@ -4984,7 +5043,7 @@ function publishPage(world: ContentWorld, id: string, account: FakeAccount): Fak
   page.publishedAt = page.publishedAt ?? ago(0);
   page.scheduledAt = null;
   page.updatedAt = ago(0);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `POST …/unpublish`: back to draft; the API keeps the dates. */
@@ -4993,7 +5052,7 @@ function unpublishPage(world: ContentWorld, id: string): FakeReply {
   if (!page) return notFound('Page');
   page.status = 'DRAFT';
   page.updatedAt = ago(0);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /** `POST …/schedule`: the same gate as publishing; no version is saved until it goes live. */
@@ -5012,7 +5071,7 @@ function schedulePage(world: ContentWorld, id: string, body: unknown): FakeReply
   page.publishedAt = scheduledAt;
   page.expiresAt = parsed.data.expiresAt?.toISOString() ?? null;
   page.updatedAt = ago(0);
-  return { data: page };
+  return { data: adminPage(page) };
 }
 
 /* -------------------------------------------------------------------------------- ordering */
@@ -5041,21 +5100,17 @@ export function registerContent(api: FakeApi): void {
   const findPage = (id: string | undefined) => world.pages.find((page) => page.id === id);
 
   api.serve(routes.pages, (call) =>
-    paginate(
-      [...world.pages].sort((a, b) => cmp(b.updatedAt, a.updatedAt)),
-      call,
-      {
-        search: (page) => [page.title, page.slug],
-        filters: {
-          status: (page, value) => page.status === value,
-          type: (page, value) => page.type === value,
-        },
+    paginate([...world.pages].sort((a, b) => cmp(b.updatedAt, a.updatedAt)).map(adminPage), call, {
+      search: (page) => [page.title, page.slug],
+      filters: {
+        status: (page, value) => page.status === value,
+        type: (page, value) => page.type === value,
       },
-    ),
+    }),
   );
   api.serve(routes.page, ({ params }) => {
     const page = findPage(params.id);
-    return page ? { data: page } : notFound('Page');
+    return page ? { data: adminPage(page) } : notFound('Page');
   });
   api.serve(routes.revisions, (call) => {
     const page = findPage(call.params.id);
@@ -5092,7 +5147,11 @@ export function registerContent(api: FakeApi): void {
 
   api.serve(routes.banners, (call) =>
     paginate(
-      sortBanners(world.banners).map((banner) => recorded(banner, ['deletedAt'])),
+      sortBanners(world.banners).map((banner) => ({
+        ...recorded(banner, ['deletedAt']),
+        targetCategoryIds: parsedIds(banner.targetCategoryIdsJson),
+        targetCollectionIds: parsedIds(banner.targetCollectionIdsJson),
+      })),
       call,
       {
         filters: {
@@ -5123,6 +5182,8 @@ export function registerContent(api: FakeApi): void {
           .map((faq, index) => ({
             viewCount: faq.isActive ? 40 + ((index * 37) % 400) : 0,
             ...recorded(faq, ['createdAt', 'updatedAt', 'deletedAt']),
+            targetProductIds: parsedIds(faq.targetProductIdsJson),
+            targetCategoryIds: parsedIds(faq.targetCategoryIdsJson),
           })),
         call.url,
         {
@@ -5153,6 +5214,7 @@ export function registerContent(api: FakeApi): void {
           .map((article) => ({
             ...recorded(article, ['createdAt', 'deletedAt']),
             bodyHtml: markdownHtml(article.bodyMarkdown),
+            relatedArticleIds: parsedIds(article.relatedArticleIdsJson),
           })),
         call.url,
         {
@@ -5169,13 +5231,20 @@ export function registerContent(api: FakeApi): void {
   const stamps = ['createdAt', 'updatedAt', 'deletedAt'] as const;
   api.serve(routes.testimonials, (call) =>
     all(
-      sortTestimonials(world.testimonials).map((row) => recorded(row, stamps)),
+      sortTestimonials(world.testimonials).map((row) => ({
+        ...recorded(row, stamps),
+        mediaIds: parsedIds(row.mediaIdsJson),
+      })),
       call,
     ),
   );
   api.serve(routes.stores, (call) =>
     all(
-      sortStores(world.stores).map((row) => recorded(row, stamps)),
+      sortStores(world.stores).map((row) => ({
+        ...recorded(row, stamps),
+        openingHours: parsedHours(row.openingHoursJson),
+        mediaIds: parsedIds(row.mediaIdsJson),
+      })),
       call,
     ),
   );
@@ -5184,7 +5253,7 @@ export function registerContent(api: FakeApi): void {
     all(
       [...world.menus]
         .sort((a, b) => cmp(a.key, b.key))
-        .map((menu) => recorded(menu, ['createdAt', 'updatedAt'])),
+        .map((menu) => ({ ...recorded(menu, ['createdAt', 'updatedAt']), version: 1 })),
       call,
     ),
   );
@@ -5200,7 +5269,7 @@ export function registerContent(api: FakeApi): void {
           a.position - b.position,
       )
       .map((item) => recorded(item, ['createdAt', 'updatedAt']));
-    return { data: { ...recorded(menu, ['createdAt', 'updatedAt']), items } };
+    return { data: { ...recorded(menu, ['createdAt', 'updatedAt']), version: 1, items } };
   });
 
   api.serve(routes.settings, () => ({ data: world.settings }));

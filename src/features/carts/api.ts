@@ -8,6 +8,10 @@ import type {
 
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import { cartsRoutes } from '@/lib/api/routes/carts';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { CART_ERRORS } from './error-words';
+
+registerErrorRules(CART_ERRORS);
 
 export interface CartListQuery {
   page: number;

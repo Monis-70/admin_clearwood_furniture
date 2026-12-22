@@ -4,6 +4,7 @@ import type {
   CartEventType,
   CartIssueSeverity,
   CartItemState,
+  CartLineAvailability,
   CartStatus,
   CouponRejectionCode,
   MergeStrategy,
@@ -66,9 +67,20 @@ export interface CartLineDto {
   lastUnitPricePaise: number | null;
   addedAt: string;
 
+  /**
+   * A-049: UNAVAILABLE when the line can no longer be bought (its product trashed, archived,
+   * unpublished or hidden, its variant deleted or switched off). Its money fields are then 0, it is
+   * outside the totals, it blocks checkout, and the shopper can still remove it or save it for later.
+   */
+  availability: CartLineAvailability;
   availableQty: number;
   inStock: boolean;
   isMadeToOrder: boolean;
+  /**
+   * BC-78 - the product is made in the shop's own workshop (`ProductDetailDto.manufacturedInHouse`):
+   * the cart and the checkout draw their workshop line from it. Always sent since 2026-12-11.
+   */
+  manufacturedInHouse?: boolean;
   leadTimeDays: number | null;
   minOrderQty: number;
   maxOrderQty: number | null;
@@ -206,6 +218,7 @@ export interface WishlistItemDto {
 }
 
 export interface WishlistDto {
+  /** A-201: `DEFAULT_WISHLIST_ID` for a default list nothing has been saved to yet. */
   id: string;
   name: string;
   isDefault: boolean;
@@ -334,9 +347,30 @@ export interface AdminWishlistStatsDto {
   totals: { lists: number; items: number; publicLists: number };
 }
 
+/**
+ * What a cart clean-up did (`POST /api/v1/admin/carts/cleanup`, the `cart-cleanup` job's run and
+ * the job form's `carts.cleanup` result) - or, for a dry run, what it would do now (A-172). E3
+ * added the optional fields; the server always sends them.
+ */
 export interface CartCleanupReportDto {
+  /** Carts marked ABANDONED: idle past the threshold. Each stays its owner's (A-051). */
   abandoned: number;
+  /** Guests' carts marked EXPIRED: no browser can open them any more (A-051). */
   expired: number;
+  /**
+   * S8 - carts no one can open any more (EXPIRED, MERGED, or unlinked from a closed account)
+   * deleted with their lines and events, `RETENTION_ANALYTICS_DAYS` after their last change; and
+   * CONVERTED carts, `RETENTION_ANALYTICS_DAYS` after their conversion (A-254).
+   */
+  deleted?: number;
+  /** A-172 - true when nothing was changed: the counts are what a run would change now. */
+  dryRun?: boolean;
+  /** A-116 - true when the run's time was up first: the next run (hourly) does the rest. */
+  unfinished?: boolean;
+  /** Carts whose change failed (each is logged); the next run tries them again. */
+  failed?: number;
+  /** A-172 - up to 10 of the carts counted in each, oldest first, to look at before a real run. */
+  sample?: { abandoned: string[]; expired: string[]; deleted: string[] };
 }
 
 export type { MergeStrategy };

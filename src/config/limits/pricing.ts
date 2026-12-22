@@ -110,6 +110,10 @@ export const discountRuleCreateLimits = {
   },
 } as const;
 
+export const discountRuleListQueryLimits = {
+  q: 60,
+} as const;
+
 export const discountRuleUpdateLimits = {
   code: 40,
   name: 160,

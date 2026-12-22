@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `64b1136`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `9f690aa`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-337 admin routes are mounted under `/api/v1/admin`; every one is classified. 306 have a screen, 31 are deliberately screen-less (§4).
+345 admin routes are mounted under `/api/v1/admin`; every one is classified. 314 have a screen, 31 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -25,8 +25,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 33 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 5 |
-| **Total** | | **337** |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 13 |
+| **Total** | | **345** |
 
 ## 2. Legend
 
@@ -328,7 +328,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/jobs` | Start a background job (reindex, import commit, collections refresh, retention purge) | — (own account) | yes | /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance) → Rebuild, Apply N rows, Refresh all automatic collections, Run retention purge now | any admin | Irreversible | A | **P6** ✓ | 202; a new Idempotency-Key per click; a 202 naming work already queued or running is that job; 409 JOB_QUEUE_CONFLICT, IMPORT_FILE_MISSING (back to checking the file), IMPORT_NOT_VALIDATED; rate limit: admin-jobs; Idempotency-Key |
 | GET | `/jobs/{id}` | One job's progress | — (own account) | — | /search/index, /catalog/import-export?job=, /catalog/collections, /system/status (Maintenance) → Progress, result, "Start it again" | any admin | — | G | **P6** ✓ | Polled every 2 s while QUEUED or RUNNING; stops when it ends, on an error, or when the screen closes |
 
-### Content · Pages (19)
+### Content · Pages (20)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -338,6 +338,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | PATCH | `/cms/pages/{id}` | Edit page settings (version) | `cms.page.update` | yes | /content/pages/edit?id=&tab=settings → Save | SA AD CO | — | U | **P7** ✓ |  |
 | DELETE | `/cms/pages/{id}` | Soft-delete a page | `cms.page.delete` | yes | /content/pages/edit?id= → Delete page | SA AD CO | Irreversible | D | **P7** ✓ | No restore endpoint |
 | POST | `/cms/pages/{id}/publish` | Publish; 422 lists every blocker | `cms.page.update` | yes | /content/pages/edit?id= → Publish | SA AD CO | — | A | **P7** ✓ |  |
+| POST | `/cms/pages/{id}/discard` | Discard the draft: the page goes back to what customers see | `cms.page.update` | yes | /content/pages/edit?id= → Discard changes | SA AD CO | Irreversible | A | **P10** | New at backend 262c745 (ADM-32, backend lead decision D3); 409 NO_PUBLISHED_REVISION; pass 6 B4 builds it |
 | POST | `/cms/pages/{id}/unpublish` | Unpublish | `cms.page.update` | yes | /content/pages/edit?id= → Unpublish | SA AD CO | Reversible | A | **P7** ✓ |  |
 | POST | `/cms/pages/{id}/schedule` | Schedule publish (and optional expiry) | `cms.page.update` | yes | /content/pages/edit?id= → Schedule | SA AD CO | — | A | **P7** ✓ |  |
 | POST | `/cms/pages/{id}/duplicate` | Duplicate with a new slug/title | `cms.page.create` | yes | /content/pages → Duplicate | SA AD CO | — | C | **P7** ✓ |  |
@@ -422,7 +423,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/enquiries/{id}` | One enquiry with details and context | `lead.enquiry.read` | — | /enquiries?id= → Enquiry drawer | SA AD OM CO | — | G | **P8** ✓ |  |
 | PATCH | `/enquiries/{id}` | Move status, assign, add note (version) | `lead.enquiry.update` | yes | /enquiries?id= → Update status / Assign / Note | SA AD CO | — | U | **P8** ✓ | Changing the assignee needs lead.enquiry.assign; pick from GET /enquiries/assignees (eligible admins only, else 422) |
 
-### Customers (5)
+### Customers (9)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -430,6 +431,10 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers/view?id= → Customer page | SA AD OM | — | G | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers/view?id= → Block… / Unblock… | SA AD OM | Reversible | U | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 (reason required, version last read) |
 | GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | `order.customer.read` | — | /customers/view?id= → Sign-in blocks | SA AD OM | — | L | **P9** ✓ | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page |
+| GET | `/customers/{id}/addresses` | A customer's saved addresses, with their default badges | `order.customer.read` | — | /customers/view?id= → Addresses | SA AD OM | — | L | **P10** | New at backend 93278cd (BC-45, ADM-38); pass 6 B3 builds it |
+| GET | `/customers/{id}/groups` | The customer groups a customer is in | `order.customer.read` | — | /customers/view?id= → Customer groups | SA AD OM | — | L | **P10** | New at backend 93278cd (BC-45); pass 6 B3 builds it |
+| GET | `/customers/{id}/wishlists` | A customer's wishlists and their item counts | `order.customer.read` | — | /customers/view?id= → Wishlists | SA AD OM | — | L | **P10** | New at backend 93278cd (BC-45); pass 6 B3 builds it |
+| GET | `/customers/{id}/status-history` | Each block, unblock and closure of a customer, with who and why | `order.customer.read` | — | /customers/view?id= → Status history | SA AD OM | — | L | **P10** | New at backend 6f8a9e7 (BC-45); pass 6 B3 builds it |
 | DELETE | `/customers/{id}/sign-in-throttles` | Clear a customer's sign-in blocks (SUPER_ADMIN only) | — (own account) | yes | /customers/view?id= → Clear sign-in blocks | any admin | Irreversible | D | **P9** ✓ | New at backend 77be6e0; answers { cleared }; pass 6 D1: for a SUPER_ADMIN, on the page and from a Needs attention sign-in entry |
 
 ### Carts & wishlists (6)
@@ -505,7 +510,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/refunds/{id}/execute` | Pay a refund: record a cash-on-delivery payout, or send an online refund to the provider | `order.refund.approve` | yes | /orders/view?id=&tab=payments → Record payout | SA AD | Irreversible | A | **P9** ✓ | COD refunds only, with payout { method, reference }: staff pay the customer first (A-038), never by bank details here. Sending an online refund waits for the gateway (L3). One Idempotency-Key per attempt; Idempotency-Key |
 | POST | `/refunds/{id}/credit-note` | Issue the credit note for a processed refund | `order.refund.approve` | yes | /orders/view?id=&tab=payments → Credit note | SA AD | Irreversible | A | **P9** ✓ | ADM-50: one per refund (asking again answers the one issued); its two refusals are shown on the refund and never retried. One Idempotency-Key per refund; Idempotency-Key |
 
-### On hold · Returns (7)
+### On hold · Returns (10)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -516,6 +521,9 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/returns/{returnNumber}/receive` | Mark goods received | `order.order.update` | yes | (hidden) → — | SA AD OM | — | A | **hold:returns** |  |
 | POST | `/returns/{returnNumber}/inspect` | Record inspection | `order.order.update` | yes | (hidden) → — | SA AD OM | — | A | **hold:returns** |  |
 | POST | `/returns/{returnNumber}/complete` | Close, restock and raise the refund | `order.refund.create` | yes | (hidden) → — | SA AD OM | Irreversible | A | **hold:returns** |  |
+| POST | `/orders/{orderNumber}/returns` | Raise a return on a delivered order, after the customer calls or writes | `order.order.update` | yes | /orders/view?id= → Raise a return | SA AD OM | — | C | **P10** | New at backend ab3cb16 (backend lead decision D2, ADM-14); one Idempotency-Key per opened form; pass 6 B2 builds it; Idempotency-Key |
+| POST | `/returns/{returnNumber}/cancel` | Cancel a return: the customer keeps the goods and nothing is refunded | `order.order.update` | yes | /orders/returns/view?number= → Cancel return | SA AD OM | Irreversible | A | **P10** | New at backend 87a8da2; pass 6 B2 builds it |
+| POST | `/returns/{returnNumber}/pickup` | Arrange who collects a return, and when (India time) | `order.order.update` | yes | /orders/returns/view?number= → Edit collection | SA AD OM | — | U | **P10** | New at backend 2b26d3e; pass 6 B2 builds it |
 
 ### On hold · Notifications (2)
 

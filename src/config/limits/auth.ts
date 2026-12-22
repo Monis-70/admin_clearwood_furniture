@@ -56,6 +56,11 @@ export const closeAccountLimits = {
   destination: 200,
 } as const;
 
+export const customerChangePasswordLimits = {
+  currentPassword: 200,
+  newPassword: 200,
+} as const;
+
 export const customerForgotPasswordLimits = {
   email: 191,
 } as const;

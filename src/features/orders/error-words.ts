@@ -204,3 +204,46 @@ export const PARCEL_ERRORS: Readonly<Record<string, ErrorRule>> = {
     tone: 'warning',
   },
 };
+
+/**
+ * The order refusals of backend Part C (86aab16, 84cfcca, 5fde0d8, 07294dd, 748e84c, B0): an
+ * order that follows its parcel, a cancel a booked parcel stops, an open return, units a return
+ * holds, and a PDF still being prepared. The API's sentence names the parcel or the return; the
+ * links to them come with their B items.
+ */
+export const ORDER_PART_C_ERRORS: Readonly<Record<string, ErrorRule>> = {
+  ORDER_FOLLOWS_PARCELS: {
+    title: 'The order follows its parcel',
+    useServerMessage: true,
+    tone: 'info',
+  },
+  ORDER_NOT_CANCELLABLE: {
+    title: 'The order cannot be cancelled',
+    useServerMessage: true,
+    fromDetails: (error) => {
+      const parcel = detail(error, 'shipmentNumber');
+      return typeof parcel === 'string'
+        ? `Parcel ${parcel} is already booked with a courier. Cancel the parcel first, then cancel the order.`
+        : null;
+    },
+    tone: 'warning',
+  },
+  RETURN_OPEN: {
+    title: 'A return is open',
+    useServerMessage: true,
+    tone: 'warning',
+  },
+  REFUND_UNITS_IN_RETURN: {
+    title: 'Units are coming back in a return',
+    useServerMessage: true,
+    tone: 'warning',
+  },
+  DOCUMENT_NOT_READY: {
+    title: 'PDF still being prepared',
+    message: "This document's PDF is still being prepared. Try again in a minute.",
+    retryable: true,
+    action: 'retry',
+    tone: 'info',
+    ownWait: true,
+  },
+};

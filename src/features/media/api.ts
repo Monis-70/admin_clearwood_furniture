@@ -12,6 +12,10 @@ import type {
 
 import { apiPage, apiRequest, type Page, type UploadProgress } from '@/lib/api/client';
 import { mediaRoutes } from '@/lib/api/routes/media';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { MEDIA_ERRORS } from './error-words';
+
+registerErrorRules(MEDIA_ERRORS);
 
 export interface MediaListQuery {
   page: number;

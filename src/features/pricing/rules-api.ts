@@ -20,6 +20,10 @@ import type {
 import { apiPage, apiRequest, type Page } from '@/lib/api/client';
 import type { Dated } from '@/lib/api/dated';
 import { pricingRoutes } from '@/lib/api/routes/pricing';
+import { registerErrorRules } from '@/lib/api/error-messages';
+import { PRICING_ERRORS } from './error-words';
+
+registerErrorRules(PRICING_ERRORS);
 
 /** Rows as the admin pricing API returns them (Prisma rows; not in @clearwood/shared). */
 export interface TierPriceRow {

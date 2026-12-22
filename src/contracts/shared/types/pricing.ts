@@ -1,6 +1,7 @@
 import type {
   CouponRejectionCode,
   CouponType,
+  CustomerStatus,
   PriceComponentKind,
   PriceSourceType,
   PricingChannel,
@@ -59,6 +60,11 @@ export interface LineBreakdown {
   savingsPercentBp: number;
   isMadeToOrder: boolean;
   leadTimeDays?: number;
+  /**
+   * BC-78 - on a checkout session's lines (`CheckoutSessionDto.breakdown`): the product is made in
+   * the shop's own workshop. The engine itself never sets it (it is no price fact).
+   */
+  manufacturedInHouse?: boolean;
 }
 
 export interface PriceBreakdown {
@@ -84,6 +90,17 @@ export interface PriceBreakdown {
    */
   codFeePaise?: number;
   appliedCouponCode?: string;
+  /**
+   * F1 - true when `appliedCouponCode` is an automatic coupon (`isAutoApply`): no code was entered,
+   * and of the live automatic coupons this buyer may use it is the one that charges least. Absent
+   * otherwise. A code the shopper enters takes its place.
+   */
+  appliedCouponAutomatic?: boolean;
+  /**
+   * A-167 - the automatic discount rules, and the coupon, that changed this price: a discount
+   * taken or delivery made free. A rule that did not match, or matched and gave nothing, is not
+   * named.
+   */
   appliedRuleIds: string[];
   placeOfSupply: PlaceOfSupply;
   pricesIncludeTax: boolean;
@@ -138,6 +155,12 @@ export interface PricingSettings {
   defaultPlaceOfSupply: string;
   shippingTaxable: boolean;
   shippingTaxRateBp: number;
+  /**
+   * A-171 - the tax class shipping is taxed at, as `PUT /admin/pricing/settings` takes it; its
+   * rate is `shippingTaxRateBp`. Answered by `GET /admin/pricing/settings`; the engine reads only
+   * the rate, so a pricing context does not carry it.
+   */
+  shippingTaxClassCode?: string;
   roundTotalToRupee: boolean;
   freeShippingThresholdPaise: number;
   showSavingsBadge: boolean;
@@ -154,6 +177,24 @@ export interface PricingCustomerGroup {
   discountBp: number | null;
   /** The group every anonymous and ungrouped shopper is priced under. */
   isDefault?: boolean;
+}
+
+/**
+ * One member of a customer group (`GET /api/v1/admin/pricing/customer-groups/{id}/members`, the
+ * newest 500 first). BC-50 (UX-15): who the member is - the name, email, phone and status the
+ * customer list shows, never more. A closed account (BC-29) has none of the three; an id no account
+ * has answers them and `status` as null.
+ */
+export interface CustomerGroupMemberDto {
+  /** The membership's own id. */
+  id: string;
+  customerId: string;
+  groupId: string;
+  assignedAt: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: CustomerStatus | null;
 }
 
 export interface PricingTaxClass {

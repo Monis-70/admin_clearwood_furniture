@@ -17,8 +17,22 @@ type Rule = Partial<ErrorPresentation> & {
   useServerMessage?: boolean;
   /** Words built from the refusal's `details`; null falls back to the rule's other words. */
   fromDetails?: (error: ApiError) => string | null;
+  /** The words already say when to try again, so no Retry-After hint is added. */
+  ownWait?: boolean;
 };
 export type ErrorRule = Rule;
+
+/** One key of a refusal's `details`, when it sent an object. */
+export const errorDetail = (error: ApiError, key: string): unknown =>
+  error.details && typeof error.details === 'object'
+    ? (error.details as Record<string, unknown>)[key]
+    : undefined;
+
+/** A `details` string, or null when it is missing or empty. */
+export const errorDetailText = (error: ApiError, key: string): string | null => {
+  const value = errorDetail(error, key);
+  return typeof value === 'string' && value !== '' ? value : null;
+};
 
 /** 032a466: the staff's sentence for a request body the server could not read. */
 const BODY_UNREADABLE =
@@ -116,6 +130,16 @@ const BY_CODE: Record<string, Rule> = {
     },
     action: 'wait',
     tone: 'warning',
+    ownWait: true,
+  },
+  // 0be7faa, 6dd56a7: media, invoices and credit notes; 503 with Retry-After 60.
+  STORAGE_UNAVAILABLE: {
+    title: 'File storage unavailable',
+    message: 'File storage is unavailable right now, so nothing was saved. Try again in a minute.',
+    retryable: true,
+    action: 'wait',
+    tone: 'warning',
+    ownWait: true,
   },
   UNEXPECTED_RESPONSE: {
     title: 'Unexpected answer from the server',
@@ -443,6 +467,17 @@ const BY_CODE: Record<string, Rule> = {
     message: 'Remove it from the products and pages that use it before deleting it for good.',
     tone: 'warning',
   },
+  // 623031b, dd88182: a product's or a page's slug that an old address still redirects from.
+  SLUG_REDIRECT_CONFLICT: {
+    title: 'That address still leads elsewhere',
+    useServerMessage: true,
+    fromDetails: (error) =>
+      errorDetail(error, 'entityType') === 'PRODUCT'
+        ? 'That slug still leads to another product. Choose another.'
+        : null,
+    action: 'fix-input',
+    tone: 'warning',
+  },
   VALIDATION_ERROR: {
     title: 'Check the highlighted fields',
     useServerMessage: true,
@@ -531,7 +566,7 @@ export function describeError(error: unknown): ErrorPresentation {
     (useServer ? serverSentence : null) ??
     rule.message ??
     FALLBACK.message;
-  const hint = error.code === 'SIGN_IN_COOLDOWN' ? null : waitHint(error);
+  const hint = rule.ownWait ? null : waitHint(error);
   if (hint) message = `${message} ${hint}`;
 
   return {

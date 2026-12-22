@@ -152,3 +152,39 @@ describe('describeError', () => {
     expect(errorReference(new Error('x'))).toBeNull();
   });
 });
+
+describe('Parts C - G words shared by several screens (B0, ADM-04)', () => {
+  it('says file storage is down once, without a second wait hint (0be7faa)', () => {
+    const result = describeError(
+      error(503, 'STORAGE_UNAVAILABLE', 'Storage is unavailable.', { retryAfterSeconds: 60 }),
+    );
+    expect(result.title).toBe('File storage unavailable');
+    expect(result.message).toBe(
+      'File storage is unavailable right now, so nothing was saved. Try again in a minute.',
+    );
+    expect(result.retryable).toBe(true);
+  });
+
+  it('words a product slug an old address still leads from, and keeps the sentence for others (623031b)', () => {
+    const details = {
+      entityType: 'PRODUCT',
+      slug: 'oak-table',
+      redirectsTo: 'oak-table-v2',
+      field: 'slug',
+    };
+    expect(
+      describeError(
+        error(409, 'SLUG_REDIRECT_CONFLICT', '"oak-table" already redirects to "oak-table-v2"', {
+          details,
+        }),
+      ).message,
+    ).toBe('That slug still leads to another product. Choose another.');
+    expect(
+      describeError(
+        error(409, 'SLUG_REDIRECT_CONFLICT', '"about" already redirects to "about-us"', {
+          details: { ...details, entityType: 'PAGE' },
+        }),
+      ).message,
+    ).toBe('"about" already redirects to "about-us"');
+  });
+});

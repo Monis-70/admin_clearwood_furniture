@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `64b1136`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `9f690aa`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -12,11 +12,11 @@ Implemented through phase **P9**.
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 301 | 6 | 307 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 5 | 0 | 5 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 13 | 0 | 13 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 4 | 0 | 4 |
-| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 119 | 119 |
-| **Total** | | **337** | **125** | **462** |
+| Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 122 | 122 |
+| **Total** | | **345** | **128** | **473** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
@@ -26,35 +26,35 @@ Implemented through phase **P9**.
 | Access · Session | 10 | 8 | 0 | 2 | 0 | 3 |
 | Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
-| Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 10 |
+| Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 8 |
 | Catalog · Collections | 12 | 11 | 0 | 0 | 1 | 5 |
-| Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 20 |
-| Catalog · Products | 15 | 15 | 0 | 0 | 0 | 11 |
-| Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 4 |
-| Pricing · Tax & GST | 6 | 6 | 0 | 0 | 0 | 5 |
+| Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 8 |
+| Catalog · Products | 15 | 15 | 0 | 0 | 0 | 8 |
+| Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 3 |
+| Pricing · Tax & GST | 6 | 6 | 0 | 0 | 0 | 2 |
 | Content · Banners & announcements | 10 | 10 | 0 | 0 | 0 | 0 |
 | Content · FAQs & help centre | 18 | 18 | 0 | 0 | 0 | 0 |
-| Content · Pages | 19 | 19 | 0 | 0 | 0 | 0 |
+| Content · Pages | 20 | 19 | 1 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
-| Customers | 5 | 5 | 0 | 0 | 0 | 0 |
-| Media | 22 | 21 | 0 | 0 | 1 | 14 |
+| Customers | 9 | 5 | 4 | 0 | 0 | 0 |
+| Media | 22 | 21 | 0 | 0 | 1 | 9 |
 | On hold · Payments | 11 | 0 | 0 | 11 | 0 | 0 |
-| Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 13 |
+| Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 10 |
 | Pricing · Delivery charges | 16 | 13 | 3 | 0 | 0 | 12 |
 | System · Admin users & roles | 15 | 15 | 0 | 0 | 0 | 7 |
-| Search | 10 | 9 | 0 | 0 | 1 | 5 |
+| Search | 10 | 9 | 0 | 0 | 1 | 0 |
 | Carts & wishlists | 6 | 6 | 0 | 0 | 0 | 1 |
 | Catalog · Import & export | 6 | 5 | 0 | 0 | 1 | 3 |
-| Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 4 |
+| Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 3 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Orders (limited verification) | 31 | 24 | 2 | 5 | 0 | 0 |
 | Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
 | System · Background jobs | 3 | 3 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
-| On hold · Returns | 7 | 0 | 0 | 7 | 0 | 0 |
+| On hold · Returns | 10 | 0 | 3 | 7 | 0 | 0 |
 | Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (5 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (13 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
 
@@ -66,12 +66,35 @@ Grouped by module; the status is the planned phase. Screens and actions come fro
 | P10 | GET | `/pricing/shipping-pincode-ranges` | A zone's pincode ranges (zoneId), or the ranges holding a pincode in the order they apply | /pricing/delivery?zone= → Ranges table | `pricing.tax.read` | — |
 | P10 | PATCH | `/pricing/shipping-pincode-ranges/{id}` | Edit a pincode range (version) | /pricing/delivery?zone= → Edit range | `pricing.tax.update` | — |
 
+### Customers (4)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/customers/{id}/addresses` | A customer's saved addresses, with their default badges | /customers/view?id= → Addresses | `order.customer.read` | — |
+| P10 | GET | `/customers/{id}/groups` | The customer groups a customer is in | /customers/view?id= → Customer groups | `order.customer.read` | — |
+| P10 | GET | `/customers/{id}/status-history` | Each block, unblock and closure of a customer, with who and why | /customers/view?id= → Status history | `order.customer.read` | — |
+| P10 | GET | `/customers/{id}/wishlists` | A customer's wishlists and their item counts | /customers/view?id= → Wishlists | `order.customer.read` | — |
+
 ### Orders (limited verification) (2)
 
 | Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
 | --- | --- | --- | --- | --- | --- | --- |
 | P10 | GET | `/shipping/settings` | Shipping settings: default courier and pickup point, the return window, and the usable options | /orders/shipping-settings → Shipping settings | `system.setting.read` | — |
 | P10 | PUT | `/shipping/settings` | Update the shipping settings | /orders/shipping-settings → Save settings | `system.setting.update` | — |
+
+### Content · Pages (1)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | POST | `/cms/pages/{id}/discard` | Discard the draft: the page goes back to what customers see | /content/pages/edit?id= → Discard changes | `cms.page.update` | irreversible |
+
+### On hold · Returns (3)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | POST | `/orders/{orderNumber}/returns` | Raise a return on a delivered order, after the customer calls or writes | /orders/view?id= → Raise a return | `order.order.update` | — |
+| P10 | POST | `/returns/{returnNumber}/cancel` | Cancel a return: the customer keeps the goods and nothing is refunded | /orders/returns/view?number= → Cancel return | `order.order.update` | irreversible |
+| P10 | POST | `/returns/{returnNumber}/pickup` | Arrange who collects a return, and when (India time) | /orders/returns/view?number= → Edit collection | `order.order.update` | — |
 
 ## 4. Permission matrix
 
@@ -124,13 +147,13 @@ and the password-reset pair, which is on hold).
 | `media.asset.update` | ✓ | ✓ | ✓ |  | ✓ | 5 | 5 | 0 | 0 |
 | `media.asset.delete` | ✓ | ✓ | ✓ |  | ✓ | 6 | 6 | 0 | 0 |
 | `order.order.read` | ✓ | ✓ |  | ✓ |  | 13 | 10 | 0 | 3 |
-| `order.order.update` | ✓ | ✓ |  | ✓ |  | 8 | 3 | 0 | 5 |
+| `order.order.update` | ✓ | ✓ |  | ✓ |  | 11 | 3 | 3 | 5 |
 | `order.order.cancel` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `order.order.fulfil` | ✓ | ✓ |  | ✓ |  | 8 | 5 | 0 | 3 |
 | `order.refund.read` | ✓ | ✓ |  | ✓ |  | 2 | 2 | 0 | 0 |
 | `order.refund.create` | ✓ | ✓ |  | ✓ |  | 2 | 1 | 0 | 1 |
 | `order.refund.approve` | ✓ | ✓ |  |  |  | 3 | 3 | 0 | 0 |
-| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 10 | 10 | 0 | 0 |
+| `order.customer.read` | ✓ | ✓ |  | ✓ |  | 14 | 10 | 4 | 0 |
 | `order.customer.update` | ✓ | ✓ |  | ✓ |  | 6 | 6 | 0 | 0 |
 | `order.customer.block` | ✓ | ✓ |  | ✓ |  | 1 | 1 | 0 | 0 |
 | `payment.settings.read` | ✓ | ✓ |  |  |  | 2 | 1 | 0 | 1 |
@@ -140,7 +163,7 @@ and the password-reset pair, which is on hold).
 | `payment.cod.collect` | ✓ | ✓ |  |  |  | 1 | 1 | 0 | 0 |
 | `cms.page.read` | ✓ | ✓ |  |  | ✓ | 10 | 10 | 0 | 0 |
 | `cms.page.create` | ✓ | ✓ |  |  | ✓ | 6 | 6 | 0 | 0 |
-| `cms.page.update` | ✓ | ✓ |  |  | ✓ | 17 | 17 | 0 | 0 |
+| `cms.page.update` | ✓ | ✓ |  |  | ✓ | 18 | 17 | 1 | 0 |
 | `cms.page.delete` | ✓ | ✓ |  |  | ✓ | 5 | 5 | 0 | 0 |
 | `cms.banner.read` | ✓ | ✓ |  |  | ✓ | 3 | 3 | 0 | 0 |
 | `cms.banner.create` | ✓ | ✓ |  |  | ✓ | 2 | 2 | 0 | 0 |
@@ -169,18 +192,18 @@ and the password-reset pair, which is on hold).
 
 Permissions that guard no admin route (4): `order.order.export`, `order.customer.export`, `lead.enquiry.export`, `system.audit.export`.
 
-## 5. Admin mutations: security and data integrity (220)
+## 5. Admin mutations: security and data integrity (224)
 
 | Property | Mutations | Of |
 | --- | ---: | ---: |
-| CSRF token required (double submit) | 216 | 220 |
-| Permission guard on the route, computed per request, or checked in the handler | 212 | 220 |
-| Request validated by a schema (body, params or query) | 211 | 220 |
-| POST/PUT/PATCH with a validated body | 146 | 177 |
-| Idempotency-Key honoured | 22 | 220 |
-| Rate limited | 18 | 220 |
-| Versioned update (409 on a stale version) | 27 | 220 |
-| Destructive: reversible / irreversible | 21 / 48 | 220 |
+| CSRF token required (double submit) | 220 | 224 |
+| Permission guard on the route, computed per request, or checked in the handler | 216 | 224 |
+| Request validated by a schema (body, params or query) | 215 | 224 |
+| POST/PUT/PATCH with a validated body | 150 | 181 |
+| Idempotency-Key honoured | 23 | 224 |
+| Rate limited | 18 | 224 |
+| Versioned update (409 on a stale version) | 28 | 224 |
+| Destructive: reversible / irreversible | 21 / 50 | 224 |
 
 **Without a CSRF token (4)** — no session cookie exists yet, or the refresh cookie itself is the credential:
 
@@ -219,8 +242,8 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 - `POST /catalog/products/{id}/restore` — Restore a deleted product
 - `POST /catalog/products/{id}/unpublish` — Take a product off the storefront
 - `POST /catalog/products/{id}/variants/{variantId}/set-default` — Make the single default variant
+- `POST /cms/pages/{id}/discard` — Discard the draft: the page goes back to what customers see
 - `POST /cms/pages/{id}/preview` — Render including drafts (data, not HTML)
-- `POST /cms/pages/{id}/publish` — Publish; 422 lists every blocker
 - `POST /cms/pages/{id}/revisions/{version}/restore` — Restore a revision (writes a new revision)
 - `POST /cms/pages/{id}/unpublish` — Unpublish
 - `POST /collections/{id}/evaluate` — Materialise an AUTOMATIC collection now
@@ -351,7 +374,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/catalog/categories/bulk` | A | R | `catalog.category.update` | yes | body: categoryBulkSchema | — | catalog-bulk | UI required: built |
 | POST | `/catalog/categories/reorder` | R | - | `catalog.category.reorder` | yes | body: reorderSchema | — | — | UI required: built |
 | POST | `/catalog/collections` | C | - | `catalog.collection.create` | yes | body: collectionCreateSchema | — | — | UI required: built |
-| POST | `/catalog/collections/{id}/products/reorder` | R | - | `catalog.collection.update` | yes | params: idParamSchema; body: reorderSchema | — | — | UI required: built |
+| POST | `/catalog/collections/{id}/products/reorder` | R | - | `catalog.collection.update` | yes | params: idParamSchema; body: collectionReorderSchema | — | — | UI required: built |
 | POST | `/catalog/collections/{id}/restore` | A | - | `catalog.collection.update` | yes | params: idParamSchema | — | — | UI required: built |
 | POST | `/catalog/import/{entity}` | UP | - | in the controller, per entity (`assertImportAllowed`: `IMPORT_PERMISSIONS`, e.g. `catalog.product.import`) | yes | params: importEntityParamSchema | — | catalog-import | UI required: built |
 | POST | `/catalog/import/jobs/{id}/commit` | A | X | in the controller, before the job is read (`assertAnyImportAllowed`), then per entity | yes | params: idParamSchema | yes | catalog-import | Internal / system |
@@ -381,9 +404,10 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/cms/pages` | C | - | `cms.page.create` | yes | body: pageCreateSchema | — | — | UI required: built |
 | POST | `/cms/pages/{id}/blocks` | C | - | `cms.page.update` | yes | params: idParamSchema; body: blockCreateSchema | — | — | UI required: built |
 | POST | `/cms/pages/{id}/blocks/reorder` | R | - | `cms.page.update` | yes | params: idParamSchema; body: blockReorderSchema | — | — | UI required: built |
+| POST | `/cms/pages/{id}/discard` | A | X | `cms.page.update` | yes | params: idParamSchema | — | — | UI required: final UI phase |
 | POST | `/cms/pages/{id}/duplicate` | C | - | `cms.page.create` | yes | params: idParamSchema; body: pageDuplicateSchema | — | — | UI required: built |
 | POST | `/cms/pages/{id}/preview` | P | - | `cms.page.read` | yes | params: idParamSchema | — | — | UI required: built |
-| POST | `/cms/pages/{id}/publish` | A | - | `cms.page.update` | yes | params: idParamSchema | — | — | UI required: built |
+| POST | `/cms/pages/{id}/publish` | A | - | `cms.page.update` | yes | params: idParamSchema; body: pagePublishSchema | — | — | UI required: built |
 | POST | `/cms/pages/{id}/revisions/{version}/restore` | A | - | `cms.page.update` | yes | — | — | — | UI required: built |
 | POST | `/cms/pages/{id}/schedule` | A | - | `cms.page.update` | yes | params: idParamSchema; body: pageScheduleSchema | — | — | UI required: built |
 | POST | `/cms/pages/{id}/unpublish` | A | R | `cms.page.update` | yes | params: idParamSchema | — | — | UI required: built |
@@ -404,7 +428,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/media/presign` | A | - | `media.asset.upload` | yes | body: mediaPresignSchema | — | media-presign | Internal / system |
 | POST | `/media/upload` | UP | - | `media.asset.upload` | yes | — | — | media-upload | UI required: built |
 | POST | `/navigation/{key}/items` | C | - | `cms.navigation.update` | yes | params: menuKeyParamSchema; body: navigationItemCreateSchema | — | — | UI required: built |
-| POST | `/navigation/{key}/reorder` | R | - | `cms.navigation.update` | yes | params: menuKeyParamSchema; body: cmsReorderSchema | — | — | UI required: built |
+| POST | `/navigation/{key}/reorder` | R | - | `cms.navigation.update` | yes | params: menuKeyParamSchema; body: navigationReorderSchema | — | — | UI required: built |
 | POST | `/ndr/{id}/action` | A | - | `order.order.fulfil` | yes | params: idParamSchema; body: ndrActionSchema | — | — | UI required: built |
 | POST | `/orders/{id}/cancel` | A | X | `order.order.cancel` | yes | params: idParamSchema; body: adminOrderCancelSchema | — | — | UI required: built |
 | POST | `/orders/{id}/cod-collected` | A | X | `payment.cod.collect` | yes | params: idParamSchema; body: codCollectedSchema | yes | — | UI required: built |
@@ -413,6 +437,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/orders/{orderNumber}/documents/invoice` | A | X | `order.order.update` | yes | params: orderNumberParamSchema | yes | — | UI required: built |
 | POST | `/orders/{orderNumber}/refunds` | C | - | `order.refund.create` | yes | params: orderNumberParamSchema; body: refundRequestSchema | yes | — | UI required: built |
 | POST | `/orders/{orderNumber}/refunds/preview` | P | - | `order.refund.read` | yes | params: orderNumberParamSchema; body: refundPreviewSchema | — | — | UI required: built |
+| POST | `/orders/{orderNumber}/returns` | C | - | `order.order.update` | yes | params: orderNumberParamSchema; body: adminReturnCreateSchema | yes | — | UI required: final UI phase |
 | POST | `/orders/{orderNumber}/shipments` | C | - | `order.order.fulfil` | yes | params: orderNumberParamSchema; body: shipmentCreateBodySchema | yes | — | UI required: built |
 | POST | `/orders/reconcile` | A | - | `order.order.update` | yes | body: reconcileSchema | — | — | UI required: built |
 | POST | `/payments/split-accounts` | C | - | `payment.settings.update` | yes | body: splitAccountCreateSchema | — | — | On hold (integration) |
@@ -437,8 +462,10 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 | POST | `/refunds/{id}/credit-note` | A | X | `order.refund.approve` | yes | params: idParamSchema | yes | — | UI required: built |
 | POST | `/refunds/{id}/execute` | A | X | `order.refund.approve` | yes | params: idParamSchema; body: refundExecuteSchema | yes | — | UI required: built |
 | POST | `/returns/{returnNumber}/approve` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnApproveSchema | — | — | On hold (integration) |
+| POST | `/returns/{returnNumber}/cancel` | A | X | `order.order.update` | yes | params: returnNumberParamSchema; body: returnCancelSchema | — | — | UI required: final UI phase |
 | POST | `/returns/{returnNumber}/complete` | A | X | `order.refund.create` | yes | params: returnNumberParamSchema | — | — | On hold (integration) |
 | POST | `/returns/{returnNumber}/inspect` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnInspectSchema | — | — | On hold (integration) |
+| POST | `/returns/{returnNumber}/pickup` | U | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnPickupSchema | — | — | UI required: final UI phase |
 | POST | `/returns/{returnNumber}/receive` | A | - | `order.order.update` | yes | params: returnNumberParamSchema | — | — | On hold (integration) |
 | POST | `/returns/{returnNumber}/reject` | A | - | `order.order.update` | yes | params: returnNumberParamSchema; body: returnRejectSchema | — | — | On hold (integration) |
 | POST | `/reversals/{id}/retry` | A | - | `payment.split.update` | yes | params: idParamSchema | yes | — | On hold (integration) |
@@ -472,7 +499,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `64b1136`. The admin shows none of them and imitates none of them.
+Not offered by the API at `9f690aa`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -485,7 +512,7 @@ Not offered by the API at `64b1136`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 136 of 462 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 134 of 337 admin routes, of which
-133 are already used by the admin. The admin's contract is the pinned route inventory and the
+The backend's OpenAPI document does not describe 101 of 473 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 99 of 345 admin routes, of which
+98 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

@@ -46,6 +46,10 @@ export const searchClickLimits = {
   entityId: 64,
 } as const;
 
+export const searchIndexJobDtoLimits = {
+  id: 64,
+} as const;
+
 export const searchQueryLimits = {
   q: 120,
   categorySlug: 160,

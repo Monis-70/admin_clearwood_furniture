@@ -115,6 +115,8 @@ const KEYED: Record<string, string[]> = {
   'GET /admin/catalog/import/jobs': ['.data[].summary'],
   'GET /admin/catalog/import/jobs/{id}': ['.data.summary'],
   'GET /admin/enquiries/{id}': ['.data.details'],
+  // G3 (c8ce192): a rebuild's counts per type of entry (SearchReindexResultDto.entities).
+  'GET /admin/search/jobs': ['.data[].result.entities'],
 };
 
 /**
@@ -123,7 +125,8 @@ const KEYED: Record<string, string[]> = {
  * the block type or the event. Only that it is an object is compared.
  */
 const OPAQUE: Record<string, string[]> = {
-  'GET /admin/audit-logs': ['.data[].meta'],
+  // An entry's `changes` hold the keys its action changed (AuditLogDto.changes is `unknown`).
+  'GET /admin/audit-logs': ['.data[].meta', '.data[].changes'],
   // A job's result is free-form per kind (JobStatusDto.result is `unknown`): a purge's tables, an
   // evaluation's collections, a rebuild's counts. The shared stack holds whichever kinds ran there.
   'GET /admin/jobs': ['.data[].result'],

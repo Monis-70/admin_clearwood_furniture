@@ -18,6 +18,11 @@ export const JOB_KIND_LABELS: Readonly<Record<JobKind, string>> = {
   'catalog.import.commit': 'Import',
   'collections.evaluate-all': 'Automatic collections refresh',
   'retention.purge': 'Retention purge',
+  // Backend Parts E and F (a588a8e, 9f294a1, 0d049ee, 4b371ae).
+  'carts.cleanup': 'Cart clean-up',
+  'media.renditions.backfill': 'New image sizes',
+  'popularity.recompute': 'Popularity recompute',
+  'orders.reconcile': 'Payment reconciliation',
 };
 
 /**
@@ -30,6 +35,10 @@ const KIND_REQUIRES: Readonly<Record<JobKind, readonly (readonly Permission[])[]
   'catalog.import.commit': Object.values(IMPORT_PERMISSIONS),
   'collections.evaluate-all': [['catalog.collection.update']],
   'retention.purge': [['system.setting.update']],
+  'carts.cleanup': [['order.customer.update']],
+  'media.renditions.backfill': [['media.asset.update']],
+  'popularity.recompute': [['catalog.product.update']],
+  'orders.reconcile': [['order.order.update']],
 };
 
 export function mayRunKind(kind: JobKind, held: PermissionSet): boolean {
@@ -86,6 +95,11 @@ const WORDS: Readonly<Record<JobKind, KindWords>> = {
   'catalog.import.commit': GENERIC,
   'collections.evaluate-all': GENERIC,
   'retention.purge': GENERIC,
+  'carts.cleanup': GENERIC,
+  'media.renditions.backfill': GENERIC,
+  'popularity.recompute': GENERIC,
+  // 4b371ae: RUNNING "Reconciling payments…".
+  'orders.reconcile': { ...GENERIC, running: 'Reconciling payments…' },
 };
 
 const wordsFor = (kind: JobKind): KindWords => WORDS[kind] ?? GENERIC;

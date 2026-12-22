@@ -93,6 +93,15 @@ export type CartMergeInput = z.infer<typeof cartMergeSchema>;
 export const lineParamSchema = z.object({ lineId: idSchema });
 export const moveToWishlistSchema = z.object({ wishlistId: idSchema.optional() });
 
+/**
+ * A-095: the shopper has seen the new prices of these lines (every line when `lineIds` is absent);
+ * `priceChanges` measures from them from now on. A read never acknowledges anything.
+ */
+export const cartAcknowledgePricesSchema = z.object({
+  lineIds: z.array(idSchema).min(1).max(100).optional(),
+});
+export type CartAcknowledgePricesInput = z.infer<typeof cartAcknowledgePricesSchema>;
+
 /* --------------------------------------------------------------- wishlist */
 
 export const wishlistCreateSchema = z.object({
@@ -194,6 +203,13 @@ export const recentlyViewedQuerySchema = z.object({
 });
 export type RecentlyViewedQuery = z.infer<typeof recentlyViewedQuerySchema>;
 
+/** A-169: the product page's beacon - the product the shopper is viewing, and the variant shown. */
+export const recentlyViewedRecordSchema = z.object({
+  productId: idSchema,
+  variantId: idSchema.nullish(),
+});
+export type RecentlyViewedRecordInput = z.infer<typeof recentlyViewedRecordSchema>;
+
 /* ------------------------------------------------------------ admin carts */
 
 export const adminCartListQuerySchema = listQuerySchema.extend({
@@ -207,9 +223,17 @@ export const adminCartListQuerySchema = listQuerySchema.extend({
 });
 export type AdminCartListQuery = z.infer<typeof adminCartListQuerySchema>;
 
+/**
+ * `POST /api/v1/admin/carts/cleanup` (deprecated, A-172: the job form's `carts.cleanup` replaces
+ * it). A threshold may only be longer than the server's own (`CART_ABANDON_AFTER_HOURS`,
+ * `CART_GUEST_TTL_DAYS`); a shorter one is 422 with `details.field` and `details.min`.
+ */
 export const cartCleanupSchema = z.object({
+  /** A-172: answer how many carts the clean-up would change now, and change nothing. */
+  dryRun: z.boolean().optional(),
   abandonAfterHours: z.number().int().min(1).max(8_760).optional(),
   expireGuestAfterDays: z.number().int().min(1).max(3_650).optional(),
+  /** Deprecated (A-051): a customer's cart never expires because it is idle; not read. */
   expireCustomerAfterDays: z.number().int().min(1).max(3_650).optional(),
 });
 export type CartCleanupInput = z.infer<typeof cartCleanupSchema>;

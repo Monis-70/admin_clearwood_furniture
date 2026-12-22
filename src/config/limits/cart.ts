@@ -31,6 +31,10 @@ export const adminCartListQueryLimits = {
   q: 80,
 } as const;
 
+export const cartAcknowledgePricesLimits = {
+  lineIds: 64,
+} as const;
+
 export const cartAddItemLimits = {
   productId: 64,
   slug: 160,
@@ -59,6 +63,11 @@ export const lineParamLimits = {
 
 export const moveToWishlistLimits = {
   wishlistId: 64,
+} as const;
+
+export const recentlyViewedRecordLimits = {
+  productId: 64,
+  variantId: 64,
 } as const;
 
 export const shareTokenParamLimits = {

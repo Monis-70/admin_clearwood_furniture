@@ -149,10 +149,10 @@ export const closeAccountSchema = z
 export type CloseAccountInput = z.infer<typeof closeAccountSchema>;
 
 /**
- * AG-1: the admin's customer directory, paginated (R5). `q` is matched from the start: the email
- * when it holds an @, the phone when it is digits (with or without 91), else the name or the
- * email - each on an index. Results follow that field unless `sort` says otherwise; with no `q`,
- * newest first.
+ * AG-1: the admin's customer directory, paginated (R5). `q` is the email from its start when it
+ * holds an @, the phone from its start when it is digits (with or without 91), else any part of the
+ * name (BC-61) or the start of the email. Results follow that field unless `sort` says otherwise;
+ * with no `q`, newest first.
  */
 export const adminCustomerListQuerySchema = listQuerySchema.extend({
   q: z.string().trim().min(2).max(120).optional(),
@@ -170,6 +170,42 @@ export const customerStatusChangeSchema = z
   })
   .strict();
 export type CustomerStatusChangeInput = z.infer<typeof customerStatusChangeSchema>;
+
+/**
+ * BC-45: a customer's status history in the admin (`GET /admin/customers/{id}/status-history`),
+ * paginated (R5), newest first unless `order` says otherwise.
+ */
+export const adminCustomerStatusHistoryQuerySchema = listQuerySchema.extend({
+  sort: z.enum(['createdAt']).optional(),
+});
+export type AdminCustomerStatusHistoryQuery = z.infer<typeof adminCustomerStatusHistoryQuerySchema>;
+
+/**
+ * BC-45: a customer's saved addresses in the admin (`GET /admin/customers/{id}/addresses`),
+ * paginated (R5): the default shipping address first, then the newest, unless `sort` says otherwise.
+ */
+export const adminCustomerAddressListQuerySchema = listQuerySchema.extend({
+  sort: z.enum(['createdAt', 'updatedAt']).optional(),
+});
+export type AdminCustomerAddressListQuery = z.infer<typeof adminCustomerAddressListQuerySchema>;
+
+/**
+ * BC-45: the customer groups a customer belongs to (`GET /admin/customers/{id}/groups`), paginated
+ * (R5): the highest priority first unless `sort` says otherwise.
+ */
+export const adminCustomerGroupListQuerySchema = listQuerySchema.extend({
+  sort: z.enum(['priority', 'assignedAt']).optional(),
+});
+export type AdminCustomerGroupListQuery = z.infer<typeof adminCustomerGroupListQuerySchema>;
+
+/**
+ * BC-45: a customer's wishlists (`GET /admin/customers/{id}/wishlists`), paginated (R5): the
+ * default list first, then the latest changed, unless `sort` says otherwise.
+ */
+export const adminCustomerWishlistListQuerySchema = listQuerySchema.extend({
+  sort: z.enum(['createdAt', 'updatedAt', 'name']).optional(),
+});
+export type AdminCustomerWishlistListQuery = z.infer<typeof adminCustomerWishlistListQuerySchema>;
 
 export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
@@ -334,6 +370,21 @@ export const customerProfileUpdateSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, 'nothing to update');
 export type CustomerProfileUpdateInput = z.infer<typeof customerProfileUpdateSchema>;
+
+/**
+ * BC-76: the customer's change-password. An account without a password (`hasPassword: false`, made
+ * by a one-time code) sets its first one with `newPassword` alone, and a `currentPassword` sent for
+ * it is ignored; an account with a password must give it - without one the answer is the same 401
+ * INVALID_CREDENTIALS on `currentPassword` as a wrong one. The admin's form keeps
+ * `changePasswordSchema`: staff accounts always have a password.
+ */
+export const customerChangePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
+    newPassword: passwordSchema,
+  })
+  .strict();
+export type CustomerChangePasswordInput = z.infer<typeof customerChangePasswordSchema>;
 
 export const customerForgotPasswordSchema = z.object({ email: emailSchema }).strict();
 

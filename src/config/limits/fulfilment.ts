@@ -4,6 +4,13 @@
  * src/config/limits/limits.test.ts holds every file equal to the schemas.
  */
 
+export const adminReturnCreateLimits = {
+  reasonNote: 1000,
+  items: {
+    orderItemId: 64,
+  },
+} as const;
+
 export const adminReturnListQueryLimits = {
   sort: 64,
   orderNumber: 40,
@@ -145,6 +152,10 @@ export const returnApproveLimits = {
   note: 500,
 } as const;
 
+export const returnCancelLimits = {
+  note: 500,
+} as const;
+
 export const returnCreateLimits = {
   orderNumber: 40,
   reasonNote: 1000,
@@ -160,12 +171,34 @@ export const returnInspectLimits = {
   },
 } as const;
 
+export const returnItemDtoLimits = {
+  id: 64,
+  orderItemId: 64,
+} as const;
+
 export const returnNumberParamLimits = {
   returnNumber: 48,
 } as const;
 
+export const returnPickupLimits = {
+  pickupBy: 120,
+} as const;
+
 export const returnRejectLimits = {
   reason: 500,
+} as const;
+
+export const returnRequestDtoLimits = {
+  id: 64,
+  orderId: 64,
+  customerId: 64,
+  items: {
+    id: 64,
+    orderItemId: 64,
+  },
+  shipmentId: 64,
+  refundId: 64,
+  approvedById: 64,
 } as const;
 
 export const schedulePickupLimits = {
