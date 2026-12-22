@@ -314,11 +314,13 @@ describe('SearchIndexScreen', () => {
 
     expect(await screen.findByText('No rebuilds yet')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('What to rebuild'), 'PRODUCT');
-    await user.click(screen.getByLabelText(/Clear first/));
+    await user.click(screen.getByLabelText(/Write every entry again/));
     await user.click(screen.getByRole('button', { name: 'Rebuild' }));
     const confirm = await screen.findByRole('alertdialog');
     expect(within(confirm).getByText('Rebuild Products?')).toBeInTheDocument();
     expect(within(confirm).getByText(/you can leave this page/)).toBeInTheDocument();
+    // c8ce192: a full rebuild no longer empties search.
+    expect(within(confirm).getByText(/Search keeps answering throughout/)).toBeInTheDocument();
     expect(run.starts).toHaveLength(0);
     await user.click(within(confirm).getByRole('button', { name: 'Rebuild now' }));
 
@@ -326,7 +328,7 @@ describe('SearchIndexScreen', () => {
     const progress = await screen.findByRole('group', { name: 'Search index rebuild' });
     expect(within(progress).getByText('Waiting to start')).toBeInTheDocument();
     // UX-88: the card names what it rebuilds, whatever "What to rebuild" shows later.
-    expect(within(progress).getByText('Products, cleared first')).toBeInTheDocument();
+    expect(within(progress).getByText('Products, every entry rewritten')).toBeInTheDocument();
     expect(notifySuccess).toHaveBeenCalledWith('Rebuild queued');
     expect(run.starts).toEqual([
       {
@@ -338,13 +340,15 @@ describe('SearchIndexScreen', () => {
     expect(callsTo('/api/v1/admin/search/reindex', 'POST')).toHaveLength(0);
 
     await nextPoll();
-    expect(await within(progress).findByText('Indexing 20 of 40')).toBeInTheDocument();
+    expect(
+      await within(progress).findByText('20 of 40 search entries indexed'),
+    ).toBeInTheDocument();
     expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
 
     rebuilds = [rebuildRow({ id: 'sij_9' })];
     await nextPoll();
     expect(await within(progress).findByText('Search index rebuilt')).toBeInTheDocument();
-    expect(within(progress).getByText('40 of 40 products indexed.')).toBeInTheDocument();
+    expect(within(progress).getByText('40 of 40 search entries indexed.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
     expect(within(list).getByText('Rebuilt')).toBeInTheDocument();
 
@@ -354,24 +358,26 @@ describe('SearchIndexScreen', () => {
     expect(run.reads()).toBe(reads);
   });
 
-  it('says what a rebuild of the brands wrote: the API counts only products (UX-89)', async () => {
+  it('counts a rebuild of the brands in search entries, with what it removed and each type (c8ce192)', async () => {
     const queued = jobStatus({
       id: 'sij_10',
       kind: 'search.reindex',
       options: { entityType: 'BRAND', full: false },
     });
-    // backend reindexAll counts `total` and `processed` for products only.
+    // G3: the counts cover search entries of every type, brands included.
     const running: JobStatusDto = {
       ...queued,
       status: 'RUNNING',
       startedAt: '2026-12-09T09:30:02.000Z',
-      progress: { processed: 0, total: 0 },
+      progress: { processed: 3, total: 6 },
     };
+    const counts = { total: 6, processed: 6, written: 6, deleted: 1, failed: 0 };
     const done: JobStatusDto = {
       ...running,
       status: 'SUCCEEDED',
       finishedAt: '2026-12-09T09:30:04.000Z',
-      result: { total: 0, processed: 0, written: 6, failed: 0, errors: [] },
+      progress: { processed: 6, total: 6 },
+      result: { ...counts, errors: [], entities: { BRAND: counts } },
     };
     let rebuilds: SearchIndexJobDto[] = [];
     server.use(
@@ -387,34 +393,26 @@ describe('SearchIndexScreen', () => {
     const progress = await rebuild(user);
 
     await nextPoll();
-    expect(await within(progress).findByText('Indexing')).toBeInTheDocument();
+    expect(await within(progress).findByText('3 of 6 search entries indexed')).toBeInTheDocument();
     rebuilds = [
       rebuildRow({
         id: 'sij_10',
         entityType: 'BRAND',
         isFull: false,
-        total: 0,
-        processed: 0,
+        total: 6,
+        processed: 6,
         progress: null,
         result: done.result,
       }),
-      // The driver rewrites only the entries that changed: nothing had.
-      rebuildRow({
-        id: 'sij_8',
-        entityType: 'CATEGORY',
-        isFull: false,
-        total: 0,
-        processed: 0,
-        progress: null,
-        result: { total: 0, processed: 0, written: 0, failed: 0, errors: [] },
-      }),
     ];
     await nextPoll();
-    expect(await within(progress).findByText('6 search entries updated.')).toBeInTheDocument();
+    expect(
+      await within(progress).findByText('6 of 6 search entries indexed, 1 removed.'),
+    ).toBeInTheDocument();
+    expect(within(progress).getByText('Brands: 6 of 6')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Recent rebuilds' });
-    expect(within(list).getByText('6 search entries updated')).toBeInTheDocument();
-    expect(within(list).getByText('Already up to date')).toBeInTheDocument();
-    expect(screen.queryByText(/0 of 0/)).not.toBeInTheDocument();
+    expect(within(list).getByText('6 of 6 search entries indexed, 1 removed')).toBeInTheDocument();
+    expect(screen.queryByText(/products indexed/)).not.toBeInTheDocument();
   });
 
   it('says each rebuild in words: when it was queued, and why one failed, word for word', async () => {

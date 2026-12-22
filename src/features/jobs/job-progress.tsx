@@ -13,7 +13,7 @@ import { JOB_KIND_LABELS, isActiveJob, jobPercent, jobStateText, startAgainLabel
 
 interface JobProgressProps {
   job: JobStatusDto;
-  /** What the job works on ("Products, cleared first"), where the place does not already say. */
+  /** What the job works on ("Products, every entry rewritten"), where the place does not already say. */
   subject?: string;
   /** Asks for the same work again (a new job, a new key), when the failure allows it. */
   onStartAgain?(): void;

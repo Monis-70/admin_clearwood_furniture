@@ -22,7 +22,15 @@ import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
 import { JobProgress } from '../jobs/job-progress';
-import { jobOutcome, jobSubject, mayRunKind, reindexCount, reindexWritten } from '../jobs/model';
+import {
+  jobOutcome,
+  jobSubject,
+  mayRunKind,
+  reindexByType,
+  reindexCount,
+  reindexDeleted,
+  reindexResult,
+} from '../jobs/model';
 import { useJob, type JobOptions } from '../jobs/use-job';
 
 import { searchApi, searchKeys } from './api';
@@ -121,9 +129,9 @@ function SearchIndex() {
                 onChange={(e) => setFull(e.target.checked)}
               />
               <span>
-                Clear first (full rebuild)
+                Write every entry again (full rebuild)
                 <span className="block text-xs text-muted-foreground">
-                  Search may miss items until the rebuild finishes.
+                  Search keeps answering while it runs.
                 </span>
               </span>
             </label>
@@ -146,7 +154,14 @@ function SearchIndex() {
               >
                 {(() => {
                   const outcome = jobOutcome(rebuild.job);
-                  return outcome ? <p className="text-muted-foreground">{outcome}.</p> : null;
+                  const result = reindexResult(rebuild.job);
+                  const byType = result ? reindexByType(result) : null;
+                  return outcome ? (
+                    <>
+                      <p className="text-muted-foreground">{outcome}.</p>
+                      {byType ? <p className="tabular text-muted-foreground">{byType}</p> : null}
+                    </>
+                  ) : null;
                 })()}
               </JobProgress>
             ) : null}
@@ -202,14 +217,11 @@ function SearchIndex() {
                       : 'Everything'}
                   </span>
                   {job.isFull ? <Badge tone="info">Full</Badge> : null}
-                  {(() => {
-                    // A row of Products names them already; "Everything" counts its products.
-                    const count = reindexCount(
-                      { ...job, written: reindexWritten(job.result) },
-                      job.entityType ? '' : ' products',
-                    );
-                    return count ? <span className="tabular">{count}</span> : null;
-                  })()}
+                  {job.status === 'PENDING' ? null : (
+                    <span className="tabular">
+                      {reindexCount({ ...job, deleted: reindexDeleted(job.result) })}
+                    </span>
+                  )}
                   <span className="ml-auto text-muted-foreground">
                     {job.queuedAt
                       ? `Queued ${formatDateTime(job.queuedAt)}`
@@ -257,11 +269,11 @@ function SearchIndex() {
           title={`Rebuild ${entityType ? SEARCH_ENTITY_LABELS[entityType] : 'the whole search index'}?`}
           description={
             full
-              ? 'The index is cleared first: storefront search may miss items until it finishes. The server rebuilds it in the background; you can leave this page.'
+              ? 'Every entry is written again, even one that is already current. Search keeps answering throughout. The server rebuilds it in the background; you can leave this page.'
               : 'Every item is indexed again. The server rebuilds it in the background; you can leave this page.'
           }
           confirmLabel="Rebuild now"
-          level={full ? 'destructive' : 'standard'}
+          level="standard"
           onConfirm={() => queue({ ...(entityType ? { entityType } : {}), full })}
         />
       ) : null}

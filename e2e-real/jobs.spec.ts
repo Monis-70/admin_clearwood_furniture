@@ -21,7 +21,7 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
 
   await page.goto('/search/index');
   await page.getByLabel('What to rebuild').selectOption({ label: 'Brands' });
-  await expect(page.getByLabel(/^Clear first/)).not.toBeChecked();
+  await expect(page.getByLabel(/^Write every entry again/)).not.toBeChecked();
   await page.getByRole('button', { name: 'Rebuild', exact: true }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Rebuild Brands?' });
   const queuedAt = Date.now();
@@ -43,16 +43,19 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
     'the rebuild never finished: does :7181 host the jobs (check-local-api.ps1 -ExpectJobs)?',
   ).toBeVisible({ timeout: 150_000 });
   const seconds = (Date.now() - queuedAt) / 1_000;
-  // UX-89: the API counts only products; a rebuild of the brands says what it changed.
-  const changed = /Already up to date|[1-9][\d,]* search entr(y|ies) updated/;
+  // G3 (c8ce192): the counts cover search entries of every type, and each type is counted.
+  const counted = /[\d,]+ of [\d,]+ search entries indexed/;
   await expect(
-    progress.getByText(/^(Already up to date|[1-9][\d,]* search entr(y|ies) updated)\.$/),
+    progress.getByText(
+      /^[\d,]+ of [\d,]+ search entries indexed(, [\d,]+ removed)?(, [\d,]+ failed)?\.$/,
+    ),
   ).toBeVisible();
+  await expect(progress.getByText(/^Brands: [\d,]+ of [\d,]+$/)).toBeVisible();
   const latest = page.getByRole('list', { name: 'Recent rebuilds' }).getByRole('listitem').first();
   await expect(latest).toContainText('Rebuilt');
   await expect(latest).toContainText('Brands');
-  await expect(latest).toContainText(changed);
-  await expect(latest).not.toContainText('0 of 0');
+  await expect(latest).toContainText(counted);
+  await expect(latest).not.toContainText('products indexed');
 
   // Read about every 2 s while it ran, and never again once it ended.
   const reads = jobReads().length;
@@ -70,7 +73,7 @@ test('the job form: a search rebuild queued and finished', async ({ page }) => {
   await expect(newest).toContainText('Search index rebuild');
   await expect(newest).toContainText('Brands');
   await expect(newest).toContainText('Done');
-  await expect(newest).toContainText(changed);
+  await expect(newest).toContainText(counted);
 
   expect(calls.filter((c) => c.path.startsWith('/api/v1/admin/search/reindex'))).toEqual([]);
   expect(calls.filter((c) => c.status >= 500)).toEqual([]);

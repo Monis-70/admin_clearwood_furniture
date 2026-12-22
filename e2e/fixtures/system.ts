@@ -2871,13 +2871,8 @@ export const SEARCH_COUNTS: Readonly<Record<SearchEntityType, number>> = {
 };
 
 /**
- * Rebuilds of the search index, newest first (one of each status). As the API counts them
- * (backend `reindexAll`): `total` and `processed` are products only, so a rebuild of the brands,
- * pages… counts 0 of 0 and reports what it wrote, and "Everything" counts its products.
- */
-/**
  * G3 (c8ce192): a rebuild's result counts its entries, with the same counts per type
- * (`entities`); the fake's rebuilds each touch one type, a full one the products.
+ * (`entities`); a full rebuild's are counted under the products.
  */
 function reindexResult(
   entityType: string | null,
@@ -2894,6 +2889,10 @@ function reindexResult(
   return { ...each, errors, entities: { [entityType ?? 'PRODUCT']: each } };
 }
 
+/**
+ * Rebuilds of the search index, newest first (one of each status). As the API counts them
+ * (G3, c8ce192): `total` and `processed` count the search entries of every type it covers.
+ */
 function searchJobs(): SearchIndexJobDto[] {
   const job = (
     id: string,
@@ -2969,7 +2968,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       null,
       true,
-      { total: PRODUCTS.length, processed: PRODUCTS.length, written: everything },
+      { total: everything, processed: everything, written: everything },
       [2, 20, 12],
       4,
     ),
@@ -2991,7 +2990,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'BRAND',
       false,
-      { total: 0, processed: 0, written: SEARCH_COUNTS.BRAND },
+      { total: SEARCH_COUNTS.BRAND, processed: SEARCH_COUNTS.BRAND },
       [8, 23, 5],
       1,
     ),
@@ -3000,7 +2999,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'PAGE',
       false,
-      { total: 0, processed: 0, written: SEARCH_COUNTS.PAGE },
+      { total: SEARCH_COUNTS.PAGE, processed: SEARCH_COUNTS.PAGE },
       [12, 23, 20],
       1,
     ),
@@ -3010,7 +3009,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'CATEGORY',
       false,
       // Nothing had changed since the categories were last indexed: no entry rewritten.
-      { total: 0, processed: 0, written: 0 },
+      { total: SEARCH_COUNTS.CATEGORY, processed: SEARCH_COUNTS.CATEGORY, written: 0 },
       [19, 23, 0],
       1,
     ),
@@ -3019,7 +3018,7 @@ function searchJobs(): SearchIndexJobDto[] {
       'COMPLETED',
       'HELP_ARTICLE',
       false,
-      { total: 0, processed: 0, written: SEARCH_COUNTS.HELP_ARTICLE },
+      { total: SEARCH_COUNTS.HELP_ARTICLE, processed: SEARCH_COUNTS.HELP_ARTICLE },
       [25, 22, 0],
       1,
     ),

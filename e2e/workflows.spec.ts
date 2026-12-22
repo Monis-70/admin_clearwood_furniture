@@ -709,20 +709,22 @@ test.describe('job workflows (Pass 6)', () => {
     await expect(page.getByText('Rebuild queued').first()).toBeVisible();
     const progress = page.getByRole('group', { name: 'Search index rebuild' });
     await expect(progress.getByText('Waiting to start')).toBeVisible();
-    // The API counts products only (UX-89): "Everything" counts its products as it goes.
-    const products = SEARCH_COUNTS.PRODUCT;
+    // G3 (c8ce192): "Everything" counts the search entries of every type as it goes.
+    const entries = Object.values(SEARCH_COUNTS).reduce((sum, count) => sum + count, 0);
     await expect(
-      progress.getByText(`Indexing ${Math.ceil(products / 2)} of ${products}`),
+      progress.getByText(`${Math.ceil(entries / 2)} of ${entries} search entries indexed`),
     ).toBeVisible({ timeout: 15_000 });
     await expect(progress.getByText('Search index rebuilt')).toBeVisible({ timeout: 15_000 });
-    await expect(progress.getByText(`${products} of ${products} products indexed.`)).toBeVisible();
+    await expect(
+      progress.getByText(`${entries} of ${entries} search entries indexed.`),
+    ).toBeVisible();
     const newest = page
       .getByRole('list', { name: 'Recent rebuilds' })
       .getByRole('listitem')
       .first();
     await expect(newest).toContainText('Rebuilt');
     await expect(newest).toContainText('Everything');
-    await expect(newest).toContainText(`${products} of ${products}`);
+    await expect(newest).toContainText(`${entries} of ${entries}`);
     const starts = api.calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/admin/jobs');
     expect(starts).toHaveLength(1);
     expect(starts[0]!.body).toEqual({ kind: 'search.reindex', options: { full: false } });

@@ -87,7 +87,8 @@ const GENERIC: KindWords = {
 const WORDS: Readonly<Record<JobKind, KindWords>> = {
   'search.reindex': {
     running: 'Indexing',
-    counted: (processed, total) => `Indexing ${processed} of ${total}`,
+    // c8ce192: the counts cover search entries of every type.
+    counted: (processed, total) => `${processed} of ${total} search entries indexed`,
     succeeded: 'Search index rebuilt',
     again: 'Rebuild again',
     againAfter: () => true,
@@ -136,12 +137,19 @@ export function jobPercent(progress: JobProgressDto | null): number | null {
 
 /* ------------------------------------------------------------- results */
 
-export interface ReindexResult {
+/** A rebuild's counts (shared SearchReindexCountsDto): search entries of every type (G3). */
+export interface ReindexCounts {
   total: number;
   processed: number;
   written: number;
+  deleted?: number;
   failed: number;
+}
+
+/** shared SearchReindexResultDto: the counts, and the same counts per type of entry. */
+export interface ReindexResult extends ReindexCounts {
   errors: string[];
+  entities?: Partial<Record<SearchEntityType, ReindexCounts>>;
 }
 
 export interface EvaluateAllResult {
@@ -169,9 +177,9 @@ export function reindexResult(job: JobStatusDto): ReindexResult | null {
     : null;
 }
 
-/** What a finished rebuild's own row says it wrote (`SearchIndexJobDto.result`), if it says. */
-export function reindexWritten(result: unknown): number | null {
-  return isRecord(result) && typeof result.written === 'number' ? result.written : null;
+/** The entries a finished rebuild's own row says it removed (`SearchIndexJobDto.result`). */
+export function reindexDeleted(result: unknown): number {
+  return isRecord(result) && typeof result.deleted === 'number' ? result.deleted : 0;
 }
 
 /** An import's commit ends with the import itself (its counts and row errors). */
@@ -239,7 +247,7 @@ export function jobSubject(job: JobStatusDto): string {
         typeof type === 'string'
           ? (SEARCH_ENTITY_LABELS[type as SearchEntityType] ?? type)
           : 'Everything';
-      return job.options.full === true ? `${what}, cleared first` : what;
+      return job.options.full === true ? `${what}, every entry rewritten` : what;
     }
     case 'catalog.import.commit':
       return importResult(job)?.fileName ?? 'A checked file';
@@ -261,24 +269,28 @@ export function evaluateAllSentence(result: EvaluateAllResult): string {
 }
 
 /**
- * What a rebuild did. The API counts `total` and `processed` for products only (backend
- * `reindexAll`; ask reindex-counts-non-product), so those counts say "products"; a rebuild of the
- * brands, pages… counts nothing, and its `written` is the entries that changed (the driver rewrites
- * no entry that is already current), so it says what was updated, never "0 of 0" (UX-89). Null
- * when it says nothing yet.
+ * What a rebuild did (G3, c8ce192): its counts cover search entries of every type, so a rebuild
+ * of the brands says how many brand entries it indexed; what it removed and what failed follow
+ * when there are any.
  */
 export function reindexCount(
-  counts: Pick<ReindexResult, 'total' | 'processed' | 'failed'> & { written: number | null },
-  of = ' products indexed',
-): string | null {
+  counts: Pick<ReindexCounts, 'total' | 'processed' | 'deleted' | 'failed'>,
+): string {
+  const removed = counts.deleted ? `, ${formatNumber(counts.deleted)} removed` : '';
   const failed = counts.failed ? `, ${formatNumber(counts.failed)} failed` : '';
-  if (counts.total > 0) {
-    return `${formatNumber(counts.processed)} of ${formatNumber(counts.total)}${of}${failed}`;
-  }
-  if (counts.written === null) return null;
-  return counts.written > 0
-    ? `${formatCount(counts.written, 'search entry', 'search entries')} updated${failed}`
-    : `Already up to date${failed}`;
+  return `${formatNumber(counts.processed)} of ${formatNumber(counts.total)} search entries indexed${removed}${failed}`;
+}
+
+/** The same counts per type of entry: "Brands: 9 of 9 · Products: 71 of 71" (c8ce192). */
+export function reindexByType(result: ReindexResult): string | null {
+  const types = Object.entries(result.entities ?? {}) as [SearchEntityType, ReindexCounts][];
+  if (types.length === 0) return null;
+  return types
+    .map(
+      ([type, counts]) =>
+        `${SEARCH_ENTITY_LABELS[type] ?? type}: ${formatNumber(counts.processed)} of ${formatNumber(counts.total)}`,
+    )
+    .join(' · ');
 }
 
 /** What a run did, in one line (null while it runs, or when its result says nothing). */

@@ -312,9 +312,16 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
           deleted: 0,
           failed: 0,
         };
-        const type = (job.options as { entityType?: string }).entityType ?? 'PRODUCT';
+        const only = (job.options as { entityType?: SearchEntityType }).entityType;
         // G3 (c8ce192): the same counts per type of entry.
-        return { ...counts, errors: [], entities: { [type]: counts } };
+        const types = only ? [only] : (Object.keys(sources.searchCounts) as SearchEntityType[]);
+        const entities = Object.fromEntries(
+          types.map((type) => {
+            const each = sources.searchCounts[type];
+            return [type, { total: each, processed: each, written: each, deleted: 0, failed: 0 }];
+          }),
+        );
+        return { ...counts, errors: [], entities };
       }
       case 'catalog.import.commit': {
         const row = sources.imports.find((candidate) => candidate.id === job.options.importJobId);
@@ -450,14 +457,14 @@ export function registerJobs(api: FakeApi, sources: JobSources): void {
       }
       total = row.totalRows;
     } else if (kind === 'search.reindex') {
-      // backend reindexAll: products are counted as they go; the other kinds are only written.
+      // G3 (c8ce192): entries of every type are counted as they go, and each is written.
       const only = typeof options.entityType === 'string' ? options.entityType : null;
       const counts = sources.searchCounts;
-      total = only === null || only === 'PRODUCT' ? counts.PRODUCT : null;
-      written =
+      total =
         only === null
           ? Object.values(counts).reduce((sum, count) => sum + count, 0)
           : (counts[only as SearchEntityType] ?? 0);
+      written = total;
     } else if (kind === 'collections.evaluate-all') {
       total = sources.collections.filter((c) => c.type === 'AUTOMATIC' && !c.deletedAt).length;
     }

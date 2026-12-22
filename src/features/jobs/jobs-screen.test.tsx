@@ -89,8 +89,8 @@ describe('JobsScreen', () => {
     renderJobs('CATALOG_MANAGER');
 
     const table = await screen.findByRole('table', { name: 'Background jobs' });
-    expect(within(table).getByText('Products, cleared first')).toBeInTheDocument();
-    expect(within(table).getByText('Indexing 20 of 40')).toBeInTheDocument();
+    expect(within(table).getByText('Products, every entry rewritten')).toBeInTheDocument();
+    expect(within(table).getByText('20 of 40 search entries indexed')).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'teak-range.csv' })).toHaveAttribute(
       'href',
       '/catalog/import-export?job=imp_1',
