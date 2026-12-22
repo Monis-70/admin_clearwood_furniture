@@ -11,11 +11,17 @@ test.afterAll(async ({ browser }, testInfo) => {
   const page = await context.newPage();
   await signInAsSuperAdmin(page);
   const csrf = (await context.cookies()).find((cookie) => cookie.name === 'cw_adm_csrf');
-  const roles = await page.request.get('/api/v1/admin/roles?limit=200');
-  const body = (await roles.json()) as {
-    data: { id: string; code: string }[] | { items?: { id: string; code: string }[] };
-  };
-  const rows = Array.isArray(body.data) ? body.data : (body.data.items ?? []);
+  // e3effc7 (R5): the roles are paged, at most 100 a page.
+  const rows: { id: string; code: string }[] = [];
+  for (let pageNo = 1; ; pageNo += 1) {
+    const roles = await page.request.get(`/api/v1/admin/roles?limit=100&page=${pageNo}`);
+    const body = (await roles.json()) as {
+      data: { id: string; code: string }[];
+      meta?: { hasNext?: boolean };
+    };
+    rows.push(...body.data);
+    if (!body.meta?.hasNext) break;
+  }
   for (const role of rows.filter((r) => r.code.startsWith('E2E_'))) {
     await page.request.delete(`/api/v1/admin/roles/${role.id}`, {
       headers: { 'x-csrf-token': decodeURIComponent(csrf!.value) },
