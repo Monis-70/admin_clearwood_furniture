@@ -1,6 +1,12 @@
 import type { CodPayoutMethod, RefundReason } from '@shared/enums';
 import type { CodCollectedInput, PaymentSettingsInput } from '@shared/schemas/order';
-import type { NotificationLogDto, OrderDocumentDto, ShipmentDto } from '@shared/types/fulfilment';
+import type {
+  NdrActionResultDto,
+  NdrRecordDto,
+  NotificationLogDto,
+  OrderDocumentDto,
+  ShipmentDto,
+} from '@shared/types/fulfilment';
 import type {
   AdminOrderDetailDto,
   AdminOrderRowDto,
@@ -19,7 +25,6 @@ import { refundsRoutes } from '@/lib/api/routes/refunds';
 import { shipmentsRoutes } from '@/lib/api/routes/shipments';
 
 import { ORDER_MONEY_ERRORS, ORDER_PART_C_ERRORS, PARCEL_ERRORS } from './error-words';
-import { readNdr, readShipment, type NdrRow } from './shipment-wire';
 
 // Every orders screen and dialog reads through this module, so its refusals have words there.
 registerErrorRules(ORDER_MONEY_ERRORS);
@@ -227,10 +232,7 @@ export const ordersApi = {
   async shipmentsFor(orderNumber: string, signal?: AbortSignal): Promise<OrderShipments> {
     const data = (await apiRequest(ordersRoutes.shipments, { params: { orderNumber }, signal }))
       .data as OrderShipments;
-    return {
-      ...data,
-      shipments: data.shipments.map((shipment) => readShipment(shipment, orderNumber)),
-    };
+    return data;
   },
   async createShipment(orderNumber: string, body: Body, idempotencyKey: string) {
     const created = await apiRequest(ordersRoutes.createShipment, {
@@ -238,7 +240,7 @@ export const ordersApi = {
       body,
       idempotencyKey,
     });
-    return readShipment(created.data, orderNumber);
+    return created.data as ShipmentDto;
   },
   async documents(orderNumber: string, signal?: AbortSignal) {
     return (await apiRequest(ordersRoutes.documents, { params: { orderNumber }, signal }))
@@ -269,41 +271,35 @@ export const ordersApi = {
 
 export const shipmentsApi = {
   async list(query: ShipmentListQuery, signal?: AbortSignal): Promise<Page<ShipmentDto>> {
-    const page = await apiPage<unknown>(shipmentsRoutes.list, { query: { ...query }, signal });
-    return { ...page, items: page.items.map((shipment) => readShipment(shipment)) };
+    return apiPage<ShipmentDto>(shipmentsRoutes.list, { query: { ...query }, signal });
   },
   async get(shipmentNumber: string, signal?: AbortSignal) {
-    return readShipment(
-      (await apiRequest(shipmentsRoutes.get, { params: { shipmentNumber }, signal })).data,
-    );
+    return (await apiRequest(shipmentsRoutes.get, { params: { shipmentNumber }, signal }))
+      .data as ShipmentDto;
   },
   async assignAwb(shipmentNumber: string, body: Body, idempotencyKey: string) {
-    return readShipment(
-      (
-        await apiRequest(shipmentsRoutes.assignAwb, {
-          params: { shipmentNumber },
-          body,
-          idempotencyKey,
-        })
-      ).data,
-    );
+    return (
+      await apiRequest(shipmentsRoutes.assignAwb, {
+        params: { shipmentNumber },
+        body,
+        idempotencyKey,
+      })
+    ).data as ShipmentDto;
   },
   async cancel(shipmentNumber: string, body: { reason: string; force: boolean }) {
-    return readShipment(
-      (await apiRequest(shipmentsRoutes.cancel, { params: { shipmentNumber }, body })).data,
-    );
+    return (await apiRequest(shipmentsRoutes.cancel, { params: { shipmentNumber }, body }))
+      .data as ShipmentDto;
   },
   async setStatus(shipmentNumber: string, body: Body) {
-    return readShipment(
-      (await apiRequest(shipmentsRoutes.setStatus, { params: { shipmentNumber }, body })).data,
-    );
+    return (await apiRequest(shipmentsRoutes.setStatus, { params: { shipmentNumber }, body }))
+      .data as ShipmentDto;
   },
-  async ndr(query: SimpleQuery, signal?: AbortSignal): Promise<Page<NdrRow>> {
-    const page = await apiPage<unknown>(shipmentsRoutes.ndr, { query: { ...query }, signal });
-    return { ...page, items: page.items.map(readNdr) };
+  async ndr(query: SimpleQuery, signal?: AbortSignal): Promise<Page<NdrRecordDto>> {
+    return apiPage<NdrRecordDto>(shipmentsRoutes.ndr, { query: { ...query }, signal });
   },
   async ndrAction(id: string, body: Body) {
-    return (await apiRequest(shipmentsRoutes.ndrAction, { params: { id }, body })).data as unknown;
+    return (await apiRequest(shipmentsRoutes.ndrAction, { params: { id }, body }))
+      .data as NdrActionResultDto;
   },
 };
 

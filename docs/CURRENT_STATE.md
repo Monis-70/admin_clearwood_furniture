@@ -588,8 +588,8 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `9bcd3a5` | pending (B1) | pincode ranges listed by zone, edited and deleted with their `version`, and their words (ADM-22, UX-72) |
 | · `55c5aa2` | pending (B1) | under the zone form's priority: "The active zone with the highest priority serves every pincode no other zone or range covers. Of equal priorities, the oldest zone does." |
 | · `1fd85fd` | pending (B1) | a zero-amount delivery component reads "Delivery — Free" (BC-44) |
-| · `f7874ec` | pending (B1) | BC-65: shipment answers typed as `ShipmentDto`; `readShipment`'s flat fallback deleted; the fake in that shape; the sheet links its order by number |
-| · `b91311e` | pending (B1) | BC-66: the NDR queue typed as `NdrRecordDto`, the decision's answer as `NdrActionResultDto`; `readNdr` deleted; the fake in that shape |
+| · `f7874ec` | done (B1) | BC-65: shipment answers typed as `ShipmentDto`; `readShipment` deleted with its test; the fake answers the full shape with `allowedActions` (backend `shipmentAllowedActions`, ported); the sheet links its order by number |
+| · `b91311e` | done (B1) | BC-66: the NDR queue typed as `NdrRecordDto`, a decision's answer as `NdrActionResultDto` (`providerAccepted`); `readNdr` and `NdrRow` deleted with their test; the fake answers the top-level shape with `allowedActions` (backend `ndrAllowedActions`), NDR_ALREADY_RESOLVED and NDR_NOT_ACTIONABLE as the API refuses |
 | · `f1d4597`, `c21c96e` | pending (B1) | the reconcile report's `capturedWithoutTransfers` words |
 | · `33edfd3` | pending (B1) | the site contact settings' help: "Leave it empty to remove it from the site." |
 | · `c6becc1`, `dd2149b` | pending (B1) | Admin (re-pin `shared`): send the picked day as `YYYY-MM-DD`. On 422 naming `reattemptDate`, show beside the date: "Pick the day the courier should try again." |

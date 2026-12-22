@@ -1,5 +1,6 @@
 import { findIndianState } from '../../src/contracts/shared/constants';
 import {
+  type CancelBlockedReason,
   isNdrAction,
   isNdrStatus,
   isNotificationChannel,
@@ -10,9 +11,8 @@ import {
   isPaymentStatus,
   isRefundReason,
   isShipmentStatus,
-  TEMPLATED_NOTIFICATION_EVENTS,
-  type CancelBlockedReason,
   type LedgerCheckUnit,
+  NDR_ACTIONS,
   type NdrAction,
   type NotificationChannel,
   type NotificationEvent,
@@ -24,13 +24,16 @@ import {
   type RefundReason,
   type RefundStatus,
   type ShipmentStatus,
+  TEMPLATED_NOTIFICATION_EVENTS,
 } from '../../src/contracts/shared/enums';
 import { formatINR } from '../../src/contracts/shared/money';
 import type { ReportQuery } from '../../src/contracts/shared/schemas/fulfilment';
 import type {
+  NdrAllowedAction,
   NdrRecordDto,
   NotificationLogDto,
   OrderDocumentDto,
+  ShipmentAllowedAction,
   ShipmentDto,
   ShipmentPackageDto,
 } from '../../src/contracts/shared/types/fulfilment';
@@ -40,6 +43,7 @@ import type {
   CodCollectionDto,
   LedgerCheckDto,
   OrderAddressDto,
+  OrderAllowedAction,
   OrderDto,
   OrderItemDto,
   OrderTimelineEntryDto,
@@ -2059,46 +2063,77 @@ function collectCod(
 
 /* --------------------------------------------------------- state rules */
 
-/**
- * What `POST /admin/orders/{id}/status` accepts from each status. The closing statuses (cancelled,
- * expired, payment failed, refunded) have their own actions (A-030); the courier's progress moves
- * an order to shipped, out for delivery, delivered or returned by itself (syncOrder).
- */
-const ORDER_STEPS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
-  DRAFT: [],
-  PENDING_PAYMENT: ['CONFIRMED'],
-  PAYMENT_FAILED: [],
-  CONFIRMED: ['PROCESSING', 'READY_TO_SHIP'],
-  PROCESSING: ['READY_TO_SHIP'],
-  READY_TO_SHIP: ['PROCESSING', 'SHIPPED'],
-  SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED'],
-  OUT_FOR_DELIVERY: ['SHIPPED', 'DELIVERED'],
-  DELIVERED: ['RETURN_REQUESTED'],
+/** backend orderStateMachine `ORDER_TRANSITIONS` (9f690aa1). */
+const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  DRAFT: ['PENDING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED'],
+  PENDING_PAYMENT: ['CONFIRMED', 'PAYMENT_FAILED', 'CANCELLED', 'EXPIRED'],
+  PAYMENT_FAILED: ['PENDING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED'],
+  CONFIRMED: ['PROCESSING', 'READY_TO_SHIP', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'],
+  PROCESSING: ['READY_TO_SHIP', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'],
+  READY_TO_SHIP: ['SHIPPED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'PROCESSING'],
+  SHIPPED: [
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'RETURN_REQUESTED',
+    'PARTIALLY_REFUNDED',
+    'READY_TO_SHIP',
+    'PROCESSING',
+  ],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'RETURN_REQUESTED', 'SHIPPED', 'READY_TO_SHIP', 'PROCESSING'],
+  DELIVERED: ['RETURN_REQUESTED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
+  RETURN_REQUESTED: ['RETURNED', 'DELIVERED'],
+  RETURNED: ['REFUNDED', 'PARTIALLY_REFUNDED', 'RETURN_REQUESTED'],
+  PARTIALLY_REFUNDED: [
+    'PROCESSING',
+    'READY_TO_SHIP',
+    'SHIPPED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'RETURN_REQUESTED',
+    'REFUNDED',
+  ],
   CANCELLED: [],
-  RETURN_REQUESTED: ['DELIVERED', 'RETURNED'],
-  RETURNED: [],
   REFUNDED: [],
-  PARTIALLY_REFUNDED: ['RETURN_REQUESTED'],
   EXPIRED: [],
 };
 
+/** A-043: the edges back an order takes only when its parcels do. */
+const PARCEL_ONLY_EDGES: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
+  READY_TO_SHIP: ['PROCESSING'],
+  SHIPPED: ['READY_TO_SHIP', 'PROCESSING'],
+  OUT_FOR_DELIVERY: ['SHIPPED', 'READY_TO_SHIP', 'PROCESSING'],
+};
+
+/**
+ * What `POST /admin/orders/{id}/status` accepts now (backend `settableNow`): the next statuses,
+ * less those only their own action sets (A-030) and the edges back only parcels take; CONFIRMED
+ * only once the money is in (cash on delivery is confirmed by the checkout, never by hand).
+ */
 function orderSteps(s: OrderState): readonly OrderStatus[] {
-  // An unpaid order is confirmed by hand only when it is cash on delivery.
-  if (s.order.status === 'PENDING_PAYMENT' && s.method !== 'COD') return [];
-  return ORDER_STEPS[s.order.status];
+  const from = s.order.status;
+  return ORDER_TRANSITIONS[from].filter(
+    (to) =>
+      !ACTION_ONLY[to] &&
+      !PARCEL_ONLY_EDGES[from]?.includes(to) &&
+      (to !== 'CONFIRMED' || s.order.paymentStatus === 'CAPTURED' || s.order.grandTotalPaise === 0),
+  );
 }
 
 /** A-030 (`orderStateMachine.ts`): statuses only their own action sets, with its words. */
-const ACTION_ONLY: Partial<Record<OrderStatus, 'CANCEL' | 'REFUND'>> = {
+const ACTION_ONLY: Partial<Record<OrderStatus, 'CANCEL' | 'REFUND' | 'RETURN'>> = {
   CANCELLED: 'CANCEL',
   EXPIRED: 'CANCEL',
   PAYMENT_FAILED: 'CANCEL',
   REFUNDED: 'REFUND',
   PARTIALLY_REFUNDED: 'REFUND',
+  RETURN_REQUESTED: 'RETURN',
+  RETURNED: 'RETURN',
 };
 const ACTION_WORDS = {
   CANCEL: 'Use Cancel order instead: it puts the stock back and starts any refund.',
   REFUND: 'Refunds are made from the order’s refunds, not by changing its status.',
+  // 0354807: a return's own steps move the order.
+  RETURN: 'Raise a return instead: the return’s steps move the order.',
 } as const;
 
 /**
@@ -3549,8 +3584,13 @@ function detailOf(w: World, s: OrderState): AdminOrderDetailDto {
     allocations: s.allocations,
     reservations: s.reservations,
     refunds: s.refunds,
-    timeline: s.timeline,
+    // A-200: a note is the team's unless it was shown to the customer.
+    timeline: s.timeline.map((entry) => ({
+      ...entry,
+      noteIsCustomerVisible: entry.noteIsCustomerVisible ?? false,
+    })),
     integrity,
+    allowedActions: orderActions(w, s),
   };
 }
 
@@ -4248,84 +4288,176 @@ const EMAIL_SUBJECTS: Readonly<Record<string, string>> = {
   INVOICE_ISSUED: 'Your GST invoice for order {orderNumber}',
 };
 
-/**
- * A shipment as the admin shipment routes answer it at the pinned backend (`shipmentService.toDto`,
- * found by U6): the package flat, the courier as `courierName`, no order number, provider ids,
- * documents or version, and no ids on items and events. The screens read it through `readShipment`;
- * the world keeps the shared `ShipmentDto`.
- */
-function shipmentWire(w: World, p: ShipmentDto) {
+/** backend shipmentStateMachine `SHIPMENT_TRANSITIONS` (9f690aa1). */
+const SHIPMENT_TRANSITIONS: Readonly<Record<ShipmentStatus, readonly ShipmentStatus[]>> = {
+  DRAFT: ['READY', 'CANCELLED'],
+  READY: ['AWB_ASSIGNED', 'CANCELLED'],
+  AWB_ASSIGNED: ['PICKUP_SCHEDULED', 'PICKED_UP', 'CANCELLATION_REQUESTED', 'CANCELLED'],
+  PICKUP_SCHEDULED: ['PICKED_UP', 'CANCELLATION_REQUESTED', 'CANCELLED'],
+  PICKED_UP: [
+    'IN_TRANSIT',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'UNDELIVERED',
+    'LOST',
+    'CANCELLATION_REQUESTED',
+  ],
+  IN_TRANSIT: [
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'UNDELIVERED',
+    'RTO_INITIATED',
+    'LOST',
+    'CANCELLATION_REQUESTED',
+  ],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'UNDELIVERED', 'IN_TRANSIT', 'LOST', 'CANCELLATION_REQUESTED'],
+  UNDELIVERED: [
+    'OUT_FOR_DELIVERY',
+    'IN_TRANSIT',
+    'DELIVERED',
+    'RTO_INITIATED',
+    'LOST',
+    'CANCELLATION_REQUESTED',
+  ],
+  RTO_INITIATED: ['RTO_DELIVERED', 'IN_TRANSIT', 'LOST'],
+  CANCELLATION_REQUESTED: ['CANCELLED', 'IN_TRANSIT', 'DELIVERED', 'RTO_INITIATED'],
+  DELIVERED: [],
+  RTO_DELIVERED: [],
+  CANCELLED: [],
+  LOST: [],
+};
+/** Set only by their own routes: a tracking number, a pickup. */
+const ROUTE_ONLY: ReadonlySet<ShipmentStatus> = new Set<ShipmentStatus>([
+  'AWB_ASSIGNED',
+  'PICKUP_SCHEDULED',
+]);
+/** Collected by the courier: a cancel becomes a request to them. */
+const COLLECTED: ReadonlySet<ShipmentStatus> = new Set<ShipmentStatus>([
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'UNDELIVERED',
+]);
+/** Gone, back with us, or lost: no longer a parcel the order follows. */
+const VOID_PARCEL: ReadonlySet<ShipmentStatus> = new Set<ShipmentStatus>([
+  'CANCELLED',
+  'RTO_DELIVERED',
+  'LOST',
+]);
+
+const statusRouteTargets = (status: ShipmentStatus): ShipmentStatus[] =>
+  SHIPMENT_TRANSITIONS[status].filter((to) => !ROUTE_ONLY.has(to));
+const cancelTargetFor = (status: ShipmentStatus): ShipmentStatus =>
+  COLLECTED.has(status) ? 'CANCELLATION_REQUESTED' : 'CANCELLED';
+
+/** The forward parcel an order follows (backend `liveForwardParcel`), if any. */
+function liveParcel(w: World, s: OrderState): ShipmentDto | undefined {
+  return w.shipments.find(
+    (p) => p.orderId === s.order.id && p.direction === 'FORWARD' && !VOID_PARCEL.has(p.status),
+  );
+}
+
+/** backend `shipmentAllowedActions` (UX-03 → BC-49, D10). */
+function shipmentActions(p: ShipmentDto): ShipmentAllowedAction[] {
+  const actions: ShipmentAllowedAction[] = [];
+  const toStatuses = statusRouteTargets(p.status);
+  if (toStatuses.length > 0) actions.push({ action: 'CHANGE_STATUS', toStatuses });
+  if (!p.awbNumber && ['DRAFT', 'READY', 'AWB_ASSIGNED'].includes(p.status)) {
+    actions.push({ action: 'ASSIGN_AWB' });
+  }
+  const pickupReference =
+    p.providerShipmentId ?? (p.providerCode === 'MANUAL' && p.awbNumber ? p.shipmentNumber : null);
+  if ((p.status === 'AWB_ASSIGNED' || p.status === 'PICKUP_SCHEDULED') && pickupReference) {
+    actions.push({ action: 'SCHEDULE_PICKUP' });
+  }
+  if (
+    !['CANCELLED', 'DELIVERED', 'RTO_DELIVERED'].includes(p.status) &&
+    SHIPMENT_TRANSITIONS[p.status].includes(cancelTargetFor(p.status))
+  ) {
+    actions.push({ action: 'CANCEL' });
+  }
+  return actions;
+}
+
+/** The decisions an NDR waits for (backend `ndrAllowedActions`, A-210). */
+function ndrActions(w: World, n: NdrRecordDto): NdrAllowedAction[] {
+  const parcel = w.shipments.find((p) => p.id === n.shipmentId);
+  return (n.status === 'OPEN' || n.status === 'ACTION_REQUESTED') &&
+    parcel?.status === 'UNDELIVERED'
+    ? NDR_ACTIONS.map((action) => ({ action }))
+    : [];
+}
+
+/** backend order.service `allowedActions` (UX-03 → BC-49, D10; Part C's RAISE_RETURN). */
+function orderActions(w: World, s: OrderState): OrderAllowedAction[] {
+  const actions: OrderAllowedAction[] = [];
+  const toStatuses = liveParcel(w, s) ? [] : [...orderSteps(s)];
+  if (toStatuses.length > 0) actions.push({ action: 'CHANGE_STATUS', toStatuses });
+  if (s.order.cancellable) actions.push({ action: 'CANCEL' });
+  const inFlight = sum(s.refunds.filter((r) => IN_FLIGHT.has(r.status)).map((r) => r.amountPaise));
+  if (s.order.paidPaise - s.order.refundedPaise - inFlight > 0) actions.push({ action: 'REFUND' });
+  if (SHIPPABLE.has(s.order.status)) {
+    const lines = shipmentLines(w, s, undefined);
+    if (lines.ok && lines.value.length > 0) actions.push({ action: 'SHIP' });
+  }
+  if (s.payments.some((p) => p.provider === 'COD') && !codRefusal(w, s)) {
+    actions.push({ action: 'RECORD_COD_COLLECTED' });
+  }
+  if (INVOICEABLE.has(s.order.status) && !s.documents.some((d) => d.type === 'TAX_INVOICE')) {
+    actions.push({ action: 'ISSUE_INVOICE' });
+  }
+  const deliveredAt = w.shipments
+    .filter((p) => p.orderId === s.order.id && p.deliveredAt)
+    .map((p) => p.deliveredAt!)
+    .sort()
+    .pop();
+  if (s.order.status === 'DELIVERED' && deliveredAt) {
+    const days = (Date.parse(stamp(w)) - Date.parse(deliveredAt)) / 86_400_000;
+    actions.push(
+      days > RETURN_WINDOW_DAYS
+        ? { action: 'RAISE_RETURN', outsideWindow: true }
+        : { action: 'RAISE_RETURN' },
+    );
+  }
+  return actions;
+}
+
+/** The shipping settings' return window, as the fake's shop sets it. */
+const RETURN_WINDOW_DAYS = 7;
+
+/** A parcel as the admin routes answer it (BC-65): the shared `ShipmentDto`, and what it allows. */
+function shipmentWire(w: World, p: ShipmentDto): ShipmentDto {
   return {
-    id: p.id,
-    shipmentNumber: p.shipmentNumber,
-    orderId: p.orderId,
-    direction: p.direction,
-    status: p.status,
-    providerCode: p.providerCode,
-    awbNumber: p.awbNumber,
+    ...p,
+    trackingUrl: p.trackingUrl ?? null,
+    allowedActions: shipmentActions(p),
     courierName: p.providerCourierName,
-    providerStatus: p.providerStatus,
-    isCod: p.isCod,
-    codAmountPaise: p.codAmountPaise,
-    shippingCostPaise: p.shippingCostPaise,
     weightGrams: p.package.weightGrams,
     packageCount: p.package.packageCount,
     packagingType: p.package.packagingType,
-    pickupScheduledAt: p.pickupScheduledAt,
-    estimatedDeliveryAt: p.estimatedDeliveryAt,
-    shippedAt: p.shippedAt,
-    deliveredAt: p.deliveredAt,
-    cancelledAt: p.cancelledAt,
-    cancelReason: p.cancelReason,
-    internalNote: null,
-    items: p.items.map((item) => ({
-      orderItemId: item.orderItemId,
-      qty: item.qty,
-      sku: item.sku,
-      productName: item.productName,
-      variantName: item.variantName,
-    })),
-    events: p.events.map((event) => ({
-      status: event.status,
-      description: event.description,
-      location: event.location,
-      source: event.source,
-      occurredAt: event.occurredAt,
-      isCustomerVisible: event.isCustomerVisible,
-    })),
+    internalNote: p.internalNote ?? null,
     openNdrs: w.ndrs.filter(
       (n) => n.shipmentId === p.id && (n.status === 'OPEN' || n.status === 'ACTION_REQUESTED'),
     ).length,
-    createdAt: p.createdAt,
   };
 }
 
-/**
- * A delivery problem as `GET /admin/ndr` answers it at the pinned backend (found by U6): its parcel
- * nested, no order number. The screens read it through `readNdr`; the world keeps `NdrRecordDto`.
- */
-function ndrWire(w: World, n: NdrRecordDto) {
+/** A delivery problem as `GET /admin/ndr` answers it (BC-66): `NdrRecordDto`, the nest kept. */
+function ndrWire(w: World, n: NdrRecordDto): NdrRecordDto {
   const parcel = w.shipments.find((p) => p.id === n.shipmentId);
   return {
-    id: n.id,
-    shipmentId: n.shipmentId,
-    reason: n.reason,
-    reasonCode: n.reasonCode,
-    attemptCount: n.attemptCount,
-    status: n.status,
-    actionTaken: n.actionTaken,
-    actionNote: n.actionNote,
-    actedById: n.actedById,
-    actedAt: n.actedAt,
+    ...n,
+    orderId: parcel?.orderId ?? '',
     providerNdrId: null,
-    raisedAt: n.raisedAt,
     createdAt: n.raisedAt,
     updatedAt: n.actedAt ?? n.raisedAt,
+    // Deprecated beside the top-level fields, still sent.
     shipment: {
       shipmentNumber: n.shipmentNumber,
       awbNumber: n.awbNumber,
       orderId: parcel?.orderId ?? '',
     },
+    allowedActions: ndrActions(w, n),
   };
 }
 
@@ -4403,10 +4535,29 @@ export function registerOrders(api: FakeApi): void {
         use:
           action === 'REFUND'
             ? `POST /api/v1/admin/orders/${encodeURIComponent(s.order.orderNumber)}/refunds`
-            : `POST /api/v1/admin/orders/${s.order.id}/cancel`,
+            : action === 'RETURN'
+              ? `POST /api/v1/admin/orders/${encodeURIComponent(s.order.orderNumber)}/returns`
+              : `POST /api/v1/admin/orders/${s.order.id}/cancel`,
         allowed,
         field: 'status',
       });
+    }
+    // 86aab16: an order with a live parcel follows it and is not moved by hand.
+    const parcel = liveParcel(w, s);
+    if (parcel) {
+      return conflict(
+        'ORDER_FOLLOWS_PARCELS',
+        `This order follows its parcel ${parcel.shipmentNumber}: move the parcel, and the order moves with it.`,
+        {
+          from: s.order.status,
+          to: status,
+          shipmentId: parcel.id,
+          shipmentNumber: parcel.shipmentNumber,
+          use: `POST /api/v1/admin/shipments/${parcel.shipmentNumber}/status`,
+          allowed: [],
+          field: 'status',
+        },
+      );
     }
     if (!allowed.includes(status)) {
       return conflict(
@@ -5023,8 +5174,19 @@ export function registerOrders(api: FakeApi): void {
     if (retryOn !== undefined && (typeof retryOn !== 'string' || !isDate(retryOn))) {
       return invalid('body', 'reattemptDate', 'Expected a date');
     }
+    // 55d03fc, 63c8ac3: a settled problem, or a parcel no longer waiting, takes no decision.
     if (n.status !== 'OPEN' && n.status !== 'ACTION_REQUESTED') {
-      return conflict('NDR_CLOSED', `This delivery problem is ${n.status} and takes no decision`);
+      return conflict('NDR_ALREADY_RESOLVED', 'This failed delivery was already settled.', {
+        ndrId: n.id,
+        status: n.status,
+      });
+    }
+    if (p && p.status !== 'UNDELIVERED') {
+      return refused(
+        'NDR_NOT_ACTIONABLE',
+        `Shipment ${p.shipmentNumber} is ${p.status}; this NDR cannot be acted on.`,
+        { ndrId: n.id, shipmentNumber: p.shipmentNumber, shipmentStatus: p.status },
+      );
     }
     const when = stamp(w);
     const fullNote =
@@ -5032,7 +5194,8 @@ export function registerOrders(api: FakeApi): void {
         ? `${note ?? 'Reattempt requested.'} Next attempt on ${retryOn.slice(0, 10)}.`
         : note;
     decideNdr(w, s, n, action, fullNote, when, accountActor(call.account));
-    return { data: ndrWire(w, n) };
+    // c3eae50: recorded here; no courier is connected to take it (hand-arranged shipping).
+    return { data: { ...ndrWire(w, n), providerAccepted: false } };
   });
 
   /* --------------------------------------------------------- payments */

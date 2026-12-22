@@ -1,5 +1,6 @@
 'use client';
 
+import type { NdrRecordDto } from '@shared/types/fulfilment';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -33,7 +34,6 @@ import {
   shipmentRead,
   viewHref,
 } from './model';
-import type { NdrRow } from './shipment-wire';
 
 const AwbDialog = dynamic(() => import('./shipment-dialogs').then((m) => m.AwbDialog), {
   ssr: false,
@@ -98,18 +98,11 @@ export function ShipmentSheet({
                 <StatusBadge status={s.status} registry={SHIPMENT_STATUS} />
               </SheetTitle>
               <SheetDescription>
-                {s.orderNumber ? (
-                  <>
-                    For order{' '}
-                    <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
-                      {s.orderNumber}
-                    </Link>
-                  </>
-                ) : (
-                  <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
-                    Open its order
-                  </Link>
-                )}{' '}
+                {/* BC-65: a parcel names its order by number. */}
+                For order{' '}
+                <Link className="underline" href={viewHref(s.orderId, 'fulfilment')}>
+                  {s.orderNumber}
+                </Link>{' '}
                 · created {formatDateTime(s.createdAt)}
               </SheetDescription>
             </SheetHeader>
@@ -238,7 +231,7 @@ export function ShipmentSheet({
 export function Ndr() {
   const { canCall } = usePermissions();
   const queryClient = useQueryClient();
-  const [acting, setActing] = useState<NdrRow | null>(null);
+  const [acting, setActing] = useState<NdrRecordDto | null>(null);
   const [status, setStatus] = useState<string | undefined>('OPEN');
   const query = { page: 1, limit: 50, ...(status ? { status } : {}) };
   const rows = useQuery({
@@ -282,19 +275,15 @@ export function Ndr() {
               >
                 {n.shipmentNumber}
               </Link>
-              {n.orderNumber ? (
-                <Link
-                  href={`/orders?q=${encodeURIComponent(n.orderNumber)}`}
-                  className="text-muted-foreground hover:underline"
-                >
-                  Order {n.orderNumber}
-                </Link>
-              ) : n.orderId ? (
-                // The API names the order only by its id here (backend ask: ndr-dto).
-                <Link href={viewHref(n.orderId)} className="text-muted-foreground hover:underline">
-                  View order<span className="sr-only"> for {n.shipmentNumber}</span>
-                </Link>
-              ) : null}
+              {/* BC-66: a delivery problem names its order by number and id. */}
+              <Link
+                href={
+                  n.orderId ? viewHref(n.orderId) : `/orders?q=${encodeURIComponent(n.orderNumber)}`
+                }
+                className="text-muted-foreground hover:underline"
+              >
+                Order {n.orderNumber}
+              </Link>
               <span>{n.reason}</span>
               <span className="text-muted-foreground">
                 attempt {n.attemptCount} · {formatRelative(n.raisedAt)}

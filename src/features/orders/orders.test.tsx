@@ -1808,77 +1808,6 @@ describe('Orders', () => {
 });
 
 describe('Shipments', () => {
-  it("reads a shipment in the shape the backend's admin routes send today (flat package, courierName)", async () => {
-    // shipmentService.toDto at backend 4ef517f: not the shared ShipmentDto (backend ask).
-    const wire = {
-      id: 'sh_1',
-      shipmentNumber: 'CWS/2026-27/000006',
-      orderId: 'ord_1',
-      direction: 'FORWARD',
-      status: 'PICKED_UP',
-      providerCode: 'MANUAL',
-      awbNumber: 'E2E1765100000000',
-      courierName: 'E2E Courier',
-      providerStatus: null,
-      isCod: true,
-      codAmountPaise: 2_499_900,
-      shippingCostPaise: 0,
-      weightGrams: 1_500,
-      packageCount: 2,
-      packagingType: 'BOX',
-      pickupScheduledAt: null,
-      estimatedDeliveryAt: null,
-      shippedAt: '2026-12-08T09:00:00.000Z',
-      deliveredAt: null,
-      cancelledAt: null,
-      cancelReason: null,
-      internalNote: null,
-      items: [
-        { orderItemId: 'oi_1', qty: 1, sku: 'OSLO-3', productName: 'Oslo sofa', variantName: null },
-      ],
-      events: [
-        {
-          status: 'PICKED_UP',
-          description: 'Picked up by the courier',
-          location: null,
-          source: 'ADMIN',
-          occurredAt: '2026-12-08T09:00:00.000Z',
-          isCustomerVisible: true,
-        },
-      ],
-      openNdrs: 0,
-      createdAt: '2026-12-08T08:00:00.000Z',
-    };
-    server.use(
-      http.get(
-        `${API}/admin/shipments`,
-        guarded(() => ok([wire], 200, meta(1))),
-      ),
-      http.get(
-        `${API}/admin/shipments/:number`,
-        guarded(() => ok(wire)),
-      ),
-    );
-    const { container } = render(
-      <ShipmentsScreen />,
-      'ORDER_MANAGER',
-      '/orders/shipments',
-      `n=${encodeURIComponent(wire.shipmentNumber)}`,
-    );
-    const sheet = await screen.findByRole('dialog');
-    expect(await within(sheet).findByText('1.5 kg')).toBeInTheDocument();
-    expect(within(sheet).getByText('E2E Courier')).toBeInTheDocument();
-    expect(within(sheet).getByText(/1 × Oslo sofa/)).toBeInTheDocument();
-    expect(within(sheet).getByText('Picked up by the courier')).toBeInTheDocument();
-    expect(within(sheet).getByRole('link', { name: 'Open its order' })).toHaveAttribute(
-      'href',
-      '/orders/view?id=ord_1&tab=fulfilment',
-    );
-    const table = screen.getByRole('table', { name: 'Shipments', hidden: true });
-    expect(within(table).queryByText(/^Order\s*$/)).not.toBeInTheDocument();
-    await expectNoA11yViolations(container);
-  });
-
   it('records a tracking number and shows the cash on delivery from a fresh read only', async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -2023,59 +1952,6 @@ describe('Shipments', () => {
       '/orders?q=CW-1001',
     );
     expect(within(list).getByText('Decided: Contact the customer')).toBeInTheDocument();
-  });
-
-  it('reads a delivery problem in the shape the API sends: its parcel nested, no order number (U6)', async () => {
-    server.use(
-      http.get(
-        `${API}/admin/shipments`,
-        guarded(() => ok([shipment], 200, meta(1))),
-      ),
-      http.get(
-        `${API}/admin/ndr`,
-        guarded(() =>
-          ok(
-            [
-              {
-                id: 'ndr_2',
-                shipmentId: 'sh_4',
-                reason: 'Customer unavailable; premises locked',
-                reasonCode: null,
-                attemptCount: 2,
-                status: 'OPEN',
-                actionTaken: null,
-                actionNote: null,
-                actedById: null,
-                actedAt: null,
-                providerNdrId: null,
-                raisedAt: '2026-09-25T19:50:14.830Z',
-                createdAt: '2026-09-25T19:50:14.830Z',
-                updatedAt: '2026-09-25T19:50:14.883Z',
-                shipment: {
-                  shipmentNumber: 'CWS/2026-27/000004',
-                  awbNumber: 'CW-DOCKET-0004',
-                  orderId: 'ord_4',
-                },
-              },
-            ],
-            200,
-            meta(1),
-          ),
-        ),
-      ),
-    );
-    const user = userEvent.setup();
-    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments');
-    await user.click(await screen.findByRole('tab', { name: 'Delivery problems' }));
-    const list = await screen.findByRole('list', { name: 'Delivery problems' });
-    expect(within(list).getByRole('link', { name: 'CWS/2026-27/000004' })).toHaveAttribute(
-      'href',
-      `/orders/shipments?n=${encodeURIComponent('CWS/2026-27/000004')}`,
-    );
-    expect(
-      within(list).getByRole('link', { name: /^View order\s*for CWS\/2026-27\/000004$/ }),
-    ).toHaveAttribute('href', '/orders/view?id=ord_4');
-    expect(list).not.toHaveTextContent('undefined');
   });
 });
 
