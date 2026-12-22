@@ -70,7 +70,8 @@ export function OrderStatusDialog({
 }) {
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
-  const [visible, setVisible] = useState(true);
+  const [showNote, setShowNote] = useState(false);
+  const [hide, setHide] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [allowed, setAllowed] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,7 +82,8 @@ export function OrderStatusDialog({
       await ordersApi.setStatus(order.id, {
         status,
         ...(note.trim() ? { note: note.trim() } : {}),
-        isCustomerVisible: visible,
+        // A-200: unticked sends nothing (the change shows, its note stays with the team).
+        ...(hide ? { isCustomerVisible: false } : showNote ? { isCustomerVisible: true } : {}),
       });
       notifySuccess(`Order ${order.orderNumber} is now ${ORDER_STATUS[status]?.label ?? status}`);
       onDone();
@@ -184,15 +186,32 @@ export function OrderStatusDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={visible}
-            onChange={(e) => setVisible(e.target.checked)}
-          />
-          Show this step and note to the customer
-        </label>
+        <fieldset className="flex flex-col gap-1.5" aria-describedby="order-status-visibility">
+          <legend className="sr-only">What the customer sees</legend>
+          <p id="order-status-visibility" className="text-xs text-muted-foreground">
+            The customer always sees the new status, never who changed it. Your note stays with the
+            team unless you tick the box.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={showNote && !hide}
+              disabled={hide}
+              onChange={(e) => setShowNote(e.target.checked)}
+            />
+            Show this note to the customer
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={hide}
+              onChange={(e) => setHide(e.target.checked)}
+            />
+            Hide this change from the customer
+          </label>
+        </fieldset>
       </div>
     </Frame>
   );
@@ -213,6 +232,7 @@ export function CancelOrderDialog({
 }) {
   const [reason, setReason] = useState('CUSTOMER_REQUEST');
   const [note, setNote] = useState('');
+  const [showReason, setShowReason] = useState(false);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -222,7 +242,12 @@ export function CancelOrderDialog({
     setError(null);
     setBusy(true);
     try {
-      await ordersApi.cancel(order.id, { reason, ...(note.trim() ? { note: note.trim() } : {}) });
+      await ordersApi.cancel(order.id, {
+        reason,
+        ...(note.trim() ? { note: note.trim() } : {}),
+        // A-200: the reason and note reach the customer only when ticked.
+        ...(showReason ? { isCustomerVisible: true } : {}),
+      });
       notifySuccess(`Order ${order.orderNumber} cancelled`);
       onDone();
     } catch (e) {
@@ -286,6 +311,22 @@ export function CancelOrderDialog({
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={showReason}
+              onChange={(e) => setShowReason(e.target.checked)}
+              aria-describedby="cancel-visibility"
+            />
+            Show the reason and note to the customer
+          </label>
+          <p id="cancel-visibility" className="pl-6 text-xs text-muted-foreground">
+            The customer always sees that the order was cancelled. Unless you tick this, the reason
+            and note stay with the team.
+          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="cancel-confirm">Type {order.orderNumber} to confirm</Label>

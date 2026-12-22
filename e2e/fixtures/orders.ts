@@ -2240,6 +2240,7 @@ function record(
   actor: Actor,
   note: string | null,
   visible: boolean,
+  noteVisible = false,
 ): void {
   const from = s.order.status;
   s.timeline.push({
@@ -2250,6 +2251,7 @@ function record(
     actorType: actor.type,
     actorName: actor.name,
     isCustomerVisible: visible,
+    noteIsCustomerVisible: noteVisible,
     createdAt: when,
   });
   s.order.status = to;
@@ -4522,10 +4524,12 @@ export function registerOrders(api: FakeApi): void {
     }
     const note = text(body.note, 500);
     if (note === undefined) return invalid('body', 'note', 'At most 500 characters');
-    const visible = body.isCustomerVisible ?? true;
-    if (typeof visible !== 'boolean') {
+    // A-200: omitted, the change shows and its note stays with the team; false hides it all.
+    const asked = body.isCustomerVisible;
+    if (asked !== undefined && typeof asked !== 'boolean') {
       return invalid('body', 'isCustomerVisible', 'Expected boolean');
     }
+    const visible = asked !== false;
     const allowed = orderSteps(s);
     const action = ACTION_ONLY[status];
     if (action) {
@@ -4567,7 +4571,7 @@ export function registerOrders(api: FakeApi): void {
         { from: s.order.status, to: status, allowed },
       );
     }
-    record(w, s, status, stamp(w), accountActor(call.account), note, visible);
+    record(w, s, status, stamp(w), accountActor(call.account), note, visible, asked === true);
     return { data: detailOf(w, s) };
   });
 
@@ -4575,7 +4579,7 @@ export function registerOrders(api: FakeApi): void {
     const s = orderById(call.params.id);
     if (!s) return notFound('Order');
     const body = bodyOf(call);
-    const extra = strictKeys(body, ['reason', 'note']);
+    const extra = strictKeys(body, ['reason', 'note', 'isCustomerVisible']);
     if (extra) return extra;
     const reason = body.reason ?? 'CUSTOMER_REQUEST';
     if (!isRefundReason(reason)) {

@@ -510,9 +510,9 @@ describe('Orders', () => {
     expect(
       await within(dialog).findByText(/can move to: Processing, Ready to ship, Cancelled/),
     ).toBeInTheDocument();
+    // A-200: nothing ticked sends no visibility (the change shows; the note stays with the team).
     expect(callsTo(`${V1}/orders/ord_1/status`, 'POST')[0]!.body).toEqual({
       status: 'READY_TO_SHIP',
-      isCustomerVisible: true,
     });
   });
 
@@ -592,6 +592,113 @@ describe('Orders', () => {
       await within(dialog).findByRole('link', { name: "Go to the order's refunds" }),
     ).toHaveAttribute('href', '/orders/view?id=ord_1&tab=payments');
     expect(within(dialog).queryByRole('button', { name: 'Open Cancel order' })).toBeNull();
+  });
+
+  it('shows a staff note to the customer only when ticked, and says whose each note is (A-200, UX-45)', async () => {
+    const timeline = [
+      {
+        id: 'tl_1',
+        fromStatus: 'PENDING_PAYMENT',
+        toStatus: 'CONFIRMED',
+        note: 'Called to confirm the address',
+        actorType: 'ADMIN_USER',
+        actorName: 'Priya Sharma',
+        isCustomerVisible: true,
+        noteIsCustomerVisible: false,
+        createdAt: '2026-09-25T04:10:00.000Z',
+      },
+      {
+        id: 'tl_2',
+        fromStatus: 'CONFIRMED',
+        toStatus: 'PROCESSING',
+        note: 'Your sofa is being made',
+        actorType: 'ADMIN_USER',
+        actorName: 'Priya Sharma',
+        isCustomerVisible: true,
+        noteIsCustomerVisible: true,
+        createdAt: '2026-09-25T05:10:00.000Z',
+      },
+    ];
+    const audit = (
+      id: string,
+      actorType: string,
+      actorName: string | null,
+      from: string,
+      to: string,
+    ) => ({
+      id,
+      actorType,
+      actorId: null,
+      actorName,
+      actorEmail: null,
+      realm: null,
+      action: 'UPDATE',
+      entity: 'Order',
+      entityId: 'ord_1',
+      severity: 'INFO',
+      requestId: null,
+      ip: null,
+      userAgent: null,
+      meta: { from, to },
+      changes: { before: { status: from }, after: { status: to } },
+      createdAt: '2026-09-25T05:10:00.000Z',
+    });
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok({ ...detail, timeline })),
+      ),
+      http.get(
+        `${API}/admin/audit-logs`,
+        guarded(() =>
+          ok(
+            [
+              audit('aud_2', 'ADMIN_USER', 'Priya Sharma', 'CONFIRMED', 'PROCESSING'),
+              audit('aud_1', 'SYSTEM', null, 'PENDING_PAYMENT', 'CONFIRMED'),
+            ],
+            200,
+            meta(2),
+          ),
+        ),
+      ),
+      http.post(
+        `${API}/admin/orders/ord_1/status`,
+        guarded(() => ok(detail), { csrf: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ADMIN', '/orders/view', 'id=ord_1&tab=history');
+    const history = await screen.findByRole('list', { name: 'Order history' });
+    const [made, confirmed] = within(history).getAllByRole('listitem');
+    expect(made).toHaveTextContent('Your sofa is being made');
+    expect(made).toHaveTextContent('Shown to the customer');
+    expect(confirmed).toHaveTextContent('Team only');
+    expect(
+      await screen.findByText('Status changed from Confirmed to Processing'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Status changed from Awaiting payment to Confirmed'),
+    ).toBeInTheDocument();
+    // A change no person made reads System (the checkout, a job, a courier).
+    expect(screen.getByText(/^System ·/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Change status' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        'The customer always sees the new status, never who changed it. Your note stays with the team unless you tick the box.',
+      ),
+    ).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('New status'), 'PROCESSING');
+    await user.type(within(dialog).getByLabelText(/^Note/), 'Your sofa is being made');
+    await user.click(within(dialog).getByLabelText('Show this note to the customer'));
+    await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
+    await waitFor(() => expect(callsTo(`${V1}/orders/ord_1/status`, 'POST')).toHaveLength(1));
+    expect(callsTo(`${V1}/orders/ord_1/status`, 'POST')[0]!.body).toEqual({
+      status: 'PROCESSING',
+      note: 'Your sofa is being made',
+      isCustomerVisible: true,
+    });
   });
 
   it('offers only the statuses the API allows now (L6)', async () => {
@@ -710,12 +817,20 @@ describe('Orders', () => {
     const confirm = within(dialog).getByRole('button', { name: 'Cancel order' });
     expect(confirm).toBeDisabled();
     await user.selectOptions(within(dialog).getByLabelText('Reason'), 'OUT_OF_STOCK');
+    // A-200: the reason and note reach the customer only when ticked.
+    expect(
+      within(dialog).getByText(
+        'The customer always sees that the order was cancelled. Unless you tick this, the reason and note stay with the team.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText('Show the reason and note to the customer'));
     await user.type(within(dialog).getByLabelText(/Type CW-1001 to confirm/), 'CW-1001');
     await user.click(confirm);
 
     await waitFor(() => expect(callsTo(`${V1}/orders/ord_1/cancel`, 'POST')).toHaveLength(1));
     expect(callsTo(`${V1}/orders/ord_1/cancel`, 'POST')[0]!.body).toEqual({
       reason: 'OUT_OF_STOCK',
+      isCustomerVisible: true,
     });
   });
 

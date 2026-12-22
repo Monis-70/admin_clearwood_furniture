@@ -12,11 +12,22 @@ import { formatDateTime, formatRelative } from '@/lib/format/datetime';
 import { usePermissions } from '@/lib/permissions/use-permissions';
 import { cachePolicy } from '@/lib/query/policies';
 
+import type { AuditLogDto } from '@shared/types/auth';
+
 import { auditApi, auditKeys, type AuditQuery } from './api';
 import { AUDIT_ACTION_LABELS, AUDIT_SEVERITY } from './model';
 
 /** The last changes to one record, from the audit trail (the only history the API keeps). */
-export function EntityHistory({ entity, entityId }: { entity: string; entityId: string }) {
+export function EntityHistory({
+  entity,
+  entityId,
+  describe,
+}: {
+  entity: string;
+  entityId: string;
+  /** The record's own words for a row (an order's status change), else the action's label. */
+  describe?: (row: AuditLogDto) => string | null;
+}) {
   const { canCall } = usePermissions();
   const allowed = canCall(auditRoutes.list);
   const query: AuditQuery = { page: 1, limit: 10, order: 'desc', entity, entityId };
@@ -62,7 +73,9 @@ export function EntityHistory({ entity, entityId }: { entity: string; entityId: 
         {history.data.items.map((row) => (
           <li key={row.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{AUDIT_ACTION_LABELS[row.action] ?? row.action}</span>
+              <span className="font-medium">
+                {describe?.(row) ?? AUDIT_ACTION_LABELS[row.action] ?? row.action}
+              </span>
               <StatusBadge status={row.severity} registry={AUDIT_SEVERITY} />
             </div>
             <div className="text-xs text-muted-foreground">

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
+import type { AuditLogDto } from '@shared/types/auth';
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
 import { FormAlert } from '@/components/patterns/form/form-alert';
@@ -580,6 +581,14 @@ function Documents({ order }: { order: AdminOrderDetailDto }) {
   );
 }
 
+/** UX-45 (594527c): every status change is an audit row: "Status changed from … to …". */
+function statusChange(row: AuditLogDto): string | null {
+  const meta = row.meta as { from?: unknown; to?: unknown } | null;
+  if (typeof meta?.from !== 'string' || typeof meta.to !== 'string') return null;
+  const words = (status: string) => ORDER_STATUS[status]?.label ?? status;
+  return `Status changed from ${words(meta.from)} to ${words(meta.to)}`;
+}
+
 function History({ order }: { order: AdminOrderDetailDto }) {
   const entries = [...order.timeline].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
@@ -594,7 +603,7 @@ function History({ order }: { order: AdminOrderDetailDto }) {
         <h2 id="order-audit" className="text-sm font-semibold">
           Admin actions
         </h2>
-        <EntityHistory entity="Order" entityId={order.id} />
+        <EntityHistory entity="Order" entityId={order.id} describe={statusChange} />
       </section>
     </div>
   );
@@ -621,7 +630,15 @@ function Timeline({ entries }: { entries: AdminOrderDetailDto['timeline'] }) {
             </span>
             {t.isCustomerVisible ? null : <Badge tone="outline">Staff only</Badge>}
           </span>
-          {t.note ? <span className="whitespace-pre-wrap">{t.note}</span> : null}
+          {t.note ? (
+            <span className="flex flex-wrap items-baseline gap-2">
+              <span className="whitespace-pre-wrap">{t.note}</span>
+              {/* A-200: a staff note reaches the customer only when shown. */}
+              <Badge tone="outline">
+                {t.noteIsCustomerVisible ? 'Shown to the customer' : 'Team only'}
+              </Badge>
+            </span>
+          ) : null}
         </li>
       ))}
     </ol>

@@ -190,10 +190,14 @@ export const ordersApi = {
     return (await apiRequest(ordersRoutes.ledgerCheck, { params: { id }, signal }))
       .data as LedgerCheckDto;
   },
-  async setStatus(id: string, body: { status: string; note?: string; isCustomerVisible: boolean }) {
+  // A-200: `isCustomerVisible` is optional; omitted, the note stays with the team.
+  async setStatus(
+    id: string,
+    body: { status: string; note?: string; isCustomerVisible?: boolean },
+  ) {
     return (await apiRequest(ordersRoutes.setStatus, { params: { id }, body })).data as unknown;
   },
-  async cancel(id: string, body: { reason: string; note?: string }) {
+  async cancel(id: string, body: { reason: string; note?: string; isCustomerVisible?: boolean }) {
     return (await apiRequest(ordersRoutes.cancel, { params: { id }, body })).data as unknown;
   },
   async codCollected(id: string, body: CodCollectedInput, idempotencyKey: string) {
