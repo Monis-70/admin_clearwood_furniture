@@ -117,6 +117,8 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
           </p>
           {ATTENTION_GROUPS.map(([group, heading]) => {
             const rows = entries.filter((e) => e.group === group);
+            // af4f71f: a group's count is every entry; the API lists at most a page of them.
+            const count = group === 'cod' ? undefined : queue.data.counts?.[group];
             return rows.length > 0 ? (
               <section
                 key={group}
@@ -124,8 +126,13 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
                 className="flex flex-col gap-2"
               >
                 <h2 id={`attention-${group}`} className="text-sm font-semibold">
-                  {heading} ({rows.length})
+                  {heading} ({count?.total ?? rows.length})
                 </h2>
+                {count?.truncated ? (
+                  <p className="text-xs text-muted-foreground">
+                    {`Showing the ${TRUNCATED_ORDER[group] ?? 'newest'} ${rows.length} of ${count.total}.`}
+                  </p>
+                ) : null}
                 <ul aria-label={heading} className="flex flex-col divide-y rounded-md border">
                   {rows.map((row) => (
                     <EntryRow key={row.key} entry={row} onChanged={() => void queue.refetch()} />
@@ -151,6 +158,12 @@ function Attention({ mayReconcile }: { mayReconcile: boolean }) {
     </>
   );
 }
+
+/** Which entries a cut group lists first (af4f71f); the others list the newest. */
+const TRUNCATED_ORDER: Partial<Record<string, string>> = {
+  stock: 'oldest',
+  oneTimeCodes: 'busiest',
+};
 
 function EntryRow({ entry, onChanged }: { entry: AttentionEntry; onChanged(): void }) {
   const kind = ATTENTION_KIND[entry.kind];

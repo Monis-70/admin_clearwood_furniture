@@ -467,6 +467,20 @@ const BY_CODE: Record<string, Rule> = {
     message: 'Remove it from the products and pages that use it before deleting it for good.',
     tone: 'warning',
   },
+  // 7a770c4, 832ccc4 (ADM-41): an export over its cap names how many rows matched.
+  EXPORT_TOO_LARGE: {
+    title: 'Too many rows to export',
+    useServerMessage: true,
+    fromDetails: (error) => {
+      const matched = errorDetail(error, 'matched');
+      const cap = errorDetail(error, 'cap');
+      if (typeof matched !== 'number' || typeof cap !== 'number') return null;
+      const n = (value: number) => value.toLocaleString('en-IN');
+      return `This export has ${n(matched)} rows; one export holds at most ${n(cap)}. Narrow the filters (a status, a date range or a search) and export again.`;
+    },
+    action: 'fix-input',
+    tone: 'warning',
+  },
   // 623031b, dd88182: a product's or a page's slug that an old address still redirects from.
   SLUG_REDIRECT_CONFLICT: {
     title: 'That address still leads elsewhere',

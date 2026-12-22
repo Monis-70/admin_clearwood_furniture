@@ -517,6 +517,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'P1',
       'Also feeds Dashboard "Recent activity"',
     ],
+    [
+      'GET /audit-logs/export',
+      'The audit trail as CSV, with its filters',
+      '/system/audit-log',
+      'Export CSV',
+      'L',
+      '-',
+      'P10',
+      'New at backend 832ccc4 (D7, ADM-41, lead decision L9); system.audit.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it',
+    ],
   ]),
   ...section('Catalog · Categories', [
     [
@@ -2652,6 +2662,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       'Also: Dashboard "New enquiries"',
     ],
     [
+      'GET /enquiries/export',
+      'The enquiry queue as CSV, with its filters',
+      '/enquiries',
+      'Export CSV',
+      'L',
+      '-',
+      'P10',
+      'New at backend 832ccc4 (D7, ADM-41, lead decision L9); lead.enquiry.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it',
+    ],
+    [
       'GET /enquiries/assignees',
       'Admins an enquiry can be assigned to (id and name only)',
       '/enquiries?id=',
@@ -2691,6 +2711,16 @@ export const API_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
       '-',
       'P8',
       'New at backend fc5f5e2; wired by ADM-38',
+    ],
+    [
+      'GET /customers/export',
+      'The customer list as CSV, with its filters',
+      '/customers',
+      'Export CSV',
+      'L',
+      '-',
+      'P10',
+      'New at backend 832ccc4 (D7, ADM-41, lead decision L9); order.customer.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it',
     ],
     [
       'GET /customers/{id}',

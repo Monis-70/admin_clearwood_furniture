@@ -2488,6 +2488,39 @@ describe('Needs attention', () => {
       ),
     );
 
+  it('counts every entry of a group, and says when the API lists only a page of them (af4f71f)', async () => {
+    const cut = { total: 120, truncated: true };
+    const whole = (n: number) => ({ total: n, truncated: false });
+    server.use(
+      http.get(
+        `${API}/admin/payments/attention`,
+        guarded(() =>
+          ok({
+            ...queue,
+            total: 125,
+            counts: {
+              refunds: cut,
+              reversals: whole(1),
+              stock: { total: 40, truncated: true },
+              transfers: whole(0),
+              webhooks: whole(0),
+              orders: whole(1),
+              outbox: whole(1),
+              signIns: whole(0),
+              oneTimeCodes: whole(0),
+            },
+          }),
+        ),
+      ),
+    );
+    render(<AttentionScreen />, 'ORDER_MANAGER', '/orders/attention');
+    expect(await screen.findByText('125 entries waiting for a person.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Refunds (120)' })).toBeInTheDocument();
+    expect(screen.getByText('Showing the newest 1 of 120.')).toBeInTheDocument();
+    expect(screen.getByText('Showing the oldest 1 of 40.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Orders (1)' })).toBeInTheDocument();
+  });
+
   it('words route transfers owed and not made as the handoff does (f1d4597)', () => {
     const lines = reportLines({ ...report, capturedWithoutTransfers: ['ord_7'] });
     expect(lines.map((line) => line.text)).toContain(

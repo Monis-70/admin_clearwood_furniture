@@ -14,7 +14,7 @@ import {
 } from '../enums';
 import { istRangeEndSchema, istRangeStartSchema } from '../time';
 
-import { booleanQuerySchema, idSchema, listQuerySchema } from './common';
+import { booleanQuerySchema, idSchema, largePageListQuerySchema, listQuerySchema } from './common';
 
 /**
  * Single source of truth for auth validation: the backend validates with these, OpenAPI is
@@ -161,6 +161,18 @@ export const adminCustomerListQuerySchema = listQuerySchema.extend({
 });
 export type AdminCustomerListQuery = z.infer<typeof adminCustomerListQuerySchema>;
 
+/**
+ * D7 (A-175): the customer export - the list's filters, unpaged: every customer they match, newest
+ * first, refused above RECORD_EXPORT_MAX_ROWS (422 EXPORT_TOO_LARGE, `details { cap, matched }`).
+ */
+export const adminCustomerExportQuerySchema = adminCustomerListQuerySchema.omit({
+  page: true,
+  limit: true,
+  sort: true,
+  order: true,
+});
+export type AdminCustomerExportQuery = z.infer<typeof adminCustomerExportQuerySchema>;
+
 /** AG-1: block or unblock. `version` is the one last read; a stale one is 409 STALE_RESOURCE. */
 export const customerStatusChangeSchema = z
   .object({
@@ -299,6 +311,18 @@ export const auditLogQuerySchema = listQuerySchema.extend({
 });
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
 
+/**
+ * D7 (A-175): the audit-log export - the trail's filters, unpaged: every row they match, newest
+ * first, refused above RECORD_EXPORT_MAX_ROWS (422 EXPORT_TOO_LARGE, `details { cap, matched }`).
+ */
+export const auditLogExportQuerySchema = auditLogQuerySchema.omit({
+  page: true,
+  limit: true,
+  sort: true,
+  order: true,
+});
+export type AuditLogExportQuery = z.infer<typeof auditLogExportQuerySchema>;
+
 /* -------------------------------------------------------- customer realm */
 
 export const customerRegisterSchema = z
@@ -405,6 +429,17 @@ export const customerSessionListQuerySchema = listQuerySchema.extend({
   includeExpired: booleanQuerySchema.default(false),
 });
 export type CustomerSessionListQuery = z.infer<typeof customerSessionListQuerySchema>;
+
+/**
+ * A-115 (AG-6): the signed-in admin's own sessions, paginated (R5) as the customer's are: the
+ * latest renewed first unless `sort=createdAt`. The default page is the largest, so a caller that
+ * sends no `limit` keeps the whole list while there are at most 100.
+ */
+export const adminSessionListQuerySchema = largePageListQuerySchema.extend({
+  sort: z.enum(['lastUsedAt', 'createdAt']).optional(),
+  includeExpired: booleanQuerySchema.default(false),
+});
+export type AdminSessionListQuery = z.infer<typeof adminSessionListQuerySchema>;
 
 /**
  * A-020 (ADM-45): an account's sign-in throttles, one per browser or network, paginated (R5).

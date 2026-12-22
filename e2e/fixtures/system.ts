@@ -1307,6 +1307,22 @@ function beforeAfter(changes: unknown): unknown {
   };
 }
 
+/** ec539b9 (H): what an audit row names its record by; null when the fake cannot say. */
+function entityLabelOf(entity: string, id: string, staff: readonly AdminUserDto[]): string | null {
+  switch (entity) {
+    case 'Product':
+      return productById(id)?.name ?? null;
+    case 'Category':
+      return categoryById(id)?.name ?? null;
+    case 'Customer':
+      return customerById(id)?.name ?? null;
+    case 'AdminUser':
+      return staff.find((user) => user.id === id)?.name ?? null;
+    default:
+      return null;
+  }
+}
+
 function auditTrail(staff: readonly AdminUserDto[]): AuditLogDto[] {
   return [...staffHistory(), ...auditEvents()]
     .sort((a, b) => minutesBefore(b.at) - minutesBefore(a.at))
@@ -1331,6 +1347,8 @@ function auditTrail(staff: readonly AdminUserDto[]): AuditLogDto[] {
         action: spec.action,
         entity: spec.entity,
         entityId: spec.entityId,
+        // ec539b9: the record's name, when the trail can name it.
+        entityLabel: spec.entityId ? entityLabelOf(spec.entity, spec.entityId, staff) : null,
         severity: spec.severity,
         requestId:
           actorType === 'SYSTEM'

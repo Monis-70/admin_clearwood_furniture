@@ -54,7 +54,17 @@ import type {
   TestimonialDto,
 } from '../types/cms';
 import { publicImageDtoSchema } from './catalog';
-import { booleanQuerySchema, fitsTextColumn, idSchema, listQuerySchema } from './common';
+import {
+  booleanQuerySchema,
+  fitsTextColumn,
+  gstinSchema,
+  idSchema,
+  indianMobileSchema,
+  largePageListQuerySchema,
+  listQuerySchema,
+  phoneNumberSchema,
+  sortQuerySchema,
+} from './common';
 import { leadFormKeySchema, versionSchema } from './catalogAdmin';
 
 /* ------------------------------------------------------------------ pages */
@@ -347,19 +357,29 @@ export const faqUpdateSchema = faqCreateSchema
   .strict();
 export type FaqUpdateInput = z.infer<typeof faqUpdateSchema>;
 
+/**
+ * A-115: the public FAQs, paged (R5): `page` and `limit` (default 50) reach every FAQ, where only
+ * the first 100 could be read before. In their position order unless `sort` says otherwise.
+ */
 export const faqPublicQuerySchema = z
   .object({
     visibility: z.enum(FAQ_VISIBILITIES).optional(),
     productSlug: z.string().trim().max(140).optional(),
     categorySlug: z.string().trim().max(140).optional(),
     q: z.string().trim().max(120).optional(),
+    page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
+    sort: sortQuerySchema.shape.sort,
+    order: sortQuerySchema.shape.order,
   })
   .strict();
 export type FaqPublicQuery = z.infer<typeof faqPublicQuerySchema>;
 
-/** `GET /admin/cms/faqs`: every FAQ, inactive ones too, narrowed by these (A-073). */
-export const faqListQuerySchema = z.object({
+/**
+ * `GET /admin/cms/faqs`: every FAQ, inactive ones too, narrowed by these (A-073), paged (R5,
+ * A-115; 100 a page by default, so a caller that sends no `limit` keeps the list while it fits).
+ */
+export const faqListQuerySchema = largePageListQuerySchema.extend({
   visibility: z.enum(FAQ_VISIBILITIES).optional(),
   categoryId: idSchema.optional(),
 });
@@ -412,8 +432,11 @@ export const helpArticleUpdateSchema = helpArticleCreateSchema
   .strict();
 export type HelpArticleUpdateInput = z.infer<typeof helpArticleUpdateSchema>;
 
-/** `GET /admin/cms/help/articles`: every article, drafts too, narrowed by these (A-073 class). */
-export const helpArticleListQuerySchema = z.object({
+/**
+ * `GET /admin/cms/help/articles`: every article, drafts too, narrowed by these (A-073 class),
+ * paged (R5, A-115; 100 a page by default).
+ */
+export const helpArticleListQuerySchema = largePageListQuerySchema.extend({
   categoryId: idSchema.optional(),
   status: z.enum(CONTENT_STATUSES).optional(),
 });
@@ -445,6 +468,15 @@ export const testimonialUpdateSchema = testimonialCreateSchema
   .extend({ version: z.number().int().min(0) })
   .strict();
 export type TestimonialUpdateInput = z.infer<typeof testimonialUpdateSchema>;
+
+/**
+ * A-115: the public testimonials, paged (R5); `featured=true` keeps the featured ones. The default
+ * page is the largest, so a caller that sends no `limit` keeps the list it had while it fits.
+ */
+export const testimonialPublicQuerySchema = largePageListQuerySchema.extend({
+  featured: booleanQuerySchema.optional(),
+});
+export type TestimonialPublicQuery = z.infer<typeof testimonialPublicQuerySchema>;
 
 /* -------------------------------------------------------------- stores */
 
@@ -582,6 +614,12 @@ export type TypicalEtaDays = z.infer<typeof typicalEtaDaysSchema>;
 const SETTING_VALUE_RULES: Readonly<Record<string, z.ZodTypeAny>> = {
   [ASSISTED_ENQUIRY_FORM_SETTING]: leadFormKeySchema.nullable(),
   [TYPICAL_ETA_DAYS_SETTING]: typicalEtaDaysSchema.nullable(),
+  /** UX-62 (BC-59): a well-formed GSTIN, or empty (or null) to show none. */
+  'site.gstin_display': z.union([z.literal(''), gstinSchema]).nullable(),
+  /** The Part H sweep (UX-62's class): a number shoppers can dial, or empty (or null) for none. */
+  'site.contact_phone': z.union([z.literal(''), phoneNumberSchema]).nullable(),
+  /** The Part H sweep: WhatsApp's chat link needs the country code; empty (or null) for none. */
+  'site.whatsapp_number': z.union([z.literal(''), indianMobileSchema]).nullable(),
 };
 
 /**

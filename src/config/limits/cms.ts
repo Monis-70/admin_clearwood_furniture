@@ -113,6 +113,7 @@ export const faqCreateLimits = {
 } as const;
 
 export const faqListQueryLimits = {
+  sort: 64,
   categoryId: 64,
 } as const;
 
@@ -120,6 +121,7 @@ export const faqPublicQueryLimits = {
   productSlug: 140,
   categorySlug: 140,
   q: 120,
+  sort: 64,
 } as const;
 
 export const faqUpdateLimits = {
@@ -142,6 +144,7 @@ export const helpArticleCreateLimits = {
 } as const;
 
 export const helpArticleListQueryLimits = {
+  sort: 64,
   categoryId: 64,
 } as const;
 
@@ -286,6 +289,10 @@ export const testimonialCreateLimits = {
   quote: 2000,
   productId: 40,
   mediaIds: 40,
+} as const;
+
+export const testimonialPublicQueryLimits = {
+  sort: 64,
 } as const;
 
 export const testimonialUpdateLimits = {

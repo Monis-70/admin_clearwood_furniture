@@ -4,6 +4,10 @@
  * src/config/limits/limits.test.ts holds every file equal to the schemas.
  */
 
+export const adminCustomerExportQueryLimits = {
+  q: 120,
+} as const;
+
 export const adminCustomerListQueryLimits = {
   q: 120,
 } as const;
@@ -36,6 +40,12 @@ export const adminUserUpdateLimits = {
 
 export const assignRolesLimits = {
   roleCodes: 40,
+} as const;
+
+export const auditLogExportQueryLimits = {
+  actorId: 64,
+  entity: 80,
+  entityId: 64,
 } as const;
 
 export const auditLogQueryLimits = {

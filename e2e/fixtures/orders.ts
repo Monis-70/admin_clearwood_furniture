@@ -47,6 +47,7 @@ import type {
   LedgerCheckDto,
   OrderAddressDto,
   OrderAllowedAction,
+  PaymentAttentionCountsDto,
   OrderDto,
   OrderItemDto,
   OrderTimelineEntryDto,
@@ -3746,7 +3747,18 @@ function attentionOf(w: World): PaymentAttentionDto {
     signIns: [],
     oneTimeCodes: [],
   };
-  return { ...queue, total: Object.values(queue).reduce((n, entries) => n + entries.length, 0) };
+  const { cod: _cod, ...counted } = queue;
+  return {
+    ...queue,
+    total: Object.values(queue).reduce((n, entries) => n + entries.length, 0),
+    // af4f71f: each group's count; this world lists every entry, so none is cut.
+    counts: Object.fromEntries(
+      Object.entries(counted).map(([group, entries]) => [
+        group,
+        { total: entries.length, truncated: false },
+      ]),
+    ) as unknown as PaymentAttentionCountsDto,
+  };
 }
 
 /** reconciliation.service STALE_DRAFT_MS: a placement's lease. */

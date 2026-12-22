@@ -191,9 +191,11 @@ test('ADM-10: the attention queue shows the server groups and total', async ({ p
     page,
     '/admin/payments/attention',
   );
-  // A-020 (86dba3f, 0f01162): sign-in alarms and one-time codes joined the queue.
+  // A-020 (86dba3f, 0f01162): sign-in alarms and one-time codes joined the queue; af4f71f: each
+  // group's count beside its rows.
   expect(Object.keys(queue).sort()).toEqual([
     'cod',
+    'counts',
     'oneTimeCodes',
     'orders',
     'outbox',

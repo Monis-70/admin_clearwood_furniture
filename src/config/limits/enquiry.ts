@@ -16,6 +16,13 @@ export const enquiryCreateLimits = {
   website: 200,
 } as const;
 
+export const enquiryExportQueryLimits = {
+  formKey: 64,
+  categoryId: 64,
+  assignedToId: 64,
+  q: 120,
+} as const;
+
 export const enquiryListQueryLimits = {
   sort: 64,
   formKey: 64,

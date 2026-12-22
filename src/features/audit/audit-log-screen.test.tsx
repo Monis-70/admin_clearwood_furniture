@@ -22,6 +22,7 @@ const entry: AuditLogDto = {
   action: 'LOGIN_FAILED',
   entity: 'Admin',
   entityId: 'adm_1',
+  entityLabel: null,
   severity: 'WARNING',
   requestId: null,
   ip: null,

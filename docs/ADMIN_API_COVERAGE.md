@@ -1,12 +1,12 @@
 # ClearWood Admin — API Coverage
 
-> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `9f690aa`),
+> **Generated** by `npm run coverage:doc` from `contracts/route-inventory.json` (backend `8524515`),
 > `src/config/api-coverage.ts` and `src/lib/api/endpoints.ts`. Do not edit by hand: change the
 > classification and regenerate. `npm run coverage:check` (part of every build) fails when these sources disagree.
 
 ## 1. Summary
 
-345 admin routes are mounted under `/api/v1/admin`; every one is classified. 314 have a screen, 31 are deliberately screen-less (§4).
+348 admin routes are mounted under `/api/v1/admin`; every one is classified. 317 have a screen, 31 are deliberately screen-less (§4).
 Implemented through phase **P9**: routes marked ✓ are wired in the endpoint registry.
 
 | Status | Meaning | Routes |
@@ -25,8 +25,8 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | P7 | Content (pages, banners, FAQs, help, testimonials, stores, navigation, settings) | 65 |
 | P8 | Enquiries, carts & wishlists | 13 |
 | P9 | Orders in limited (cash-on-delivery, manual shipping) mode | 33 |
-| P10 | Classified for a screen at the latest re-pin, not wired yet | 13 |
-| **Total** | | **345** |
+| P10 | Classified for a screen at the latest re-pin, not wired yet | 16 |
+| **Total** | | **348** |
 
 ## 2. Legend
 
@@ -52,7 +52,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | POST | `/auth/forgot-password` | Email a reset token | — (public) | — | (none) → Forgot password | anyone | — | AU | **hold:email** | MAIL_DRIVER=log: the token is never delivered in production; rate limit: admin-forgot |
 | POST | `/auth/reset-password` | Redeem a reset/invite token | — (public) | — | (none) → Reset password | anyone | — | AU | **hold:email** | Tokens are only delivered by email; rate limit: admin-reset |
 
-### System · Admin users & roles (15)
+### System · Admin users & roles (16)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -71,6 +71,7 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | DELETE | `/roles/{id}` | Delete an unassigned custom role | `system.role.delete` | yes | /system/roles?id= → Delete role | SA | Irreversible | D | **P1** ✓ | Custom roles only (system roles: 403); 409 while any admin still has the role |
 | GET | `/permissions` | Permission registry grouped by area (with dangerous flag) | `system.role.read` | — | /system/roles → Permission reference | SA | — | L | **P1** ✓ |  |
 | GET | `/audit-logs` | Search the audit trail | `system.audit.read` | — | /system/audit-log → Audit table + entity History tabs | SA AD | — | L | **P1** ✓ | Also feeds Dashboard "Recent activity" |
+| GET | `/audit-logs/export` | The audit trail as CSV, with its filters | — (own account) | — | /system/audit-log → Export CSV | any admin | — | L | **P10** | New at backend 832ccc4 (D7, ADM-41, lead decision L9); system.audit.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it; rate limit: audit-export |
 
 ### Catalog · Categories (18)
 
@@ -414,20 +415,22 @@ Implemented through phase **P9**: routes marked ✓ are wired in the endpoint re
 | GET | `/content/settings` | Site contact, social, SEO and CMS settings | `system.setting.read` | — | /content/site-settings → Settings form | SA AD | — | G | **P7** ✓ |  |
 | PUT | `/content/settings` | Write whitelisted content settings (20 keys, plus 2 optional public ones: null removes them) | `system.setting.update` | yes | /content/site-settings → Save settings | SA AD | — | u | **P7** ✓ |  |
 
-### Enquiries (4)
+### Enquiries (5)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GET | `/enquiries` | Enquiry queue (status, form, category, assignee, search) | `lead.enquiry.read` | — | /enquiries → Queue | SA AD OM CO | — | L | **P8** ✓ | Also: Dashboard "New enquiries" |
+| GET | `/enquiries/export` | The enquiry queue as CSV, with its filters | — (own account) | — | /enquiries → Export CSV | any admin | — | L | **P10** | New at backend 832ccc4 (D7, ADM-41, lead decision L9); lead.enquiry.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it; rate limit: enquiry-export |
 | GET | `/enquiries/assignees` | Admins an enquiry can be assigned to (id and name only) | `lead.enquiry.assign` | — | /enquiries?id= → Assignee picker | SA AD CO | — | L | **P8** ✓ | Requires lead.enquiry.assign; the same rule PATCH applies to assignedToId |
 | GET | `/enquiries/{id}` | One enquiry with details and context | `lead.enquiry.read` | — | /enquiries?id= → Enquiry drawer | SA AD OM CO | — | G | **P8** ✓ |  |
 | PATCH | `/enquiries/{id}` | Move status, assign, add note (version) | `lead.enquiry.update` | yes | /enquiries?id= → Update status / Assign / Note | SA AD CO | — | U | **P8** ✓ | Changing the assignee needs lead.enquiry.assign; pick from GET /enquiries/assignees (eligible admins only, else 422) |
 
-### Customers (9)
+### Customers (10)
 
 | Method | Path | Purpose | Permission | CSRF | Screen → Action | Roles | Destructive | Kind | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GET | `/customers` | Find customers by name, email or phone (AG-1) | `order.customer.read` | — | /customers → Customers table | SA AD OM | — | L | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
+| GET | `/customers/export` | The customer list as CSV, with its filters | — (own account) | — | /customers → Export CSV | any admin | — | L | **P10** | New at backend 832ccc4 (D7, ADM-41, lead decision L9); order.customer.export; 422 EXPORT_TOO_LARGE; pass 6 B5 builds it; rate limit: customer-export |
 | GET | `/customers/{id}` | One customer: contact, verification, consent, status and its last reason | `order.customer.read` | — | /customers/view?id= → Customer page | SA AD OM | — | G | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 |
 | POST | `/customers/{id}/status` | Block or unblock a customer (blocking ends every session) | `order.customer.block` | yes | /customers/view?id= → Block… / Unblock… | SA AD OM | Reversible | U | **P8** ✓ | New at backend fc5f5e2; wired by ADM-38 (reason required, version last read) |
 | GET | `/customers/{id}/sign-in-throttles` | A customer's sign-in blocks: each browser or network, its failures and its cooldown | `order.customer.read` | — | /customers/view?id= → Sign-in blocks | SA AD OM | — | L | **P9** ✓ | New at backend 77be6e0 (A-020, ADM-45); pass 6 D1: the Sign-in blocks section of the page |

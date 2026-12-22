@@ -188,3 +188,17 @@ describe('Parts C - G words shared by several screens (B0, ADM-04)', () => {
     ).toBe('"about" already redirects to "about-us"');
   });
 });
+
+describe('Part H words shared by every export (B0, ADM-04)', () => {
+  it('says how many rows matched and how many one export holds (7a770c4)', () => {
+    const result = describeError(
+      error(422, 'EXPORT_TOO_LARGE', 'Too many rows.', {
+        details: { matched: 12500, cap: 10000 },
+      }),
+    );
+    expect(result.title).toBe('Too many rows to export');
+    expect(result.message).toBe(
+      'This export has 12,500 rows; one export holds at most 10,000. Narrow the filters (a status, a date range or a search) and export again.',
+    );
+  });
+});

@@ -1,7 +1,7 @@
 # ClearWood Admin — Capability, Permission and Mutation Matrix
 
 > **Generated** by `npm run matrix:doc` from `contracts/route-inventory.json` and
-> `contracts/openapi-debt.json` (backend `9f690aa`), `src/config/api-coverage.ts`, the endpoint
+> `contracts/openapi-debt.json` (backend `8524515`), `src/config/api-coverage.ts`, the endpoint
 > registry and the seeded role grants. Do not edit by hand. `npm run matrix:doc -- --check` (part of
 > `npm run verify`) fails when it is out of date. Per-route purpose and screen: [ADMIN_API_COVERAGE.md](ADMIN_API_COVERAGE.md).
 
@@ -12,11 +12,11 @@ Implemented through phase **P9**.
 | Class | Meaning | Admin routes | Other routes | Total |
 | --- | --- | ---: | ---: | ---: |
 | UI required: built | wired in the endpoint registry and used by a screen | 301 | 6 | 307 |
-| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 13 | 0 | 13 |
+| UI required: final UI phase | classified for a screen (P3 and later), not wired yet | 16 | 0 | 16 |
 | On hold (integration) | payments, refunds, returns, courier or e-mail: hidden until the integration is live | 27 | 0 | 27 |
 | Internal / system | never called by the UI (see ADMIN_API_COVERAGE.md §4) | 4 | 0 | 4 |
 | Not applicable to the admin | storefront and customer API; the admin does not call it | 0 | 122 | 122 |
-| **Total** | | **345** | **128** | **473** |
+| **Total** | | **348** | **128** | **476** |
 | Missing backend capability | no route exists; the UI must not imitate it (§6) | 6 capabilities | | |
 
 ## 2. Admin routes by module
@@ -24,37 +24,37 @@ Implemented through phase **P9**.
 | Module | Routes | Built | Final UI phase | On hold | Internal | Not in OpenAPI |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Access · Session | 10 | 8 | 0 | 2 | 0 | 3 |
-| Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 13 |
+| Catalog · Attributes | 13 | 13 | 0 | 0 | 0 | 12 |
 | Catalog · Brands | 4 | 4 | 0 | 0 | 0 | 4 |
 | Catalog · Categories | 18 | 18 | 0 | 0 | 0 | 8 |
 | Catalog · Collections | 12 | 11 | 0 | 0 | 1 | 5 |
 | Pricing · Price rules | 22 | 22 | 0 | 0 | 0 | 8 |
 | Catalog · Products | 15 | 15 | 0 | 0 | 0 | 8 |
-| Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 3 |
+| Catalog · Variants | 8 | 8 | 0 | 0 | 0 | 2 |
 | Pricing · Tax & GST | 6 | 6 | 0 | 0 | 0 | 2 |
 | Content · Banners & announcements | 10 | 10 | 0 | 0 | 0 | 0 |
 | Content · FAQs & help centre | 18 | 18 | 0 | 0 | 0 | 0 |
 | Content · Pages | 20 | 19 | 1 | 0 | 0 | 0 |
 | Content · Testimonials, stores, navigation, settings | 18 | 18 | 0 | 0 | 0 | 0 |
-| Customers | 9 | 5 | 4 | 0 | 0 | 0 |
+| Customers | 10 | 5 | 5 | 0 | 0 | 0 |
 | Media | 22 | 21 | 0 | 0 | 1 | 9 |
 | On hold · Payments | 11 | 0 | 0 | 11 | 0 | 0 |
-| Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 10 |
-| Pricing · Delivery charges | 16 | 13 | 3 | 0 | 0 | 12 |
-| System · Admin users & roles | 15 | 15 | 0 | 0 | 0 | 7 |
+| Pricing · Coupons & customer groups | 14 | 14 | 0 | 0 | 0 | 9 |
+| Pricing · Delivery charges | 16 | 13 | 3 | 0 | 0 | 9 |
+| System · Admin users & roles | 16 | 15 | 1 | 0 | 0 | 7 |
 | Search | 10 | 9 | 0 | 0 | 1 | 0 |
 | Carts & wishlists | 6 | 6 | 0 | 0 | 0 | 1 |
 | Catalog · Import & export | 6 | 5 | 0 | 0 | 1 | 3 |
 | Catalog · Inventory | 5 | 5 | 0 | 0 | 0 | 3 |
 | Catalog · Settings | 2 | 2 | 0 | 0 | 0 | 0 |
 | Orders (limited verification) | 31 | 24 | 2 | 5 | 0 | 0 |
-| Enquiries | 4 | 4 | 0 | 0 | 0 | 0 |
+| Enquiries | 5 | 4 | 1 | 0 | 0 | 0 |
 | System · Background jobs | 3 | 3 | 0 | 0 | 0 | 0 |
 | On hold · Notifications | 2 | 0 | 0 | 2 | 0 | 0 |
 | On hold · Returns | 10 | 0 | 3 | 7 | 0 | 0 |
 | Refunds (cash on delivery) | 5 | 5 | 0 | 0 | 0 | 0 |
 
-## 3. Remaining UI capabilities for the final UI phase (13 admin routes)
+## 3. Remaining UI capabilities for the final UI phase (16 admin routes)
 
 Grouped by module; the status is the planned phase. Screens and actions come from the coverage table.
 
@@ -66,7 +66,13 @@ Grouped by module; the status is the planned phase. Screens and actions come fro
 | P10 | GET | `/pricing/shipping-pincode-ranges` | A zone's pincode ranges (zoneId), or the ranges holding a pincode in the order they apply | /pricing/delivery?zone= → Ranges table | `pricing.tax.read` | — |
 | P10 | PATCH | `/pricing/shipping-pincode-ranges/{id}` | Edit a pincode range (version) | /pricing/delivery?zone= → Edit range | `pricing.tax.update` | — |
 
-### Customers (4)
+### System · Admin users & roles (1)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/audit-logs/export` | The audit trail as CSV, with its filters | /system/audit-log → Export CSV | own session | — |
+
+### Customers (5)
 
 | Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -74,6 +80,13 @@ Grouped by module; the status is the planned phase. Screens and actions come fro
 | P10 | GET | `/customers/{id}/groups` | The customer groups a customer is in | /customers/view?id= → Customer groups | `order.customer.read` | — |
 | P10 | GET | `/customers/{id}/status-history` | Each block, unblock and closure of a customer, with who and why | /customers/view?id= → Status history | `order.customer.read` | — |
 | P10 | GET | `/customers/{id}/wishlists` | A customer's wishlists and their item counts | /customers/view?id= → Wishlists | `order.customer.read` | — |
+| P10 | GET | `/customers/export` | The customer list as CSV, with its filters | /customers → Export CSV | own session | — |
+
+### Enquiries (1)
+
+| Status | Method | Path | Purpose | Screen → action | Permission | Destructive |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10 | GET | `/enquiries/export` | The enquiry queue as CSV, with its filters | /enquiries → Export CSV | own session | — |
 
 ### Orders (limited verification) (2)
 
@@ -101,7 +114,7 @@ Grouped by module; the status is the planned phase. Screens and actions come fro
 Seeded roles: SA SUPER_ADMIN · AD ADMIN · CM CATALOG_MANAGER · OM ORDER_MANAGER · CO CONTENT_MANAGER. A role holds a route when it holds
 every required permission (and one of the "any of" set). 1 admin routes decide per request
 (`GET /reports`); 5 check the permission in the controller (imports, §5);
-8 need only a signed-in admin (own session and account); 4 are public (sign-in, session renewal
+11 need only a signed-in admin (own session and account); 4 are public (sign-in, session renewal
 and the password-reset pair, which is on hold).
 
 | Permission | SA | AD | CM | OM | CO | Admin routes | Built | Final UI phase | On hold / internal |
@@ -499,7 +512,7 @@ Permissions that guard no admin route (4): `order.order.export`, `order.customer
 
 ## 6. Missing backend capabilities (6)
 
-Not offered by the API at `9f690aa`. The admin shows none of them and imitates none of them.
+Not offered by the API at `8524515`. The admin shows none of them and imitates none of them.
 
 | Area | Capability | What exists today | What it would need |
 | --- | --- | --- | --- |
@@ -512,7 +525,7 @@ Not offered by the API at `9f690aa`. The admin shows none of them and imitates n
 
 ## 7. OpenAPI coverage
 
-The backend's OpenAPI document does not describe 101 of 473 routes (its ratchet list
-`docs/openapi-debt.json`, which may only shrink): 99 of 345 admin routes, of which
-98 are already used by the admin. The admin's contract is the pinned route inventory and the
+The backend's OpenAPI document does not describe 95 of 476 routes (its ratchet list
+`docs/openapi-debt.json`, which may only shrink): 93 of 348 admin routes, of which
+92 are already used by the admin. The admin's contract is the pinned route inventory and the
 vendored shared types, both checked on every build, so this is documentation debt rather than contract drift.

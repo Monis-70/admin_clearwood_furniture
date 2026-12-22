@@ -759,6 +759,37 @@ export interface PaymentAttentionOtpDto extends PaymentAttentionEntryBase {
   ceiling: number;
 }
 
+/**
+ * A-318: one list of the attention queue in numbers. A list carries at most its first entries in
+ * its own order (each list says which); `total` says how many it has in all.
+ */
+export interface PaymentAttentionCountDto {
+  /** Every entry of the list this viewer would see, listed or not. */
+  total: number;
+  /** True when the list carries fewer entries than `total`: it is cut, not whole. */
+  truncated: boolean;
+}
+
+/**
+ * A-318: beside each list that stops at a cap, how many entries it has in all and whether it is
+ * cut. `refunds`, `reversals`, `transfers`, `webhooks` and `orders` carry their latest 200:
+ * `refunds`, `transfers` and `orders` by when they last changed, `reversals` by when they were
+ * made, `webhooks` by when they were received. `stock` carries the oldest 100 of each of its two
+ * kinds (by when the stock was held), `outbox` the latest 100 to fail, `signIns` the latest 100
+ * alarms and `oneTimeCodes` the busiest 100 numbers and addresses.
+ */
+export interface PaymentAttentionCountsDto {
+  refunds: PaymentAttentionCountDto;
+  reversals: PaymentAttentionCountDto;
+  stock: PaymentAttentionCountDto;
+  transfers: PaymentAttentionCountDto;
+  webhooks: PaymentAttentionCountDto;
+  orders: PaymentAttentionCountDto;
+  outbox: PaymentAttentionCountDto;
+  signIns: PaymentAttentionCountDto;
+  oneTimeCodes: PaymentAttentionCountDto;
+}
+
 /** `GET /api/v1/admin/payments/attention` (BC-40). */
 export interface PaymentAttentionDto {
   refunds: PaymentAttentionRefundDto[];
@@ -781,7 +812,12 @@ export interface PaymentAttentionDto {
    * `order.customer.read` (a number or address is personal data).
    */
   oneTimeCodes: PaymentAttentionOtpDto[];
-  /** Every entry above that this viewer sees. */
+  /** A-318: how many entries each capped list has in all, and whether it is cut. */
+  counts?: PaymentAttentionCountsDto;
+  /**
+   * Every entry this viewer sees, also those past a list's cap (A-318: `counts`); before A-318,
+   * only the entries listed.
+   */
   total: number;
 }
 

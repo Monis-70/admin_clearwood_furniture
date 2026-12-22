@@ -132,6 +132,7 @@ export function resetAdminData(): void {
       action: 'UPDATE',
       entity: 'AdminUser',
       entityId: 'adm_2',
+      entityLabel: null,
       severity: 'NOTICE',
       requestId: 'req_1',
       ip: '10.0.0.4',
