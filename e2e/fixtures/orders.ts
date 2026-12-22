@@ -27,7 +27,10 @@ import {
   TEMPLATED_NOTIFICATION_EVENTS,
 } from '../../src/contracts/shared/enums';
 import { formatINR } from '../../src/contracts/shared/money';
-import type { ReportQuery } from '../../src/contracts/shared/schemas/fulfilment';
+import {
+  shipmentCreateBodySchema,
+  type ReportQuery,
+} from '../../src/contracts/shared/schemas/fulfilment';
 import type {
   NdrAllowedAction,
   NdrRecordDto,
@@ -2899,6 +2902,37 @@ function createParcel(
   return parcel;
 }
 
+/** A live parcel already carrying this courier's docket number. */
+function awbClash(
+  w: World,
+  except: string | null,
+  courier: string,
+  number: string,
+): ShipmentDto | undefined {
+  return w.shipments.find(
+    (other) =>
+      other.id !== except &&
+      other.status !== 'CANCELLED' &&
+      other.awbNumber === number.toUpperCase() &&
+      other.providerCourierName?.toLowerCase() === courier.toLowerCase(),
+  );
+}
+
+/** 8e0b91c: AWB_TAKEN names the parcel, its order and courier, on the field that sent it. */
+function awbTaken(clash: ShipmentDto, field: string): FakeReply {
+  return conflict(
+    'AWB_TAKEN',
+    `AWB ${clash.awbNumber} is already on shipment ${clash.shipmentNumber}`,
+    {
+      field,
+      awbNumber: clash.awbNumber,
+      shipmentNumber: clash.shipmentNumber,
+      orderNumber: clash.orderNumber,
+      courierName: clash.providerCourierName,
+    },
+  );
+}
+
 function setAwb(
   w: World,
   s: OrderState,
@@ -4832,6 +4866,9 @@ export function registerOrders(api: FakeApi): void {
         'pickupLocationCode',
         'package',
         'manual',
+        'courierName',
+        'awbNumber',
+        'trackingUrl',
         'courierId',
         'note',
       ]);
@@ -4856,8 +4893,23 @@ export function registerOrders(api: FakeApi): void {
       if (lines.value.length === 0) {
         return refused('SHIPMENT_EMPTY', 'There is nothing left on this order to ship');
       }
+      // UX-46 (8e0b91c): a courier and its AWB book the parcel in the same call.
+      const checked = shipmentCreateBodySchema.safeParse(body);
+      if (!checked.success) {
+        const issue = checked.error.issues[0]!;
+        return invalid('body', issue.path.join('.'), issue.message);
+      }
+      const { courierName, awbNumber, trackingUrl } = checked.data;
+      if (courierName && awbNumber) {
+        const clash = awbClash(w, null, courierName, awbNumber);
+        if (clash) return awbTaken(clash, 'awbNumber');
+      }
       const actor = accountActor(call.account);
       const parcel = createParcel(w, s, lines.value, stamp(w), actor, note, given.value);
+      if (courierName && awbNumber) {
+        setAwb(w, s, parcel, courierName, awbNumber, stamp(w), ahead(transitDays(s)));
+        parcel.trackingUrl = trackingUrl ?? null;
+      }
       return { status: 201, data: shipmentWire(w, parcel) };
     });
   });
@@ -5018,25 +5070,22 @@ export function registerOrders(api: FakeApi): void {
           'A manually entered AWB needs the courier it belongs to',
         );
       }
+      // a3f689c: a parcel takes one tracking number (ASSIGN_AWB is listed only without one).
+      if (p.awbNumber) {
+        return conflict(
+          'AWB_ALREADY_ASSIGNED',
+          `Shipment ${p.shipmentNumber} already has AWB ${p.awbNumber}.`,
+          { awbNumber: p.awbNumber, shipmentNumber: p.shipmentNumber },
+        );
+      }
       if (!BEFORE_PICKUP.has(p.status)) {
         return conflict(
           'SHIPMENT_ALREADY_DISPATCHED',
           `Shipment ${p.shipmentNumber} is ${p.status}; its tracking number can no longer change`,
         );
       }
-      const clash = w.shipments.find(
-        (other) =>
-          other.id !== p.id &&
-          other.status !== 'CANCELLED' &&
-          other.awbNumber === number &&
-          other.providerCourierName?.toLowerCase() === courier.toLowerCase(),
-      );
-      if (clash) {
-        return conflict(
-          'AWB_IN_USE',
-          `${courier} tracking number ${number} is already on shipment ${clash.shipmentNumber}`,
-        );
-      }
+      const clash = awbClash(w, p.id, courier, number);
+      if (clash) return awbTaken(clash, 'manualAwb');
       setAwb(w, s, p, courier, number, stamp(w), ahead(transitDays(s)));
       return { data: shipmentWire(w, p) };
     });

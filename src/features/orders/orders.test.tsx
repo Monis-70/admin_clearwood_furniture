@@ -1591,6 +1591,76 @@ describe('Orders', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('ships by hand in one step: the courier with its AWB, AWB_TAKEN on its field (UX-46)', async () => {
+    let attempts = 0;
+    server.use(
+      http.get(
+        `${API}/admin/orders/ord_1`,
+        guarded(() => ok(detail)),
+      ),
+      http.get(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(() => ok({ shipments: [], remaining: [left({ shipped: 0, remaining: 2 })] })),
+      ),
+      http.post(
+        `${API}/admin/orders/CW-1001/shipments`,
+        guarded(
+          () => {
+            attempts += 1;
+            return attempts === 1
+              ? errorBody(409, 'AWB_TAKEN', 'AWB DL123456 is already on shipment SH-9', {
+                  field: 'awbNumber',
+                  awbNumber: 'DL123456',
+                  shipmentNumber: 'SH-9',
+                  orderNumber: 'CW-0999',
+                  courierName: 'Delhivery',
+                })
+              : ok({ ...shipment, status: 'AWB_ASSIGNED', awbNumber: 'DL123457' }, 201);
+          },
+          { csrf: true },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<OrderViewScreen />, 'ORDER_MANAGER', '/orders/view', 'id=ord_1&tab=fulfilment');
+    await user.click(await screen.findByRole('button', { name: 'Ship items' }));
+    const dialog = await screen.findByRole('dialog');
+    const awb = within(dialog).getByLabelText('Tracking number (AWB)');
+    await user.type(awb, 'DL123456');
+    await user.click(within(dialog).getByRole('button', { name: 'Create shipment' }));
+    // shipmentCreateBodySchema: an AWB goes with its courier; nothing is sent.
+    expect(within(dialog).getByLabelText('Courier')).toHaveAccessibleDescription(
+      'An AWB needs the courier it belongs to',
+    );
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')).toHaveLength(0);
+
+    await user.type(within(dialog).getByLabelText('Courier'), 'Delhivery');
+    await user.type(
+      within(dialog).getByLabelText('Tracking link (https)'),
+      'https://track.example/DL123456',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Create shipment' }));
+    await waitFor(() =>
+      expect(awb).toHaveAccessibleDescription(
+        'AWB DL123456 is already on parcel SH-9 of order CW-0999 (Delhivery). Check the number on the docket.',
+      ),
+    );
+    await waitFor(() => expect(awb).toHaveFocus());
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')[0]!.body).toEqual({
+      manual: true,
+      items: [{ orderItemId: 'oi_1', qty: 2 }],
+      courierName: 'Delhivery',
+      awbNumber: 'DL123456',
+      trackingUrl: 'https://track.example/DL123456',
+    });
+
+    await user.clear(awb);
+    await user.type(awb, 'DL123457');
+    await user.click(within(dialog).getByRole('button', { name: 'Create shipment' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(callsTo(`${V1}/orders/CW-1001/shipments`, 'POST')).toHaveLength(2);
+  });
+
   it('creates a manual shipment with an idempotency key, re-reads the parcels and issues the invoice once', async () => {
     const keys: (string | null)[] = [];
     let created = false;
@@ -1877,6 +1947,33 @@ describe('Shipments', () => {
     expect(within(sheet).queryByText(/₹\s?24,999/)).not.toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Check the amount again' }));
     expect(await within(sheet).findByText(/₹\s?19,999 to collect/)).toBeInTheDocument();
+  });
+
+  it('links the parcel to where the customer follows it (UX-46)', async () => {
+    const booked = {
+      ...shipment,
+      status: 'AWB_ASSIGNED',
+      awbNumber: 'DL123457',
+      providerCourierName: 'Delhivery',
+      trackingUrl: 'https://track.example/DL123457',
+      allowedActions: [],
+    };
+    server.use(
+      http.get(
+        `${API}/admin/shipments`,
+        guarded(() => ok([booked], 200, meta(1))),
+      ),
+      http.get(
+        `${API}/admin/shipments/SH-1`,
+        guarded(() => ok(booked)),
+      ),
+    );
+    render(<ShipmentsScreen />, 'ORDER_MANAGER', '/orders/shipments', 'n=SH-1');
+    const sheet = await screen.findByRole('dialog');
+    expect(
+      await within(sheet).findByRole('link', { name: 'https://track.example/DL123457' }),
+    ).toHaveAttribute('href', 'https://track.example/DL123457');
+    expect(within(sheet).getByText('Delhivery')).toBeInTheDocument();
   });
 
   it('offers nothing on a finished parcel, never calls a requested cancel done, and weighs in kg', async () => {

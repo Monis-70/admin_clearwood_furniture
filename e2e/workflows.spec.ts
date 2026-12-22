@@ -113,6 +113,11 @@ test.describe('top workflows (Pass 4)', () => {
     await steps.run('Ship items', () => page.getByRole('button', { name: 'Ship items' }).click());
     const ship = page.getByRole('dialog', { name: `Ship items from ${ORDER}` });
     await expect(ship.getByLabel(/^Quantity of /).first()).toHaveValue(/^[1-9]/);
+    // UX-46: the courier and its tracking number book the parcel in the same dialog.
+    await steps.run('Courier', () => ship.getByLabel('Courier').fill('Safexpress'));
+    await steps.run('Tracking number', () =>
+      ship.getByLabel('Tracking number (AWB)').fill('SFX778812'),
+    );
     await steps.run('Create the shipment', () =>
       ship.getByRole('button', { name: 'Create shipment' }).click(),
     );
@@ -120,18 +125,7 @@ test.describe('top workflows (Pass 4)', () => {
     const parcels = page.getByRole('list', { name: 'Shipments' });
     await steps.run('Open the shipment', () => parcels.getByRole('link').first().click());
     const sheet = page.getByRole('dialog').first();
-    await steps.run('Add tracking number', () =>
-      sheet.getByRole('button', { name: 'Add tracking number' }).click(),
-    );
-    const awb = page.getByRole('dialog', { name: /^Tracking number for / });
-    await steps.run('Courier', () => awb.getByLabel('Courier').fill('Safexpress'));
-    await steps.run('Tracking number', () =>
-      awb.getByLabel('Tracking (AWB) number').fill('SFX778812'),
-    );
-    await steps.run('Save tracking number', () =>
-      awb.getByRole('button', { name: 'Save tracking number' }).click(),
-    );
-    await expect(awb).toBeHidden();
+    await expect(sheet.getByText('SFX778812')).toBeVisible();
     for (const status of ['Picked up', 'Delivered']) {
       await steps.run('Update status', () =>
         sheet.getByRole('button', { name: 'Update status' }).click(),
@@ -146,12 +140,11 @@ test.describe('top workflows (Pass 4)', () => {
       await expect(update).toBeHidden();
     }
     await expect(sheet.getByText('Delivered', { exact: true }).first()).toBeVisible();
-    // The shipment routes send no order number (backend ask shipment-dto): the sheet links its
-    // order by id, as on the real API (U6).
-    await sheet.getByRole('link', { name: 'Open its order' }).click();
+    // BC-65: the sheet links its order by number.
+    await sheet.getByRole('link', { name: ORDER }).click();
     await expect(page.getByRole('heading', { level: 1, name: `Order ${ORDER}` })).toBeVisible();
     await expect(page.getByText('Delivered', { exact: true }).first()).toBeVisible();
-    steps.report(15);
+    steps.report(13);
   });
 
   test('the same order flow with the keyboard only', async ({ page, api }) => {
@@ -171,6 +164,10 @@ test.describe('top workflows (Pass 4)', () => {
       pressKey(page, page.getByRole('button', { name: 'Ship items' })),
     );
     const ship = page.getByRole('dialog', { name: `Ship items from ${ORDER}` });
+    await steps.run('Courier', () => typeKey(page, ship.getByLabel('Courier'), 'Safexpress'));
+    await steps.run('Tracking number', () =>
+      typeKey(page, ship.getByLabel('Tracking number (AWB)'), 'SFX778812'),
+    );
     await steps.run('Create the shipment', () =>
       pressKey(page, ship.getByRole('button', { name: 'Create shipment' })),
     );
@@ -178,18 +175,6 @@ test.describe('top workflows (Pass 4)', () => {
     const parcels = page.getByRole('list', { name: 'Shipments' });
     await steps.run('Open the shipment', () => pressKey(page, parcels.getByRole('link').first()));
     const sheet = page.getByRole('dialog').first();
-    await steps.run('Add tracking number', () =>
-      pressKey(page, sheet.getByRole('button', { name: 'Add tracking number' })),
-    );
-    const awb = page.getByRole('dialog', { name: /^Tracking number for / });
-    await steps.run('Courier', () => typeKey(page, awb.getByLabel('Courier'), 'Safexpress'));
-    await steps.run('Tracking number', () =>
-      typeKey(page, awb.getByLabel('Tracking (AWB) number'), 'SFX778812'),
-    );
-    await steps.run('Save tracking number', () =>
-      pressKey(page, awb.getByRole('button', { name: 'Save tracking number' })),
-    );
-    await expect(awb).toBeHidden();
     for (const status of ['Picked up', 'Delivered']) {
       await steps.run('Update status', () =>
         pressKey(page, sheet.getByRole('button', { name: 'Update status' })),
@@ -204,7 +189,7 @@ test.describe('top workflows (Pass 4)', () => {
       await expect(update).toBeHidden();
     }
     await expect(sheet.getByText('Delivered', { exact: true }).first()).toBeVisible();
-    steps.report(15);
+    steps.report(13);
   });
 
   test('an order cancelled with typed confirmation', async ({ page, api }) => {

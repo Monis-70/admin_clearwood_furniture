@@ -141,6 +141,24 @@ export function ShipmentSheet({
                       (s.providerCode === 'MANUAL' ? 'Manual' : s.providerCode),
                   },
                   { label: 'Tracking number', value: s.awbNumber ?? '—' },
+                  ...(s.trackingUrl
+                    ? [
+                        {
+                          label: 'Tracking link',
+                          // UX-46: where the customer follows the parcel (an https link).
+                          value: (
+                            <a
+                              href={s.trackingUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="break-all underline"
+                            >
+                              {s.trackingUrl}
+                            </a>
+                          ),
+                        },
+                      ]
+                    : []),
                   {
                     label: 'Cash on delivery',
                     value:

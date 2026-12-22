@@ -575,8 +575,8 @@ CONTRACT_CHANGES `4ef517f..07d3c2e`, each push's from B0), each "pending" or "do
 | · `cee0d24` | done (B1) | each order and parcel action only while `allowedActions` lists it; CHANGE_STATUS from `toStatuses`; `SHIPPABLE_ORDER_STATUSES`, `FINAL_ORDER_STATUSES`, `canShipFrom`, `FINAL_SHIPMENT_STATUSES` and the parcel dialog's list deleted (returns: B2; RETURN_TRANSITION_INVALID and AWB_ALREADY_ASSIGNED words were B0) |
 | · `76dde62`, `19ad013` | done (B1) | "Ship items" only while SHIP is listed; status choices from `toStatuses` (D10) |
 | · `a3f689c` | pending (B1) | "Schedule pickup" (SCHEDULE_PICKUP, `pickupDate`) and "Add tracking number" (ASSIGN_AWB) as listed; STATUS_REQUIRES_ACTION opens the dialog `details.action` names; AWB_ALREADY_ASSIGNED, PROVIDER_OPERATION_DUPLICATE words |
-| · `8e0b91c` | pending (B1) | "Ship by hand" in one dialog (courier, AWB, optional https tracking link; `shipmentCreateBodySchema`; Idempotency-Key); AWB_TAKEN on its field; `trackingUrl` as a link on the parcel (UX-46) |
-| · `c262e9b` | pending (B1) | the shipment create keeps its key when the same click is retried |
+| · `8e0b91c` | done (B1) | "Ship by hand" in the Ship items dialog: courier, AWB and an optional https tracking link, checked with `shipmentCreateBodySchema` before sending and each issue under its field; AWB_TAKEN under the AWB in the handoff's words; `trackingUrl` as a link on the parcel; "order new to delivered" counted again: 15 → 13 steps, keyboard twin 13 (UX_AUDIT §6, UX-46 closed) |
+| · `c262e9b` | done (B1) | the create keeps one Idempotency-Key per body, so a retry of the same click sends the same key (as before; the fake answers it once) |
 | · `267959a` | pending (B1) | "When did this happen?" (`occurredAt`, India time); "That is later than now. Enter when it actually happened." |
 | · `8cc3cc2` | pending (B1) | "Cancel parcel" when listed; "Cancellation requested from the courier. The parcel stays with them until they confirm it." |
 | · `7368b77` | pending (B1) | SHIPMENT_CHANGED and RETURN_CHANGED words, then reload |

@@ -112,7 +112,7 @@ The sweep (§6) keeps these results from regressing.
 | UX-43 | P3 | ADMIN | orders | The on-hold notice says only cash on delivery is taken beside UPI and card orders. | Wording follows ADM-09 (pass 5). |
 | UX-44 | P3 | ADMIN | order header | Shipping word and "Placed …" run together. | Fixed, pass 5 (`e7fdd91`, `733ddb0`): "Shipping: X", the date on its own line (no line ends on a separator on a phone). |
 | UX-45 | P2 | ADMIN+BACKEND | order, History | "No recorded activity" while the status history lists changes. | Ask: status changes as audit rows for the order. |
-| UX-46 | P2 | BACKEND | Ship items | A hand-arranged parcel needs a second dialog for courier and tracking number. | Ask: shipment create accepts a manual AWB (15 → 12 steps); two writes from one dialog would split a fulfilment step. |
+| UX-46 | P2 | DONE (pass 6) | Ship items | A hand-arranged parcel needs a second dialog for courier and tracking number. | Backend 8e0b91c: the shipment create books a manual parcel with its courier, AWB and an optional https tracking link; the Ship items dialog asks for them, AWB_TAKEN shows on its field and the link shows on the parcel. Order from new to delivered: 15 → 13 steps. |
 | UX-47 | P2 | ADMIN | products at 1366 | Price, stock and actions need sideways scrolling inside the table. | Fixed, pass 5 (`b73a0c3`, `f42073d`): column priorities, the rest in each row's details; a long product name is capped (it set the column's width). |
 | UX-48 | P2 | ADMIN | product, Specifications | ~20 fields in 6 groups, required ones scattered; option attributes "Not set"; long text in one-line inputs. | Fixed, pass 5 (`0bed303`): required first, choices as radios, text areas. |
 | UX-49 | P2 | ADMIN | product Media, collection Products | Mixed save models; removing a member has no confirmation or undo. | Fixed, pass 5 (`3be6ca2`, lead decision L1): one draft, Save and Discard, Undo on removal. |
@@ -198,7 +198,7 @@ The sweep (§6) keeps these results from regressing.
 
   | Workflow | Steps before | After | Note |
   |---|---|---|---|
-  | Order from new to delivered, manual shipment | 15 | 15 | Keyboard-only twin passes (Tab, Enter, arrow keys, typing): 15. UX-46 would make it 12. |
+  | Order from new to delivered, manual shipment | 15 | 13 | Keyboard-only twin passes (Tab, Enter, arrow keys, typing): 13. Pass 6 (UX-46): the courier and its tracking number go in the Ship items dialog, so the tracking-number dialog and its two steps go. |
   | Order cancelled with typed confirmation | 5 | 5 | The typed confirmation stays (brief). |
   | Customer found, blocked with a reason, unblocked | 9 | 9 | |
   | Price rule for one product | 8 | 8 | From the product's Pricing tab ("Manage price rules") the product is pre-chosen: 5. |

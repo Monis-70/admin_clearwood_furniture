@@ -5,6 +5,7 @@ import { Ban } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { shipmentCreateBodySchema } from '@shared/schemas/fulfilment';
 import type { AdminOrderDetailDto } from '@shared/types/order';
 
 import {
@@ -300,10 +301,17 @@ export function CancelOrderDialog({
   );
 }
 
+/** The fields that book a manual parcel in the same step (UX-46). */
+const BOOKING_FIELDS = ['courierName', 'awbNumber', 'trackingUrl'] as const;
+type BookingField = (typeof BOOKING_FIELDS)[number];
+const isBookingField = (value: unknown): value is BookingField =>
+  BOOKING_FIELDS.includes(value as BookingField);
+
 /**
- * A manual shipment for some or all items still to ship. Courier booking is on hold, so the
- * shipment is recorded by hand and tracked with the tracking number the courier gives. What is left
- * to ship is the server's `remaining` (units already in a packed parcel count as shipped), never a
+ * Ship by hand (UX-46): a manual shipment for some or all items still to ship, booked in the same
+ * step when the courier and its tracking number are given (with an optional https tracking link),
+ * else a draft that takes its tracking number later. Courier booking is on hold. What is left to
+ * ship is the server's `remaining` (units already in a packed parcel count as shipped), never a
  * figure worked out here.
  */
 export function CreateShipmentDialog({
@@ -332,6 +340,8 @@ export function CreateShipmentDialog({
     packageCount: '',
   });
   const [note, setNote] = useState('');
+  const [carrier, setCarrier] = useState({ courierName: '', awbNumber: '', trackingUrl: '' });
+  const [checks, setChecks] = useState<Partial<Record<BookingField, string>>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sent, setSent] = useState<{ orderItemId: string; qty: number }[]>([]);
@@ -339,6 +349,7 @@ export function CreateShipmentDialog({
 
   const run = async () => {
     setProblem(null);
+    setChecks({});
     setError(null);
     const items: { orderItemId: string; qty: number }[] = [];
     for (const l of lines) {
@@ -358,12 +369,27 @@ export function CreateShipmentDialog({
         return setProblem('Package sizes are whole numbers above zero.');
       packageBody[k] = n;
     }
+    const booking = Object.fromEntries(
+      BOOKING_FIELDS.filter((key) => carrier[key].trim()).map((key) => [key, carrier[key].trim()]),
+    );
     const body = {
       manual: true,
       items,
       ...(Object.keys(packageBody).length ? { package: packageBody } : {}),
+      ...booking,
       ...(note.trim() ? { note: note.trim() } : {}),
     };
+    // The API's own check (shipmentCreateBodySchema): a courier and its AWB together.
+    const checked = shipmentCreateBodySchema.safeParse(body);
+    if (!checked.success) {
+      const onField: Partial<Record<BookingField, string>> = {};
+      for (const issue of checked.error.issues) {
+        const field = issue.path[0];
+        if (isBookingField(field)) onField[field] ??= issue.message;
+        else return setProblem(issue.message);
+      }
+      return setChecks(onField);
+    }
     setBusy(true);
     try {
       const shipment = await ordersApi.createShipment(order.orderNumber, body, keyFor(body));
@@ -381,18 +407,24 @@ export function CreateShipmentDialog({
   const nothingLeft = left.isSuccess && lines.length === 0;
   // b5bd676: `items.N` counts the items sent (an empty quantity is not sent), so it is read against
   // them; a row no longer listed after the re-read keeps the refusal at the top.
-  const refusal = splitRefusal(
-    error,
-    sent.flatMap((_, i) => [`items.${i}.qty`, `items.${i}.orderItemId`]),
-  );
+  const refusal = splitRefusal(error, [
+    ...sent.flatMap((_, i) => [`items.${i}.qty`, `items.${i}.orderItemId`]),
+    ...BOOKING_FIELDS,
+  ]);
   const named = refusedRow(refusal.fields, 'items', sent);
   const onRow = named && lines.some((l) => l.orderItemId === named.row.orderItemId) ? named : null;
-  useRefusalFocus(error, onRow ? `ship-qty-${onRow.row.orderItemId}` : null);
+  // AWB_TAKEN and the booking's other refusals name their field (8e0b91c).
+  const bookingRefusal = (field: BookingField) => checks[field] ?? refusal.fields[field] ?? null;
+  const refusedBooking = BOOKING_FIELDS.find((field) => refusal.fields[field]);
+  useRefusalFocus(
+    error,
+    onRow ? `ship-qty-${onRow.row.orderItemId}` : refusedBooking ? `ship-${refusedBooking}` : null,
+  );
   return (
     <Frame
       wide
       title={`Ship items from ${order.orderNumber}`}
-      description="Creates a manual shipment. Add the courier's tracking number on the shipment afterwards."
+      description="Records a parcel you arranged yourself. Give its courier and tracking number to book it now, or add the tracking number on the parcel afterwards."
       busy={busy}
       onClose={onClose}
       footer={
@@ -421,8 +453,11 @@ export function CreateShipmentDialog({
       ) : (
         <>
           <FormAlert
-            error={onRow ? refusal.top : error}
-            messages={[...(problem ? [problem] : []), ...(onRow ? refusal.messages : [])]}
+            error={onRow || refusedBooking ? refusal.top : error}
+            messages={[
+              ...(problem ? [problem] : []),
+              ...(onRow || refusedBooking ? refusal.messages : []),
+            ]}
           />
           <table className="w-full text-sm">
             <caption className="sr-only">Items to ship</caption>
@@ -492,6 +527,34 @@ export function CreateShipmentDialog({
                   value={pkg[key]}
                   onChange={(e) => setPkg((p) => ({ ...p, [key]: e.target.value }))}
                 />
+              </div>
+            ))}
+          </fieldset>
+          <fieldset className="grid gap-3 rounded-md border p-3 sm:grid-cols-3">
+            <legend className="px-1 text-sm font-medium">Who carries it (optional)</legend>
+            <p className="text-xs text-muted-foreground sm:col-span-3">
+              The courier and its tracking number go together: with both, the parcel is booked now.
+            </p>
+            {(
+              [
+                ['courierName', 'Courier', 'text', shipmentCreateLimits.courierName],
+                ['awbNumber', 'Tracking number (AWB)', 'text', shipmentCreateLimits.awbNumber],
+                ['trackingUrl', 'Tracking link (https)', 'url', shipmentCreateLimits.trackingUrl],
+              ] as const
+            ).map(([key, label, type, max]) => (
+              <div key={key} className="flex flex-col gap-1">
+                <Label htmlFor={`ship-${key}`} className="text-xs">
+                  {label}
+                </Label>
+                <Input
+                  id={`ship-${key}`}
+                  type={type}
+                  maxLength={max}
+                  value={carrier[key]}
+                  onChange={(e) => setCarrier((c) => ({ ...c, [key]: e.target.value }))}
+                  {...refusedControl(`ship-${key}-refusal`, bookingRefusal(key))}
+                />
+                <FieldRefusal id={`ship-${key}-refusal`} message={bookingRefusal(key)} />
               </div>
             ))}
           </fieldset>

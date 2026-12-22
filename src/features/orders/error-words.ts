@@ -203,6 +203,24 @@ export const PARCEL_ERRORS: Readonly<Record<string, ErrorRule>> = {
     action: 'fix-input',
     tone: 'warning',
   },
+  // 8e0b91c (UX-46): the docket number is already on another parcel; shown on the AWB field.
+  AWB_TAKEN: {
+    title: 'Tracking number already used',
+    useServerMessage: true,
+    fromDetails: (error) => {
+      const awb = detail(error, 'awbNumber');
+      const parcel = detail(error, 'shipmentNumber');
+      const order = detail(error, 'orderNumber');
+      const courier = detail(error, 'courierName');
+      if (typeof awb !== 'string' || typeof parcel !== 'string' || typeof order !== 'string') {
+        return null;
+      }
+      const by = typeof courier === 'string' && courier ? ` (${courier})` : '';
+      return `AWB ${awb} is already on parcel ${parcel} of order ${order}${by}. Check the number on the docket.`;
+    },
+    action: 'fix-input',
+    tone: 'warning',
+  },
 };
 
 /**
